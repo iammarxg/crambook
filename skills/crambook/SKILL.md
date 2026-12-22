@@ -88,8 +88,9 @@ that pair, explain it in one sentence and ask which of the two they want to chan
    "Explain it in …" buttons (`explainIn` in course.js). The site itself is written in the language of the exam.
 7. **A certain address?** (not with `file`) The host's own address, or a domain they have. If they don't mind, use `<course>-final`.
 
-**The API key.** Never ask for it in chat, never use one you find in their files, and never write one into a file yourself. If they paste one in the chat, don't use or repeat it: tell them to delete that key at the
-provider and make a new one. With `shared` they type it in themselves, where DEPLOY.md says. With `own` there is nothing to set up: each student types theirs into the site.
+**The API key.** Never ask for it in chat, never use one you find in their files, and never write one into a file yourself. If they paste one in the chat, don't use it and
+don't write it again, not even a part of it. Say only: "Please delete the key you pasted at the provider and make a new one, because a key in a chat is no longer secret." With `shared` the user types the key in, not you, where DEPLOY.md
+says: into the host's secret store, or into `.env` for a server of their own. With `own` there is nothing to set up: each student types theirs into the site.
 
 **Done when** you know `similarity`, what is covered, the host, off, shared or own, and, if there is AI, which one and in which languages. All of it from the user, not from you.
 
@@ -126,6 +127,9 @@ Write `<scratch>/plan.md` with three tables. Writing topics without it leads to 
 ```
 node <skill>/scripts/site.mjs new <folder> --name <course>-final --host <their answer> --ai <their answer> --providers <their answer>
 ```
+
+`<folder>` is a new, empty folder beside the course folder, not inside it. Leave out `--providers` with `--ai off`; with `shared` it is one name, with `own` one or more: `gemini,deepseek`. `--name` is always needed,
+also for one HTML file. The language for "Explain it in …" goes in `course.js` later.
 
 It writes the answers to `settings.json`; every setting is explained in `DEPLOY.md` in the site folder. There is nothing to install.
 

@@ -1,7 +1,7 @@
 // One topic at a time: the idea, what to remember, then questions on it.
 import { h, icon, plain, go, reduced, $ } from './util.js';
 import { disclosure, tick } from './ui.js';
-import { mine, course, chapters, ordered, topicOf, chapterOf, questions, drillOf, askedIn, paperOf, isLearned, setLearned, LEVELS, lastAnswer } from './data.js';
+import { mine as language, course, chapters, ordered, topicOf, chapterOf, questions, drillOf, askedIn, paperOf, isLearned, setLearned, LEVELS, lastAnswer } from './data.js';
 import { mount } from './question.js';
 import { firstSteps } from './kit.js';
 import { ai, askAbout } from './ai.js';
@@ -43,7 +43,7 @@ function topicPage(t) {
 
   const text = () => `${t.title}\n${plain(t.sum)}\n${plain(t.body)}${t.first ? `\nCalculate first: ${plain(t.first.spot)} ${plain(firstSteps(t.first, true))}` : ''}\nKey points: ${t.keys.map(plain).join(' ')}`;
   const quick = ai.on ? h('div.quick', { 'aria-label': 'Ask AI about this topic' }, [['Explain it more simply', 'Explain this topic more simply, with one everyday example.'], ['How would the exam ask this?', 'Show me how the exam would ask about this topic, and what a full-mark answer looks like.'], ['Quiz me', 'Quiz me on this topic: ask one short question, wait for my answer, mark it, then ask the next. Three questions.'],
-    ...(mine ? [mine.topic] : [])].map(([label, q]) => h('button.chip', { onclick: () => askAbout(q, `${t.title}: ${plain(t.sum)}`, t.title) }, label))) : null;
+    ...(language ? [language.topic] : [])].map(([label, q]) => h('button.chip', { onclick: () => askAbout(q, `${t.title}: ${plain(t.sum)}`, t.title) }, label))) : null;
 
   // a few questions now, the rest on request, so the page stays short
   const list = h('div.q-list'); let shown = 0;

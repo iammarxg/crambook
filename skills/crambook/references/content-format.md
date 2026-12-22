@@ -1,0 +1,159 @@
+# Content format
+
+A course is five data files in `public/course/` plus private source text in `knowledge/`.
+Nothing in `public/app/` or `worker/` changes per course. After every edit run `npm run build`: it checks
+all of the rules below and prints exactly what is wrong.
+
+`node build.mjs --strict` also stops when the writing needs work. A line that starts with `FIX` must be fixed. A line that starts with `note` is advice: read it, then decide.
+How to fill the fields well, with examples: [writing.md](writing.md).
+
+Files in `public/course/` are public. Files in `knowledge/` are only read by the AI on the server.
+
+All text fields are HTML strings (escape `<` and `&` in code). Shared helpers come from `../app/kit.js`:
+
+| Helper | Gives |
+|---|---|
+| `frac(a, b)` | a stacked fraction |
+| `formula(html, caption?)` | a formula on its own line, large |
+| `table(['Head', …], [['cell', …], …])` | a table that turns into cards on phones |
+| `steps(['…', '…'])` | a numbered worked solution |
+| `code(source, lang)` | a highlighted, copyable code block (`js html css php sql python java c text`) |
+| `note(html)` | an aside: a correction, or a conflict between sources |
+| `trap(html)` | a common way to lose marks |
+| `slot(html)` | marks the part of a formula that must be calculated first, both where it is worked out and where it goes |
+| `figure(svg, caption)` | a diagram. Get the SVG from `flow`, `cycle`, `tree`, `stairs` or `graph` in `../app/draw.js` (see “Diagrams” in writing.md). Only if none of them fits, draw your own, 400 wide with `viewBox`, `aria-label`, text of 12 or 13, and only `var(--ink)`, `var(--line)`, `var(--pen)`, `var(--pen-soft)`, `var(--sheet)`, `var(--muted)` as colours |
+
+`<mark>…</mark>` is the highlighter. It means **"this exact thing was asked on a past paper"** and nothing else.
+
+## course.js
+
+```js
+export default {
+  id: 'se301',                      // used for saved progress; never change it after launch
+  code: 'SE-301', name: 'Software Economics', short: '301', exam: 'Final',
+  similarity: 'high',               // high | some | none: how much past papers repeat (from the questionnaire)
+  chapters: [{ id: 'risk', title: 'Risk management', blurb: 'One plain sentence.' }],
+  papers: [{ id: '2023', label: 'Final 2023' }],     // oldest first
+  ask: ['Three or four', 'starter questions', 'for the AI panel'],
+  explainIn: 'Arabic',              // optional: adds "Explain it in …" buttons for the AI, in any language. Leave it out for none
+  credit: 'Where the material comes from.'
+};
+```
+
+## topics.js
+
+```js
+import { frac, formula, table, steps, note, trap } from '../app/kit.js';
+export default [{
+  id: 'risk-exposure',              // unique, kebab-case; it is also the link: #/learn/risk-exposure
+  ch: 'risk',                       // a chapter id
+  title: 'Risk exposure',
+  level: 'must',                    // must | likely | extra
+  sum: 'One sentence: the whole idea.',
+  body: `<p>…</p>`,                 // the explanation. 80–200 words plus tables and steps. Idea, then example, then detail
+  keys: ['Two to five', 'things to remember'],
+  hook: 'A memory trick: a picture, a phrase, a contrast.',
+  eqs: ['RE = P × C', ['C = parts × cost', 'a caption']],   // optional, see below
+  first: { … },                     // optional, see “Hidden steps”
+  terms: [['Risk exposure', 'Probability × cost']],   // become flashcards; 1–6 per topic, optional
+  src: 'Ch 35, slides 14–16',
+  drill: 'risk-exposure'            // optional, a drill id: "practise with new numbers"
+}];
+```
+
+**Equations.** The cram sheet has an "Equations only" switch, for the page students want most the night before. A topic lists every
+`formula()` in its `body`. When some of its equations are in a table, a list or the text instead, give the full list in `eqs`, which then
+replaces the automatic one. Go through the past papers and drills, and check that every equation needed to solve them is there. Put the name first, with spaces around the equals sign (`SV = EV − PV`): with "Cover the points" on, everything after the first `=` is hidden.
+
+**Hidden steps.** Exams like to give numbers that don't fit the formula yet: RE = P × C, but C must first be worked out from other numbers.
+Give every topic where that can happen a `first`:
+
+```js
+first: {
+  missing: 'C',                     // what the question leaves out. The cram sheet asks "C not given?"
+  spot: 'The question gives components and $ per LOC. It does not give <b>C</b>.',      // how to notice it
+  from: 'With the 2023 numbers:',   // optional, where the example numbers come from
+  steps: [['To build = planned − reused', '55 − 33 = 22'], [`${slot('C')} = to build × cost each`, '22 × 2,400 = $52,800']],   // [how, example]
+  into: [`RE = P × ${slot('C')}`, '0.40 × 52,800 = $21,120']                             // where the result goes
+}
+```
+
+It becomes "Calculate this first" on the topic page, a line under the topic's equations on the cram sheet, and part of what the AI knows. A
+`calc` question or a drill's result with `first: true` (or `first: 'another-topic-id'`) also gets a "What do I calculate first?" button
+in practice, never in a timed paper. It shows the steps without the numbers. Don't add it when the question already gives every number.
+
+**Equations beside a calculation.** Every `calc` question and drill has an "Equations" panel, taken from its topic. It is open in the drill
+on a topic page, closed elsewhere, and never there in a timed paper. So a topic with a calculation needs its rule in `formula()` or `eqs`, even a short one (`Waiting time = start − arrival`). When a question needs equations from more than one topic, list them:
+`equations: ['function-points', 'fp-cost', 'SV = EV − PV']` (topic ids and single equations). If there truly is no equation, `equations: []`.
+
+**"Fill in the answers"** is on every question where the student types, matches or chooses several answers (`fill`, `match`, `multi`, `calc`),
+everywhere but in a timed paper. It fills the gaps, marks what the student already did, and doesn't count as right. True or false and
+one-choice questions show the answer after one tap, and written ones have "Show model answer". A new question type must have one of these too.
+
+The number of marks a topic is worth is **not** written here. The site works it out from the past-paper
+questions that point at the topic, so tag those carefully.
+
+- `must`: asked on a past paper, or the instructor singled it out.
+- `likely`: same shape as something asked, or a definition or list an exam would ask for.
+- `extra`: read once.
+
+## questions.js
+
+An array. Every question has `id` (unique), `type`, `topic` (a topic id), `q` (the question) and `why`
+(one or two sentences: why the answer is right, or why the tempting one is wrong).
+Questions from a past paper also have `paper: '2023'`, `n: 'Q8.4'`, `marks: 0.5`.
+
+| type | Extra fields |
+|---|---|
+| `tf` | `answer: true` |
+| `mcq` | `options: ['…', '…']`, `answer: 2` (index from 0) |
+| `multi` | `options`, `answer: [0, 2]` |
+| `fill` | `text: 'EV is also called [[BCWP]].'` Each `[[answer]]` is a blank; other accepted answers after a bar: `[[ACWP\|AC]]`. Add `code: 'js'` when the text is code (line breaks are kept) |
+| `match` | `rows: [['prompt', 'answer'], …]`, `choices: ['…', …]` (every answer, plus distractors if wanted) |
+| `calc` | `parts: [{ label: 'Risk exposure', answer: 20160, pre: '$', unit: '' }]`, `steps: steps([...])`. Optional `layout`: HTML with `{{0}}`, `{{1}}`… where the input boxes go (for "fill the table" questions). Optional `tol` on a part: how far off is still right (default: 0.5%, at least 0.01). Optional `first`, see “Hidden steps”. Ask only for what the exam asks for: a box labelled “Components to build” tells the student the step they had to find |
+| `short` | `model: 'model answer'`, `points: ['what earns a mark', …]`, `marks` |
+
+Plurals (`defect` for `defects`), British and American spelling, the ways to write a number, and one wrong letter in a word of six letters or
+more are accepted by themselves; after a spelling mistake the site shows the correct word. Code must be exact. Everything else a fair marker
+would accept has to be listed after a bar: other forms of the word (`[[identify|identification|identifying]]`), synonyms from the slides
+(`[[probability|likelihood]]`), and the full name beside the abbreviation, unless the question asks for the abbreviation.
+
+Fill-in answers ignore capitals. If the letters are right but the capitals differ, the site accepts the answer
+and then tells the student the correct capitals. Write each answer with the capitals the student should learn.
+
+Order options so the right answer isn't always in the same place, and keep options about the same length.
+
+## exams.js
+
+```js
+export default [{
+  id: '2023',                       // a paper id from course.js
+  title: 'Final 2023', total: 30, minutes: 120,
+  note: 'Anything the student should know about this paper, such as reconstructed wording.',
+  sections: [{ title: 'Question 1: true or false', marks: 7, intro: '', items: ['e23-1-1', 'e23-1-2'] }]
+}];
+```
+
+The marks of the items in a section must add up to the section, and the sections to `total`.
+
+## drills.js
+
+Calculation questions with new numbers every time. `r` gives random numbers: `r.int(min, max, step)`, `r.pick([...])`.
+Choose ranges that give clean answers, and make the worked steps use the same numbers.
+
+```js
+export default [{
+  id: 'risk-exposure', topic: 'risk-exposure', title: 'Risk exposure', blurb: 'P × cost, with reused components',
+  make(r) {
+    const n = r.int(40, 80, 5) …
+    return { q: `…`, parts: [{ label: 'Risk exposure', answer: re, pre: '$' }], steps: steps([...]) };
+  }
+}];
+```
+
+## knowledge/*.md
+
+The course material as plain text: slides, handouts, past papers. One file per source, starting with `# Title`.
+Keep slide numbers so the AI can cite them, as headings: a line "Slide 14: Risk" becomes `## Slide 14: Risk`. Remove repeated footers and copyright lines, and
+write out in words what important pictures and tables show. The topics, questions and answers are added
+automatically by the build, so don't copy them here.

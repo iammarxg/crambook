@@ -1,0 +1,21 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "study-site",
+  "main": "worker/index.js",
+  "compatibility_date": "2025-09-01",
+  "build": { "command": "node build.mjs" },
+  // Files in public/ are served directly. Only /api/ runs the Worker.
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  "observability": { "enabled": true },
+  "vars": {
+    // deepseek | openai | anthropic | gemini | openrouter | groq | mistral | xai | custom
+    "AI_PROVIDER": "deepseek",
+    // Empty = the provider's default. openrouter, groq, mistral, xai and custom need a model; custom also needs a base URL.
+    "AI_MODEL": "",
+    "AI_BASE_URL": "",
+    // AI requests a day for the whole site, so a busy day cannot empty the account.
+    "AI_DAILY_LIMIT": "3000"
+  },
+  "durable_objects": { "bindings": [{ "name": "LIMITER", "class_name": "Limiter" }, { "name": "ROOM", "class_name": "Room" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Limiter", "Room"] }]
+}

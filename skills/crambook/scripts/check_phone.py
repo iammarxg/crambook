@@ -1,0 +1,109 @@
+"""Checks the site the way a phone sees it, above all iOS 26 and 27 Safari with its floating address pill.
+
+    pip install playwright && playwright install chromium webkit
+    npx wrangler dev                                    # in the site folder, in another terminal
+    python check_phone.py [http://127.0.0.1:8787/] [folder for pictures]
+
+No computer shows Safari's own pill or keyboard, so this recreates what they do to a page: safe areas, a small visible part
+while typing (numbers measured on real iPhones, see references/phones.md) and the rules Safari colours its bars by.
+WebKit is Safari's engine; it is skipped when it is not installed. Finish on a real iPhone. Exits with 1 when something fails.
+"""
+import asyncio, sys
+from pathlib import Path
+from playwright.async_api import async_playwright
+
+BASE = (sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8787/').rstrip('/') + '/'
+SHOTS = Path(sys.argv[2]) if len(sys.argv) > 2 else None
+SIZES = [(320, 568), (375, 667), (393, 714), (430, 790), (466, 552), (669, 800), (820, 1100), (852, 393)]   # 466 is a folding iPhone when shut, 852 a phone on its side
+# (name, layout height, visible height, how far Safari moved the visible part down)
+KEYBOARDS = [('iOS 27, page keeps its height', 552, 270, 29), ('iOS 27.3, page shrinks', 272, 174, 0), ('Android', 714, 380, 0)]
+FAKE = """(() => { const v = new EventTarget(); let s = null; for (const k of ['height', 'width', 'offsetTop', 'offsetLeft', 'scale', 'pageTop', 'pageLeft'])
+  Object.defineProperty(v, k, { get: () => s?.[k] ?? { height: innerHeight, width: innerWidth, offsetTop: 0, offsetLeft: 0, scale: 1, pageTop: scrollY, pageLeft: 0 }[k] });
+  Object.defineProperty(window, 'visualViewport', { value: v, configurable: true });
+  window.__keyboard = x => { s = x; v.dispatchEvent(new Event('resize')); v.dispatchEvent(new Event('scroll')); }; })()"""
+READY = "document.querySelector('#main')?.childElementCount > 0 && document.documentElement.dataset.ai"
+SMALL = """() => [...document.querySelectorAll('button, a[href], input, [role=option], [role=switch]')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.height && getComputedStyle(e).visibility !== 'hidden' && !e.closest('[inert], p, li > small, .progress, .skip, .topic-meta, .q-head, td') && e.type !== 'file' && (r.height < 32 || r.width < 32); })
+  .map(e => e.tagName.toLowerCase() + '.' + (e.className.baseVal ?? e.className) + ' ' + Math.round(e.getBoundingClientRect().width) + 'x' + Math.round(e.getBoundingClientRect().height))"""
+OUTSIDE = """([l, r]) => [...document.querySelectorAll('.bar *, main *, .tabbar *, .ai-open .ai *')].filter(e => { const b = e.getBoundingClientRect(); return b.width && b.height && !e.childElementCount && (e.textContent.trim() || e.matches('input, svg')) && getComputedStyle(e).visibility !== 'hidden' && !e.closest('.formula, pre, .menu, svg *') && (b.left < l - 1 || b.right > innerWidth - r + 1); }).slice(0, 3).map(e => e.tagName + '.' + (e.className.baseVal ?? e.className) + ' ' + e.textContent.trim().slice(0, 20))"""
+
+async def main():
+    async with async_playwright() as pw:
+        good, bad, notes = 0, {}, set(); engines = [('chromium', await pw.chromium.launch())]
+        try: engines.append(('webkit', await pw.webkit.launch()))
+        except Exception: notes.add('WebKit is not installed, so only Chromium was used: playwright install webkit')
+        def test(ok, what, where):
+            nonlocal good
+            if ok: good += 1
+            else: bad.setdefault(what, []).append(where)
+        async def page(engine, w, h, init=None, inset=None):
+            c = await engine.new_context(viewport={'width': w, 'height': h}, has_touch=True, reduced_motion='reduce', device_scale_factor=2); c.set_default_timeout(6000); p = await c.new_page()
+            if init: await p.add_init_script(init)
+            if inset: s = await c.new_cdp_session(p); await s.send('Emulation.setSafeAreaInsetsOverride', {'insets': inset})
+            p.on('pageerror', lambda e: test(False, f'page error: {str(e)[:120]}', f'{w}x{h}')); return p
+        async def go(p, r): await p.goto(BASE + '#/' + r); await p.wait_for_function(READY); await p.wait_for_timeout(150)
+        async def shot(p, name):
+            if SHOTS: SHOTS.mkdir(parents=True, exist_ok=True); await p.screenshot(path=SHOTS / (name.replace(' ', '-') + '.png'))
+
+        async def fits(name, engine, w, h):
+            p = await page(engine, w, h)
+            for r in ('', 'learn', 'practice', 'practice/drills', 'practice/cards', 'papers', 'sheet'):
+                at = f'{name} {w}x{h} /{r}'; await go(p, r)
+                test(await p.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth"), 'the page scrolls sideways', at)
+                if r == 'practice/drills' and await p.locator('.q-eqs').count(): await p.locator('.q-eqs .dis-btn').first.click(); await p.wait_for_timeout(400); test(await p.evaluate("[...document.querySelectorAll('.q-eqs *')].every(e => e.getBoundingClientRect().right <= innerWidth - 8)"), 'an equation in a question is too wide', at)
+                if r == 'practice/drills' and await p.locator('.first-btn').count(): await p.locator('.first-btn').first.click(); await p.wait_for_timeout(400); test(await p.evaluate("[...document.querySelectorAll('.first-tip *')].every(e => e.getBoundingClientRect().right <= innerWidth - 8)"), 'the calculate-first tip is too wide', at)
+                if r == 'sheet' and await p.locator('.switch').count() > 1: await p.locator('.switch').first.click(); await p.wait_for_timeout(120); test(await p.evaluate("[...document.querySelectorAll('.sheet li, .sheet li *')].every(e => e.getBoundingClientRect().right <= innerWidth - 8)"), 'an equation on the cram sheet is too wide', at)
+                spare = await p.evaluate("Math.round(document.documentElement.scrollHeight - Math.max(innerHeight, document.body.getBoundingClientRect().bottom + scrollY))"); test(spare < 5, 'there is empty space after the end of the page', f'{at}: {spare}px')
+                if w < 700: small = await p.evaluate(SMALL); test(not small, 'too small to tap: ' + ', '.join(sorted(set(small))[:4]), at)
+                zoom = await p.evaluate("[...document.querySelectorAll('input:not([type=file], [type=checkbox]), textarea')].filter(e => parseFloat(getComputedStyle(e).fontSize) < 16).length"); test(not (zoom and w < 1000), 'Safari zooms in on a text box under 16px', at)
+            await p.context.close()
+
+        async def edges(name, engine):
+            # Safari takes the colour behind its pill and clock from these
+            p = await page(engine, 393, 714); await go(p, 'learn')
+            clear = "s => { const c = getComputedStyle(document.querySelector(s)).backgroundColor; return c === 'transparent' || /, 0(\\.\\d+)?\\)$|\\/ 0?\\.\\d+\\)$/.test(c); }"
+            for s in ('html', 'body', '.top', '.tabbar'): test(not await p.evaluate(clear, s), f'{s} is see-through, so Safari picks its own colour there', name)
+            r = await p.evaluate("(() => { const r = document.querySelector('.tabbar').getBoundingClientRect(); return [r.left, innerWidth - r.right, innerHeight - r.bottom]; })()"); test(all(abs(x) < 1 for x in r), 'the tab bar does not touch the bottom edge and both sides', name)
+            await p.evaluate("document.querySelector('.tabbar [data-ai-toggle]').click()"); await p.wait_for_timeout(450); await p.locator('.ai-head [aria-label=Close]').click(); await p.wait_for_timeout(500)
+            left = await p.evaluate("[...document.querySelectorAll('body *')].filter(e => { const c = getComputedStyle(e), r = e.getBoundingClientRect(); return c.position === 'fixed' && c.display !== 'none' && r.width > innerWidth * .7 && !e.matches('.tabbar, .top') && c.backgroundColor !== 'rgba(0, 0, 0, 0)' && (c.visibility === 'hidden' || c.opacity === '0') && r.height > 200; }).map(e => '.' + e.className)")
+            test(not left, f'{", ".join(left)} still there after closing: iOS 27 keeps its colour behind the pill (needs display: none)', name); await p.context.close()
+
+        async def insets(w, h, inset):
+            at = f'{w}x{h}, safe area {inset}'; p = await page(engines[0][1], w, h, inset=inset)
+            for r in ('', 'learn', 'practice'):
+                await go(p, r); out = await p.evaluate(OUTSIDE, [inset['left'], inset['right']]); test(not out, f'under the notch or corner: {out}', f'{at} /{r}')
+                if w < 700:
+                    low = await p.evaluate("Math.max(...[...document.querySelectorAll('.tabbar span')].filter(e => e.offsetWidth && e.textContent).map(e => e.getBoundingClientRect().bottom))"); test(low <= h - inset['bottom'] - 6, 'the labels of the tab bar are where the small pill floats', at)
+                    await p.evaluate('scrollTo(0, 1e6)'); await p.wait_for_timeout(60); end = await p.evaluate("[document.querySelector('#main').getBoundingClientRect().bottom, document.querySelector('.tabbar').getBoundingClientRect().top]"); test(end[0] <= end[1] + 50, 'the end of the page is behind the tab bar', at)
+            await shot(p, f'inset {w}'); await p.context.close()
+
+        async def typing(name, engine, kb):
+            label, tall, seen, down = kb; at = f'{name}, {label}'; p = await page(engine, 393, 714, FAKE)
+            async def up(): await p.set_viewport_size({'width': 393, 'height': tall}); await p.evaluate('x => __keyboard(x)', {'height': seen, 'offsetTop': down}); await p.wait_for_timeout(350)
+            async def shut(): await p.evaluate("document.activeElement.blur()"); await p.set_viewport_size({'width': 393, 'height': 714}); await p.evaluate("__keyboard({ offsetTop: 24, height: innerHeight - 24 })"); await p.wait_for_timeout(300)   # iOS 26.0 leaves 24 behind
+            where = "s => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return [r.top, r.bottom]; }"
+            async def visible(sel, what, room=0):
+                r = await p.evaluate(where, sel); test(bool(r) and r[0] >= down - 1 and r[1] <= down + seen - room + 1, f'{what} is covered while typing', f'{at}: {r and [round(x) for x in r]}, visible is {down} to {down + seen}')
+            await go(p, 'practice')
+            if await p.evaluate("document.documentElement.dataset.ai === 'on'"):
+                await p.evaluate("document.querySelector('.tabbar [data-ai-toggle]').click()"); await p.wait_for_timeout(400); await p.locator('.ai textarea').focus(); await up()
+                await visible('.ai textarea', 'the question box of the AI', 8); await visible('.send', 'the Send button of the AI', 8); await visible('.ai-head', 'the top of the AI panel'); await shot(p, f'typing {name} {label}'); await shut()
+                r = await p.evaluate(where, '.ai'); test(abs(r[0]) < 1 and abs(r[1] - 714) < 1, 'the AI panel stays small after the keyboard closes', f'{at}: {r}'); await p.locator('.ai-head [aria-label=Close]').click(); await p.wait_for_timeout(350)
+            else: notes.add('The AI is off, so its question box was not checked')
+            await p.locator('.search-btn').click(); await p.wait_for_timeout(200); await p.keyboard.type('e'); await up(); await visible('.finder input', 'the search box'); await visible('.finder', 'the end of the search results'); await shut(); await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.wait_for_timeout(350)
+            await go(p, 'practice/drills'); box = p.locator('main input:visible').last; await box.focus(); await up()
+            r = await p.evaluate("(() => { const r = document.activeElement.getBoundingClientRect(); return [r.top, r.bottom]; })()"); test(r[0] >= down and r[1] <= down + seen, 'the answer box is covered while typing', f'{at}: {[round(x) for x in r]}')
+            bar = await p.evaluate("(() => { const e = document.querySelector('.tabbar'), r = e.getBoundingClientRect(); return r.height ? r.top : 1e6; })()"); test(bar >= down + seen - 1, 'the tab bar takes up room above the keyboard', at); await shut()
+            test(await p.evaluate("document.querySelector('.tabbar').getBoundingClientRect().bottom === innerHeight && document.querySelector('.tabbar').offsetHeight > 0"), 'the tab bar is not at the bottom after the keyboard closes', at); await p.context.close()
+
+        jobs = [fits(n, e, w, h) for n, e in engines for w, h in SIZES] + [edges(n, e) for n, e in engines] + [typing(n, e, k) for n, e in engines for k in KEYBOARDS]
+        jobs += [insets(393, 852, {'top': 59, 'bottom': 34, 'left': 0, 'right': 0}), insets(852, 393, {'top': 0, 'bottom': 21, 'left': 59, 'right': 59})]
+        gate = asyncio.Semaphore(6)
+        async def run(j):
+            async with gate: return await j
+        for r in await asyncio.gather(*map(run, jobs), return_exceptions=True):
+            if isinstance(r, Exception): test(False, 'the check itself stopped: ' + str(r)[:260].replace('\n', ' '), '')
+        for _, e in engines: await e.close()
+        for what, places in bad.items(): print(f'  {what}\n      {"; ".join(places[:3])}' + (f' and {len(places) - 3} more' if len(places) > 3 else ''))
+        for n in sorted(notes): print('Note:', n)
+        print(f'{good} of {good + sum(map(len, bad.values()))} phone checks passed.'); sys.exit(bool(bad))
+asyncio.run(main())

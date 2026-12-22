@@ -1,0 +1,134 @@
+// Is the course well written? build.mjs runs this after its own checks. These are the things a hurried writer gets wrong.
+//   fix    must be changed before the site is handed over (node build.mjs --strict and npm test stop on them)
+//   note   look at it and decide
+// The reasons, with good and bad examples, are in references/writing.md of the skill.
+
+const bare = s => String(s ?? '').replace(/<svg[\s\S]*?<\/svg>/g, ' ').replace(/<div class="code"[\s\S]*?<\/pre><\/div>/g, ' ').replace(/<code>[\s\S]*?<\/code>/g, ' code ')
+  .replace(/<span class="frac"><span>([\s\S]*?)<\/span><span>([\s\S]*?)<\/span><\/span>/g, '($1) ÷ ($2)').replace(/<\/(td|th|li|p|div|h\d|small|tr)>|<br\s*\/?>/g, ' \n ').replace(/<[^>]+>/g, '')
+  .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+const words = s => bare(s).split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w)).length;
+const same = s => bare(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+/* ---------- does the arithmetic hold? "22 × 200 × 12 = $52,800" is worked out again ---------- */
+const SIGNS = '\\d.,$€£%()×÷+−–\\-*/\\s';
+function value(text) {
+  const s = text.replace(/[$€£\s]/g, '').replace(/,(?=\d{3}(\D|$))/g, '').replace(/×/g, '*').replace(/÷/g, '/').replace(/[−–]/g, '-').replace(/(\d+(?:\.\d+)?|\.\d+)%/g, '($1/100)').replace(/\)\(/g, ')*(').replace(/^\+/, '');
+  if (!/\d/.test(s) || !/^[\d.+\-*/()]+$/.test(s) || /^[+*/]|[+\-*/.]$|\*\*|\/\/|\d\(|\)\d/.test(s)) return null;
+  try { const v = Function(`return (${s})`)(); return Number.isFinite(v) ? v : null; } catch { return null; }
+}
+const operator = s => /[\d)%]\s*[×÷+*/−–-]\s*[($€£]*[−–-]?[$€£]?[\d.]/.test(s);
+function closed(s) { let open = 0; for (let i = 0; i < s.length; i++) { if (s[i] === '(') open++; if (s[i] === ')' && --open < 0) return s.slice(0, i); } if (open > 0) return closed(s.slice(0, s.lastIndexOf('('))); return s; }
+export function wrongSums(html) {
+  const found = [];
+  for (const line of bare(html).split('\n')) {
+    const bits = line.replace(/SAR|USD/g, ' ').split(/[=≈]/);
+    for (let i = 0; i + 1 < bits.length; i++) {
+      const at = bits[i].search(new RegExp(`[${SIGNS}]*$`)), before = bits[i][at - 1];
+      if (before && /[\p{L}\p{N}_’'\]]/u.test(before) && !/^[\s,;:]/.test(bits[i].slice(at))) continue;                 // "P1 × 5": the 1 belongs to a name
+      const left = bits[i].slice(at).split(/[.,;:]\s/).pop().trim(), right = closed(bits[i + 1].match(new RegExp(`^[${SIGNS}]*`))[0].split(/[.,;:](?:\s|$)/)[0]).trim();
+      if (!operator(left) || /^[×÷+*/]/.test(left) || (before && /^[−–-]/.test(left))) continue;
+      const a = value(left), b = value(right); if (a === null || b === null) continue;
+      const decimals = (right.match(/\.(\d+)[^\d]*$/) || ['', ''])[1].length, rounded = /\.\d|…/.test(left), tol = Math.max(rounded ? Math.abs(a) * 0.006 : 0, 0.51 * 10 ** -decimals);   // a rounded number on the left may be a little off
+      if (![1, 100, 0.01, 1000, 0.001].some(k => Math.abs(a - b * k) <= tol * Math.max(1, k))) found.push(`${left} is ${Number(a.toFixed(4))}, not ${right}`);
+    }
+  }
+  return found;
+}
+const numbersIn = html => [...bare(html).replace(/,(?=\d{3}(\D|$))/g, '').matchAll(/([−–-]\s?[$€£]?\s?)?(\d+(?:\.\d+)?|\.\d+)/g)].map(m => (m[1] ? -1 : 1) * Number(m[2]));
+
+const FILLER = /\b(it is important to (note|remember|understand)|it'?s worth noting|in conclusion|in summary,|delve|dive into|let'?s (explore|look|dive|take)|plays an? (crucial|vital|key|important) role|in today'?s|as (mentioned|we discussed)|this topic (covers|explains|is about)|in this (topic|section|chapter)|needless to say|a wide range of|ever-evolving|seamless(ly)?|leverage the power|comprehensive (guide|overview))\b/i;
+const PLACEHOLDER = /\b(TODO|TBD|lorem ipsum|placeholder|insert (here|example)|your (text|answer) here)\b|\[\.\.\.\]/i;
+const LAZY_HOOK = /^\s*(just |always |simply )?(remember (this|that|the|to|it)|memori[sz]e|practi[sc]e|review|study|keep in mind|don'?t forget|think of (this|it) as important)/i;
+const LAZY_WHY = /^\s*(correct\b|this is (the )?(right|correct)|the (correct |right )?answer is|because it is|by definition\.?$|see (the )?slides?|as stated|it is (true|false|correct))/i;
+const CLASSES = new Set('frac formula steps note trap slot tablewrap code codehead copy t-k t-s t-c t-n first-steps'.split(' '));
+
+/** How much of the hook's wording is already in the rest of the topic, from 0 to 1. Only for hooks without a picture, a letter pattern or a quote. */
+const stem = s => [...new Set(bare(s).toLowerCase().match(/\p{L}{4,}/gu) || [])].map(w => w.replace(/(ing|ed|es|s)$/, '').slice(0, 7));
+function retold(t) { const h = stem(t.hook), rest = new Set(stem([t.title, t.sum, ...(t.keys || []), ...(t.terms || []).flat()].join(' '))); return h.length < 4 || /[“"]|<b>\p{L}{1,3}<\/b>\p{L}/u.test(t.hook) ? 0 : h.filter(w => rest.has(w)).length / h.length; }
+
+export function quality({ course, topics, questions, exams, drills, knowledge = [], random }) {
+  const fix = [], note = []; const must = (at, what) => fix.push(`${at}: ${what}`), look = (at, what) => note.push(`${at}: ${what}`);
+  /** Rules for every piece of text. original = copied from a past paper, so its wording stays as it is. */
+  function text(at, s, { original = false } = {}) {
+    if (!s) return; const t = bare(s), noSvg = String(s).replace(/<svg[\s\S]*?<\/svg>/g, ' ').replace(/<div class="code"[\s\S]*?<\/pre><\/div>/g, ' ');
+    if (/\*\*[^*\n]+\*\*|(^|\n)\s*#{1,4} |(^|\n)\s*[-*] \p{L}|`[^`\n]+`/u.test(t)) must(at, 'has Markdown (**bold**, # or - lists, backticks). These fields are HTML: <b>, <ul><li>, <code>');
+    if (/\\(frac|times|sum|div|text|left|cdot)\b|\$\$|\\\(|\\\[/.test(t)) must(at, 'has LaTeX. Use frac(), formula() and the signs × ÷ − Σ');
+    if (/\sstyle="|<font|<center|#[0-9a-f]{6}\b/i.test(noSvg)) must(at, 'has its own style or colour. The look comes from the engine: use the helpers in kit.js');
+    for (const m of noSvg.matchAll(/class="([^"]+)"/g)) for (const c of m[1].split(' ')) if (!CLASSES.has(c)) must(at, `uses the class "${c}", which is not one of the helpers in kit.js`);
+    if (/<h[12][\s>]/.test(noSvg)) must(at, 'has an <h1> or <h2>. The page already has its headings; inside a topic use <h3> or a bold line');
+    if (/(<br\s*\/?>\s*){2}/.test(s)) must(at, 'uses <br><br> for space. Use separate <p>');
+    if (/\p{Extended_Pictographic}/u.test(t.replace(/[©®™↔↕↩↪▶◀]/g, ''))) must(at, 'has an emoji');
+    if (PLACEHOLDER.test(t)) must(at, 'still has placeholder text');
+    if (/\d\s?\*\s?\d|\d\s+x\s+\d/.test(t)) must(at, 'writes × as * or x');
+    if (/\d\s-\s\d/.test(t)) must(at, 'writes minus as a hyphen between numbers. Use − (or an en dash without spaces for a range, 3–5)');
+    for (const w of wrongSums(s)) must(at, `the calculation is wrong: ${w}`);
+    if (original) return;
+    if (/—/.test(t)) must(at, 'has an em dash. Use a full stop, a comma or brackets');
+    const filler = t.match(FILLER); if (filler) must(at, `has filler: "${filler[0].trim()}". Say the thing itself`);
+    for (const line of t.split('\n')) for (const sentence of line.split(/(?<=[.!?])\s+/)) if (words(sentence) > 34) look(at, `has a very long sentence (${words(sentence)} words): "${sentence.trim().slice(0, 60)}…"`);
+  }
+
+  for (const s of ['blurb', 'title']) for (const c of course.chapters) text(`chapter ${c.id} ${s}`, c[s]);
+  if (!knowledge.length || (knowledge.length === 1 && knowledge[0] === 'sample.md')) must('knowledge/', 'has no course material, so the AI knows nothing beyond the topics. Add one file per slide deck, handout and paper'); else if (knowledge.includes('sample.md')) must('knowledge/sample.md', 'is from the template. Delete it');
+  if (topics.length < 10) look('topics', `only ${topics.length}. Most courses need 25 to 45`); if (topics.length > 50) look('topics', `${topics.length} is too many for one to three days. Merge or drop some`);
+  if (!course.ask || course.ask.length < 3) must('course.ask', 'needs three or four starter questions about this course');
+  for (const c of course.chapters) { const n = topics.filter(t => t.ch === c.id).length; if (n > 14) look(`chapter ${c.id}`, `has ${n} topics. Split it`); if (!c.blurb) must(`chapter ${c.id}`, 'has no blurb'); }
+
+  const hooks = new Map();
+  for (const t of topics) {
+    const at = `topic ${t.id}`, body = String(t.body || ''), n = words(body), asked = questions.some(q => q.topic === t.id && q.paper), calcs = [...questions.filter(q => q.type === 'calc'), ...drills.map(d => { try { return { ...d.make(random(7)), topic: d.topic }; } catch { return {}; } })].some(q => q.topic === t.id && !q.equations && typeof q.first !== 'string'), shown = /<table|class="steps|<figure|class="formula|<ul|<ol|class="code"/.test(body);
+    text(at, body); text(at + ' sum', t.sum); text(at + ' hook', t.hook); (t.keys || []).forEach((k, i) => text(`${at} key ${i + 1}`, k)); (t.terms || []).forEach(([a, b]) => text(`${at} term ${a}`, b));
+    if (/[.:]$/.test(t.title)) must(at, 'the title ends with a full stop or colon'); if (t.title.length > 64) must(at, 'the title is too long for the list (64 characters)');
+    const big = t.title.split(' ').slice(1).filter(w => /^[A-Za-z]{4,}$/.test(w)); if (big.length > 2 && big.every(w => /^[A-Z][a-z]/.test(w))) must(at, 'the title is in Title Case. Only the first word and names get a capital');
+    if (words(t.sum) > 28) must(at, `sum has ${words(t.sum)} words. One sentence, at most 28`);
+    if (t.level !== 'extra' && n < 55) must(at, `the explanation is only ${n} words. A student must be able to learn it from this page: the idea, an example, the detail`);
+    if (t.level !== 'extra' && !shown) look(at, 'is only paragraphs. A table, steps(), a list or a figure() is easier to remember');
+    if (t.level !== 'extra' && !/example|class="steps|<figure|<table|class="code"/i.test(body)) look(at, 'has no example');
+    if ((t.keys || []).length < 2 || (t.keys || []).length > 5) must(at, 'needs 2 to 5 keys'); (t.keys || []).forEach((k, i) => { if (words(k) > 22) must(at, `key ${i + 1} has ${words(k)} words. A key is one line, at most 22`); });
+    if (calcs && !t.eqs && !/class="formula/.test(body)) must(at, 'has calculations but no equation, so their "Equations" panel and the cram sheet are empty. Put the rule in formula() or eqs. If there truly is none, write equations: [] on the question');
+    if (retold(t) > .75) look(at, 'the hook mostly repeats the sum, keys and terms. A trick adds something: a picture from daily life, or a pattern in the letters');
+    if (LAZY_HOOK.test(bare(t.hook)) || words(t.hook) < 4) must(at, 'the hook is not a memory trick. Give a picture, a contrast or a pattern in the letters');
+    if (same(t.hook) === same(t.sum) || (t.keys || []).some(k => same(k) === same(t.hook))) must(at, 'the hook repeats the sum or a key');
+    if (hooks.has(same(t.hook))) must(at, `has the same hook as ${hooks.get(same(t.hook))}`); hooks.set(same(t.hook), at);
+    if (!t.src) must(at, 'has no src. Say which slides or paper it comes from'); if (t.level !== 'extra' && !(t.terms || []).length) look(at, 'has no terms, so no flashcards');
+    if (/<mark>/.test(body + t.keys) && course.similarity === 'none') must(at, 'uses <mark>, but there are no past papers');
+    if (asked && !/<mark>/.test(body) && course.similarity !== 'none') look(at, 'was asked on a past paper, but nothing in its body is marked with <mark>');
+    if (!t.drill && questions.filter(q => q.topic === t.id && q.type === 'calc').length && /class="formula/.test(body)) look(at, 'has a formula and calculation questions, but no drill');
+    for (const svg of body.match(/<svg[\s\S]*?<\/svg>/g) || []) { if (!/viewBox=/.test(svg) || !/aria-label=/.test(svg)) must(at, 'a figure needs viewBox and aria-label'); if (/(fill|stroke)="(?!none|var\(|url\(|currentColor|context-)[^"]+"/.test(svg) || /(fill|stroke):\s*(?!none|var\(|currentColor)[#a-z]/i.test(svg)) must(at, 'a figure has fixed colours, so it breaks in dark mode. Use var(--ink), var(--line), var(--pen)…'); }
+  }
+  if (topics.length >= 10 && !topics.some(t => /<figure/.test(t.body))) look('topics', 'no figure() in the whole course. Two to six diagrams help: look for steps, a cycle, kinds, levels, a schedule or a curve (flow, cycle, tree, stairs, timeline, graph in ../app/draw.js)');
+
+  const seen = new Map();
+  for (const q of questions) {
+    const at = `question ${q.id}`, original = !!q.paper, key = same([q.q, q.text, ...(q.options || [])].join(' '));
+    text(at, q.q, { original }); (q.options || []).forEach((o, i) => text(`${at} option ${i + 1}`, o, { original })); text(at + ' why', q.why); text(at + ' steps', q.steps); text(at + ' model', q.model, { original });
+    if (seen.has(key)) must(at, `asks the same as ${seen.get(key)}`); seen.set(key, at);
+    if (q.why && (LAZY_WHY.test(bare(q.why)) && words(q.why) < 12 || words(q.why) < 3)) must(at, 'the why only says that it is right. Give the reason, or why the tempting answer is wrong');
+    if (words(q.why) > 45) look(at, `the why has ${words(q.why)} words. One or two sentences`);
+    if (q.type === 'calc') calc(at, q);
+    if ((q.type === 'mcq' || q.type === 'multi') && !original) {
+      if (q.options.some(o => /^(all|none|both) of (the )?(above|these)|^(all|none) of them/i.test(bare(o).trim()))) must(at, 'uses "all / none of the above". Write a real wrong option');
+      if (q.options.length < 3) must(at, 'needs at least three options');
+      if (q.type === 'mcq') { const len = q.options.map(words), others = Math.max(...len.filter((_, i) => i !== q.answer)); if (len[q.answer] > 5 && len[q.answer] > others * 1.7) must(at, 'the right option is much longer than the others, which gives it away'); }
+    }
+  }
+  const mcq = questions.filter(q => q.type === 'mcq' && !q.paper), tf = questions.filter(q => q.type === 'tf' && !q.paper);
+  if (mcq.length >= 12) {
+    const places = {}; mcq.forEach(q => { places[q.answer] = (places[q.answer] || 0) + 1; });
+    for (const [p, n] of Object.entries(places)) if (n / mcq.length > .45) must('questions', `the right answer is ${'ABCDEF'[p]} in ${n} of ${mcq.length} multiple choice questions. Move it around`);
+    const longest = mcq.filter(q => q.options.every((o, i) => i === q.answer || words(o) < words(q.options[q.answer]))).length; if (longest / mcq.length > .5) must('questions', `the right option is the longest in ${longest} of ${mcq.length}. Students learn to pick the longest`);
+  }
+  if (tf.length >= 8) { const yes = tf.filter(q => q.answer).length / tf.length; if (yes < .25 || yes > .75) must('questions', `${Math.round(yes * 100)}% of your true or false questions are true. Aim for about half`); }
+
+  function calc(at, q) {
+    const given = numbersIn(q.steps);
+    q.parts.forEach((p, i) => { const tol = Math.max(p.tol || 0, Math.abs(p.answer) * .006, .0101); if (!given.some(x => Math.abs(Math.abs(x) - Math.abs(p.answer)) <= tol)) must(at, `the answer of part ${i + 1} (${p.answer}) is nowhere in the steps`); });
+    if (!/<b>/.test(q.steps)) must(at, 'no result in the steps is bold. Put each final answer in <b>');
+  }
+  for (const d of drills) for (let seed = 1; seed <= 40; seed++) {
+    const before = fix.length; let q; try { q = d.make(random(seed * 104729)); } catch { break; }
+    text(`drill ${d.id}`, q.q); text(`drill ${d.id} steps`, q.steps); calc(`drill ${d.id}`, q);
+    if (fix.length > before) break;
+  }
+  return { fix, note };
+}

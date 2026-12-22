@@ -1,0 +1,1 @@
+export default [{ id: '2024', title: 'Final 2024', total: 6, minutes: 10, note: 'A made-up paper.', sections: [{ title: 'Part A', marks: 4, items: ['s-tf', 's-mcq', 's-calc'] }, { title: 'Part B', marks: 2, items: ['s-short'] }] }];

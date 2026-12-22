@@ -1,0 +1,2 @@
+import { steps } from '../app/kit.js';
+export default [{ id: 'speed', topic: 'speed', title: 'Average speed', blurb: 'Distance ÷ time', make(r) { const t = r.int(2, 6), v = r.int(40, 110, 10), d = v * t; return { q: `A bus covers ${d} km in ${t} hours. What is its average speed?`, parts: [{ label: 'Average speed', answer: v, unit: 'km/h' }], steps: steps([`${d} ÷ ${t} = <b>${v} km/h</b>`]) }; } }];

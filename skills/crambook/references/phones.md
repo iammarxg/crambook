@@ -1,0 +1,66 @@
+# Phones and scroll bars
+
+Read this before changing the top bar, tab bar, AI panel, pop-ups, text boxes or anything fixed to an edge. Most students
+open the site on an iPhone, where Safari (iOS 26 and 27) floats an **address pill** over the bottom of the page all the
+time. While typing, the keyboard, the pill and Safari's ˄ ˅ ✓ bar cover well over half the screen.
+
+## The floating pill
+
+Safari paints the area behind its clock and its pill with a colour it takes from the page. It ignores `theme-color`. Apple
+does not document the rules; these were measured on real iPhones up to iOS 27.2:
+
+- **`html` and `body` both have a background colour.** Without one the area turns white, in dark mode too.
+- **Bars that belong to an edge touch it, are full width and are solid**: `.top` and `.tabbar` on phones. Safari then carries
+  their colour on behind the clock and the pill, so it looks like one surface. A see-through bar gets a blurred strip.
+- **Something closed is `display: none`**, not only faded or moved away. iOS 27 keeps the colour of a dark backdrop that
+  faded out. To still animate it, use `transition: ..., display .25s allow-discrete` with `@starting-style`, like `.scrim`.
+- **Labels stay clear of the pill** with `var(--low)`: the safe area and a little more. Never move the tab bar up by a measured
+  gap: the numbers are wrong while the page bounces, and the bar gets stuck half way up the screen.
+- **Ask AI is always at the bottom right**: a floating button on a computer, the last button of the tab bar on a phone.
+- The height of the tab bar is `var(--tabs)`. Anything that sits above it uses that, and pop-ups use `floor()`.
+- Heights use `svh` or `dvh`, never `vh`: on an iPhone `100vh` is taller than what can be seen.
+
+## The keyboard
+
+In Safari the keyboard does not make the page shorter. A box fixed to the bottom ends up behind it, and no CSS unit knows.
+`app/keyboard.js` measures what can be seen. While a text box is in use and the keyboard is up, `html` has the class `keyboard`, with:
+
+| Variable | Meaning |
+|---|---|
+| `--seen` | height of the part that can be seen |
+| `--seen-top` | how far Safari moved it down |
+| `--covered` | what is hidden at the bottom: keyboard, pill and ˄ ˅ ✓ bar |
+
+- A new panel or pop-up with a text box needs a `.keyboard` rule beside the others in `style.css`. Give a full-screen panel **padding**,
+  not a smaller height, or the page shows through behind the pill.
+- Do not put `interactive-widget` in the viewport tag. It only works from iOS 27.3, and there it behaves differently and leaves an empty band
+  under the box. Without it every phone does the same thing.
+- Text boxes are at least 16px, or Safari zooms in. Never open the keyboard unasked on a phone: check `touch()` before `focus()`.
+
+## The rest
+
+- On its side, a phone has a notch at the left or right. Use `var(--left)` and `var(--right)` for the sides of anything full width.
+- `:hover` goes inside `@media (hover: hover)`. On a phone it stays on after a tap and looks like a chosen answer.
+- Things to tap are at least 32px high, and 44px for the main controls. Extra padding with the same negative margin does it without moving anything.
+
+## Scroll bars
+
+- **Never the browser's own bar**, which on Windows is thick, with arrow buttons. The rules at the top of `style.css` cover everything. Do not
+  write `scrollbar-width: thin` or `scrollbar-color` on an element: in Chrome and Edge that brings the system bar back.
+- **Lists beside or above the text show no bar**: they fade at the edge while there is more (`.side`).
+- **No bar for a few pixels.** Make it fit. Measure a pop-up (`scrollHeight`) instead of guessing from the number of rows.
+- A short page does not scroll, and no page has empty space at its end. A closed menu is `display: none`: hidden any other way it still makes the
+  page longer and wider.
+
+## Check it
+
+With `npx wrangler dev` running in the site folder. They can run at the same time:
+
+```
+python <skill>/scripts/check_phone.py       # eight screen sizes, the pill, the keyboard, the notch, in Chrome's and Safari's engines
+python <skill>/scripts/check_scroll.py      # every page and pop-up, with scroll bars switched on (test browsers hide them)
+```
+
+Add a folder as the second argument, after the address, to get pictures. **Added a panel or text box? Add it to `typing` in `check_phone.py`.**
+Only a real iPhone shows the real pill and keyboard, so ask the user to try this once after deploying: scroll a topic, open and close
+Ask AI, type a question, answer a calculation, switch dark mode. New iOS versions change these rules, so look them up again when something looks off.

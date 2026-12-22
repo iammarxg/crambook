@@ -1,0 +1,25 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { quality, wrongSums } from '../quality.mjs';
+
+test('finds sums that do not add up', () => {
+  for (const s of ['C = 22 × 200 × 12 = $52,900', '40% × 100,000 = 4,000', 'SV = 40 − 50 = 10', '<span class="frac"><span>134</span><span>12.1</span></span> = 12.07', 'FP = 200 × (0.65 + 0.01 × 45) = 200 × 1.10 = 230']) assert.equal(wrongSums(s).length, 1, s);
+});
+test('and leaves right ones and plain text alone', () => {
+  for (const s of ['C = 22 × 200 × 12 = <b>$52,800</b>', '0.30 × 380 + 0.70 × 450 = 114 + 315 = $429k', '220 ÷ 9 = 24.44 person-months', '24.44… × 11,000 = $268,889', '(80,000 − 50,000) ÷ 50,000 × 100% = 60%', 'Week 3 = the start. 5 + 5 = 10 days', 'P1 × 5 = 3', 'SV = 40 − 50 = −10 (behind)', '10 ÷ 3 = 3.33, then × 2', 'EV = 40 and PV = 50', '<code>x = 5 - 3 = y</code>']) assert.deepEqual(wrongSums(s), [], s);
+});
+
+const topic = { id: 'a', ch: 'c', level: 'must', title: 'Average speed', sum: 'Distance divided by time.', src: 'Slide 1', hook: 'Cover the letter you want in the triangle.', keys: ['Speed = distance ÷ time.', 'Stops count as time.'], terms: [['Speed', 'Distance ÷ time']], body: `<p>${'A car covers a distance in some time, for example on a road. '.repeat(7)}</p><ul><li>One</li></ul>` };
+const question = { id: 'q', type: 'mcq', topic: 'a', q: 'What is speed?', options: ['Distance ÷ time', 'Time ÷ distance', 'Distance × time'], answer: 0, why: 'Speed says how much distance fits in one hour.' };
+const run = (t = {}, q = {}, extra = {}) => quality({ course: { chapters: [{ id: 'c', title: 'C', blurb: 'One.' }], ask: ['a', 'b', 'c'], similarity: 'some' }, topics: [{ ...topic, ...t }], questions: [{ ...question, ...q }], exams: [], drills: [], knowledge: ['slides.md'], random: () => ({}), ...extra }).fix;
+test('a well written topic and question pass', () => assert.deepEqual(run(), []));
+test('the usual mistakes of a hurried writer are caught', () => {
+  const calc = { type: 'calc', options: undefined, answer: undefined, parts: [{ label: 'Speed', answer: 50 }] };
+  for (const [what, t, q] of [
+    ['Markdown', { body: topic.body + '<p>**Speed** matters</p>' }], ['LaTeX', { body: topic.body + '<p>$$\\frac{a}{b}$$</p>' }], ['own style', { body: topic.body + '<p style="color:red">x</p>' }], ['the class', { body: topic.body + '<div class="card">x</div>' }],
+    ['emoji', { hook: 'Fast car 🚗 on a long road' }], ['em dash', { sum: 'Speed — distance over time.' }], ['filler', { body: topic.body + '<p>It is important to note that speed matters.</p>' }], ['hyphen', { body: topic.body + '<p>It is 5 - 3 here.</p>' }],
+    ['memory trick', { hook: 'Remember this formula well.' }], ['only', { body: '<p>Speed is distance over time.</p>' }], ['Title Case', { title: 'The Average Speed Formula' }], ['repeats', { hook: topic.keys[1] }], ['no src', { src: '' }], ['fixed colours', { body: topic.body + '<figure><svg viewBox="0 0 1 1" aria-label="x"><path fill="#ff0000"/></svg></figure>' }],
+    ['only says', {}, { why: 'This is the correct answer.' }], ['above', {}, { options: ['Distance ÷ time', 'Time', 'All of the above'] }], ['gives it away', {}, { options: ['The whole distance divided by the whole time with stops', 'Time', 'Distance'] }],
+    ['no equation', {}, { ...calc, steps: '<ol class="steps"><li>100 ÷ 2 = <b>50</b></li></ol>' }], ['nowhere in the steps', {}, { ...calc, steps: '<ol class="steps"><li>100 ÷ 4 = <b>25</b></li></ol>' }], ['bold', {}, { ...calc, steps: '<ol class="steps"><li>100 ÷ 2 = 50</li></ol>' }], ['calculation is wrong', {}, { ...calc, steps: '<ol class="steps"><li>100 ÷ 2 = 60, so <b>50</b></li></ol>' }]
+  ]) { const found = run(t, q); assert.ok(found.some(f => f.includes(what)), `${what}: ${found.join(' | ') || 'nothing found'}`); }
+});

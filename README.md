@@ -1,0 +1,89 @@
+# Crambook
+
+A skill for AI coding agents that turns a folder of course slides and past papers into a study website for the exam.
+
+**[Website](https://crambook.jeddah.dev)** · **[Example study site](https://crambook-demo.jeddah.dev)**
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/src/img/desktop-dark.webp">
+  <img src="site/src/img/desktop-light.webp" alt="A topic page of the example site: the list of topics on the left, and round robin explained with a table and a time line." width="820">
+</picture>
+
+## Install
+
+Paste this into your agent (Claude Code, Codex, Antigravity, Copilot, OpenCode or similar):
+
+```
+Install the skill from https://crambook.jeddah.dev/install.txt
+```
+
+Or, with Node.js: `npx skills add iammarxg/crambook -g`
+
+Then start a new session and say:
+
+```
+Use Crambook to make a study site for <course> from this folder: <path to your slides and past papers>
+```
+
+The agent asks a few short questions, reads every file, writes the site and checks it. You read it through, and it can put the site online with your own free Cloudflare account.
+
+## What the site has
+
+- **Topics** in order, each with its past-paper marks, a short explanation, an example and a memory trick
+- **Past papers**, with a clock or with the answers beside each question
+- **Calculations** with new numbers each time, every step, and what to work out first when the question hides a step
+- **Practice**: seven kinds of questions, flashcards, and a list of your mistakes
+- **Fair marking**: capitals, plurals and small spelling mistakes are accepted, and you see the exact spelling
+- **Cram sheet** for the night before, or only the equations
+- **AI helper** that knows the course material. DeepSeek by default; OpenAI, Claude, Gemini and others also work. The key stays on the server
+- Light and dark, made for phones, no tracking. Progress stays in the browser
+
+Yellow has one meaning everywhere: this was asked on a past paper.
+
+## What you need
+
+- An AI coding agent
+- [Node.js](https://nodejs.org) 20 or newer
+- Python 3, to read PDF, Word and PowerPoint files (`pip install pymupdf` for PDFs)
+- To put the site online: a Cloudflare account. For the AI helper: a key from an AI provider, which charges for use
+
+## Please check the content
+
+The site is written by AI from your files. The skill makes the agent name the slides behind each topic, solve each past paper twice and mark the places where it had to guess. It can still misread a slide, so read the site through and check anything that looks odd.
+
+Slides and past papers belong to the people who wrote them. A study site shows its explanations and past-paper questions to anyone with the link, and its AI can quote the slides. Ask before you put it online if you are not sure, and never use an exam that was not meant to be shared.
+
+## Folders
+
+| Folder | What it is |
+|---|---|
+| `skills/crambook/` | The skill: `SKILL.md`, the guides in `references/`, the checks in `scripts/` and the website engine in `template/` |
+| `skills/crambook/references/example/` | A small invented course that shows how good content looks |
+| `site/` | The website, crambook.jeddah.dev |
+| `tools/` | Builds the website, the example site and the zip, and takes the pictures |
+
+## Work on it
+
+```
+npm run build       build the example site, the website and crambook.zip
+npm test            the same, then the tests
+npm run example     the example site on http://127.0.0.1:8799
+npm run website     the website on http://127.0.0.1:8798
+npm run pictures    take the pictures again (the example site must be running)
+```
+
+There is nothing to install for the build and tests. With the example site running, these open it in a real browser (`pip install playwright && playwright install chromium webkit`):
+
+```
+python skills/crambook/scripts/check_phone.py  http://127.0.0.1:8799/
+python skills/crambook/scripts/check_scroll.py http://127.0.0.1:8799/
+python skills/crambook/scripts/check_motion.py http://127.0.0.1:8799/
+```
+
+Run `check_motion.py` by itself, since it measures frames.
+
+Found a mistake, or have an idea? [Open an issue](https://github.com/iammarxg/crambook/issues). Pull requests are welcome.
+
+## License
+
+[MIT](LICENSE). The fonts, Atkinson Hyperlegible Next and Mono, are under the [SIL Open Font License](skills/crambook/template/public/app/fonts/OFL.txt).

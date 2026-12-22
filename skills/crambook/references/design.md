@@ -1,0 +1,138 @@
+# The look
+
+**Making a site for a course needs none of this**: the look is in the engine, and it is finished. Do not change colours, fonts, sizes, spacing or motion
+for one course. Read this only when the user asks to change the interface, or when something looks wrong and you need to know what right is.
+Pictures of right are in [pictures/](pictures/).
+
+The idea: a clean sheet of paper, indigo ink, and one yellow highlighter. Quiet, so that the content is the loudest thing on the page.
+What makes it feel expensive is many small things done the same way everywhere. Keep each of them.
+
+## Colours
+
+All are variables in `public/app/style.css`. Use the variable, never the number. Every new thing must be looked at in light and dark.
+
+| Variable | Light | Dark | Only for |
+|---|---|---|---|
+| `--bg` | `#f6f7f4` | `#14161c` | the page: paper with a hint of green, not white, not cream |
+| `--sheet` | `#ffffff` | `#1c1f27` | what lies on the page: questions, menus, inputs, chapters |
+| `--well` | `#edeee9` | `#262a34` | sunk things: segmented control, notes, hover, code words |
+| `--ink` / `--muted` | `#1c2130` / `#5b6270` | `#e8eaf0` / `#a3aab8` | text / second text |
+| `--line` / `--line-strong` | `#dfe1da` / `#bfc3b9` | `#2d323d` / `#4a5162` | dividing lines / the edge of a control |
+| `--pen` / `--pen-hover` | `#4338ca` / `#372eb0` | `#a9abff` / `#bfc1ff` | what can be pressed or is chosen |
+| `--pen-ink` / `--pen-soft` | `#ffffff` / `#ecebfb` | `#16172e` / `#282a4b` | text on pen / a chosen or formula background |
+| `--marker` | `#ffe066` | `#6e5c12` | **only** "asked on a past paper" |
+| `--good` / `--good-soft` | `#0f7450` / `#e3f3ea` | `#6cd6a7` / `#17322a` | right, done, the memory trick |
+| `--bad` / `--bad-soft` | `#b0342a` / `#fbe9e6` | `#ff9a8d` / `#3b2121` | wrong, "Easy to lose marks", errors |
+| `--warn` / `--warn-soft` | `#8a5300` / `#fdf0d8` | `#f0c069` / `#362b16` | right answer, wrong capitals or spelling |
+| `--code` / `--code-ink` | `#1b2030` / `#e6e9f2` | `#0e1015` / `#e6e9f2` | code blocks, dark in both themes |
+
+Shadows only on things that float (menu, dialog, AI button, toolbar for selected text). Cards have a line, no shadow. No gradients.
+
+## Type
+
+Atkinson Hyperlegible Next for everything and Atkinson Hyperlegible Mono for code, both in `public/app/fonts/` (made for easy reading, with clearly different I, l, 1 and 0, O). Not from a CDN.
+
+| Text | Size and weight |
+|---|---|
+| Body | 1.0625rem (17px), 400, line height 1.6 |
+| Page title `h1` | `clamp(1.75rem, 1.35rem + 1.7vw, 2.5rem)`, 700, line height 1.12, spacing −.02em, `text-wrap: balance` |
+| Section `h2` / `h3` | 1.375rem / 1.0625rem, 700 |
+| The one-sentence idea `.sum` | 1.3125rem, 500 (1.1875rem on phones) |
+| Formula | 1.25rem, 600 |
+| Question | 1.125rem, 600 |
+| Small text | .9375rem, muted. Nothing under .8125rem |
+
+Sentence case everywhere, never all capitals or wide letter spacing. No label above a heading. Numbers that change or stand under each other have `font-variant-numeric: tabular-nums`, so
+they don't wobble. Lines of text stay under about 75 characters.
+
+## Sizes
+
+- **Corners grow with the thing:** tick 7px, input 9px, button and dropdown 10px, answer option 11px, menu, formula and segmented control 12px, question 14px, AI button 15px, chapter and dialog 16px, flashcard 18px. Inside a rounded box, the inner corner is smaller (menu 12, its rows 8).
+- **Heights:** button 42 (big 48, small 36), dropdown 42, menu row 40, option at least 50, topic row 52, icon button 40. On phones nothing to tap is under 32, and the main controls are 44.
+- **Widths:** page 1240, home 968, practice, papers and cram sheet 808, a topic 720 beside a 264 list with 64 between them.
+- **Space:** 8–14 between things that belong together, 28 between parts, 52 before a new section. Page padding 24, on phones 16.
+- **Steps in width:** 1180 (the AI panel lies over the page), 1000 (the topic list becomes a dropdown), 760 (phone: tab bar at the bottom), 370 (very small). A table with three or more columns becomes cards when its own space is under 520.
+- **Icons** are drawn lines: 24 box, 1.8 line, round ends, `icon('name', size)`. No emoji, no icon library.
+
+## Motion
+
+Two curves: `--ease: cubic-bezier(.2,.7,.2,1)` for everything that moves, and `--turn: cubic-bezier(.3,1.35,.55,1)`, which goes a little too far and comes back, only for arrows and the switch.
+
+| What | Moves |
+|---|---|
+| Dropdown arrow | turns 180° in .26s, `--turn`, both ways |
+| Menu | opens: fades .13s, slides 6px and grows from .985 in .18s, from the side of its button. Same way back |
+| Segmented control | the white pill slides and changes width, .26s |
+| Line under the menu word | slides and changes width, .28s |
+| Tick | the box fills .16s while the check draws itself .24s |
+| Switch | thumb slides 16px in .22s, `--turn`; track fades .2s |
+| "Show steps", topic list, equations | opens to its height .28s |
+| Change of tab or question | new content comes 20–24px from the side it belongs to, .22s; the box changes height .24s |
+| Change of page | fades in, .22s |
+| Flashcard | turns over in .5s |
+| AI panel | slides in from the right .28s, the page makes room |
+| Dialog | rises 10px and fades, .2s and .22s |
+| Message at the bottom (toast) | rises 14px, .25s |
+| Dark mode | the whole page fades at once .24s while the sun turns into the moon .35s |
+| Progress on the home page | grows from the left .7s |
+| Hover | colours only, .15s. Nothing lifts, grows or glows |
+| Press | the button goes down 1px |
+
+How to build them, and what never moves: [motion.md](motion.md).
+
+## Small details that are easy to lose
+
+- Hover styles are inside `@media (hover: hover)`, so nothing stays coloured after a tap on a phone.
+- `:focus-visible` has a 2px pen line, 2px away. Everything works with the keyboard: arrows in dropdowns and segmented controls, Escape closes, letters jump to an option, Ctrl K searches.
+- Fields glow softly (3px, 22% pen) when active. On phones their text is 16px, or Safari zooms in.
+- Dropdowns are our own (`select()`), never the browser's. They open up when there is no room below, are as wide as they need, and have a check beside the chosen row. Never a `<select>`, checkbox or radio in the browser's own style.
+- Scroll bars are thin and rounded without arrows, and the topic list fades at its edge instead of having one.
+- The highlighter has uneven corners (`.5em .15em .45em .2em`), like a real pen stroke.
+- After an answer: the right option is green, the chosen wrong one red, the others fade. The reason is always shown. Wrong text gets a line through it with the right word beside it.
+- Right letters but wrong capitals count as right, with a yellow note about the capitals.
+- Step numbers are in circles joined by a thin line. The part of a formula to work out first is a pen-coloured pill (`slot()`), with the same look where it is calculated and where it goes.
+- The progress bar is only on the home page, under the menu. Each chapter is as wide as its marks. There is no day-by-day plan.
+- "Ask AI" stays at the bottom right. On a phone it is in the tab bar, and it hides when the keyboard is open.
+- Marks and counts are on the right and line up. Empty places say what to do next.
+- Text wraps well: `balance` for titles and flashcards, `pretty` for short sentences.
+- The cram sheet prints cleanly, without menus.
+- "Reduce motion" turns all movement off.
+
+## Words on buttons
+
+Say what happens, in plain words and sentence case: "Check answer", "Show the steps", "Fill in the answers", "New set". The same thing has the same name everywhere. Never "Submit", "OK", "Oops!",
+"Awesome!" or an exclamation mark. An error says what went wrong and what to do.
+
+## Making a new control
+
+Use what exists first. All of it is in `public/app/ui.js`, with the keyboard, motion and phone work already done:
+
+```js
+h('button.btn', { onclick }, 'New set')            // also .btn.ghost (second choice), .btn.big, .btn.small. One filled button per group
+h('button.icon-btn', { 'aria-label': 'Close' }, icon('x'))
+field('Topic', select({ label: 'Topic', value, options: [{ value, label, group, hint }], onchange }))
+menuButton(button, () => [{ label, icon, run, hint, on, remove }])
+segmented({ label, value, options: [{ value, label, count }], onchange })          // two to five choices, seen at once
+toggle('Equations only', on, onchange)               // works at once, no Save button
+disclosure(h('span', 'Equations'), content, { open })
+dialog(title, content)     confirmBox(title, text, 'Delete')     toast('Copied')
+```
+
+When something new is really needed, copy this pattern:
+
+```css
+.thing { padding: 14px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--sheet); transition: border-color .15s, background-color .15s; }
+.thing[aria-pressed='true'] { border-color: var(--pen); background: var(--pen-soft); }
+@media (hover: hover) { .thing:hover { border-color: var(--pen); } }
+/* something that opens: gone when closed, moves both ways */
+.pop { display: none; opacity: 0; transform: translateY(-6px); transition: opacity .13s, transform .18s var(--ease), display .18s allow-discrete; }
+.pop.open { display: block; opacity: 1; transform: none; }
+@starting-style { .pop.open { opacity: 0; transform: translateY(-6px); } }
+```
+
+Then check: light and dark, phone and desktop, keyboard only, a very long label, nothing inside it, and on the iPhone list in [phones.md](phones.md). Add it to `check_motion.py`.
+
+## Never
+
+Gradients, glass, glowing or coloured shadows, a second accent colour, yellow for anything but past papers, cards inside cards, big rounded pills for everything, all-capital labels, emoji, stock pictures, confetti, streaks and points,
+things that move by themselves or on scroll, skeleton loaders, pop-ups the student didn't ask for, another font.

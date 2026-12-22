@@ -1,0 +1,12 @@
+{
+  "name": "study-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node build.mjs --strict && node --test \"tests/*.test.js\""
+  },
+  "devDependencies": { "wrangler": "^4.34.0" }
+}

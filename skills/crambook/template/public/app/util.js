@@ -1,0 +1,115 @@
+import course from '../course/course.js';
+import { esc, highlight } from './kit.js';
+export { esc };
+
+export const $ = (s, r = document) => r.querySelector(s);
+export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+
+/** h('button.btn', { onclick, 'aria-label': 'x' }, 'text', child) — strings are text; use html: '…' for markup. */
+export function h(tag, props, ...children) {
+  const [name, ...classes] = tag.split('.');
+  const el = document.createElement(name || 'div');
+  if (classes.length) el.className = classes.join(' ');
+  if (name === 'button') el.type = 'button';
+  if (props && (typeof props !== 'object' || props.nodeType || Array.isArray(props))) { children.unshift(props); props = null; }
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === 'html') el.innerHTML = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'style' || k === 'class') el.setAttribute(k, k === 'class' ? `${el.className} ${v}`.trim() : v);
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  el.append(...real(children));
+  return el;
+}
+const real = list => list.flat(9).filter(c => c !== null && c !== undefined && c !== false);
+/** Replaces what is inside el. Like h(), it skips empty children and opens up arrays. */
+export const fill = (el, ...children) => el.replaceChildren(...real(children));
+
+const PATHS = {
+  home: 'M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z', learn: 'M4 5.5C6.5 4.5 9.5 4.5 12 6c2.5-1.500 5.500-1.500 8-.5V18c-2.500-1-5.500-1-8 .5C9.500 17 6.500 17 4 18zM12 6v12.500',
+  practice: 'M9 12l2.500 2.500L16 9.500M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', papers: 'M7 3h7l4 4v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v4h4M9 12h6M9 16h6',
+  sheet: 'M5 4h14v16H5zM5 9h14M11 9v11', spark: 'M12 3.500l1.900 5.100a2 2 0 0 0 1.200 1.200l5.100 1.900-5.100 1.900a2 2 0 0 0-1.200 1.200L12 20l-1.900-5.200a2 2 0 0 0-1.200-1.200l-5.100-1.900 5.100-1.900a2 2 0 0 0 1.200-1.200z',
+  search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4', sun: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 3v1.500M12 19.500V21M3 12h1.500M19.500 12H21M5.600 5.600l1.100 1.100M17.300 17.300l1.100 1.100M18.400 5.600l-1.100 1.100M6.700 17.300l-1.100 1.100', moon: 'M20 14.500A8 8 0 0 1 9.500 4a8 8 0 1 0 10.500 10.500z',
+  chev: 'M6 9l6 6 6-6', check: 'M5 12.500l4.500 4.500L19 7.500', x: 'M6 6l12 12M18 6L6 18', plus: 'M12 5v14M5 12h14', send: 'M12 19V5M6 11l6-6 6 6', stop: 'M8 8h8v8H8z', photo: 'M4 6h16v12H4zM4 15l4.500-4 4 4 2.500-2 5 4M15.500 10h.01',
+  share: 'M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM3 20c0-3.300 2.700-6 6-6s6 2.700 6 6M18 8v6M15 11h6', history: 'M4 12a8 8 0 1 0 2.500-5.800L4 8.500M4 4v4.500h4.500M12 8v4.500l3 2', trash: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', print: 'M7 9V4h10v5M7 17H4V9h16v8h-3M7 14h10v6H7z', shuffle: 'M4 7h3c5 0 5 10 10 10h3M4 17h3c1.700 0 2.800-1.100 3.700-2.600M13.300 9.600C14.200 8.100 15.300 7 17 7h3M17.500 4.500L20 7l-2.500 2.500M17.500 14.500L20 17l-2.500 2.500', back: 'M14 6l-6 6 6 6', next: 'M10 6l6 6-6 6', menu: 'M4 7h16M4 12h16M4 17h10'
+};
+export const icon = (name, size = 20) => { const t = document.createElement('template'); t.innerHTML = `<svg class="i i-${name}" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${PATHS[name]}"/></svg>`; return t.content.firstChild; };
+
+/* ---------- saved in this browser, per course ---------- */
+export const store = {
+  get(key, fallback) { try { const v = localStorage.getItem(`${course.id}.${key}`); return v === null ? fallback : JSON.parse(v); } catch { return fallback; } },
+  set(key, value) { try { localStorage.setItem(`${course.id}.${key}`, JSON.stringify(value)); return true; } catch { return false; } }
+};
+
+/* ---------- random numbers for drills (build.mjs tests drills with the same source) ---------- */
+export function random(seed = (Math.random() * 2 ** 31) | 0) {
+  const next = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  return { next, int: (a, b, step = 1) => a + step * Math.floor(next() * (Math.floor((b - a) / step) + 1)), pick: list => list[Math.floor(next() * list.length)] };
+}
+export function shuffle(list) { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+export const number = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
+export const plural = (n, one, many = one + 's') => `${number(n)} ${Math.abs(n) === 1 ? one : many}`;
+export const plain = html => { const t = document.createElement('template'); t.innerHTML = html; for (const f of t.content.querySelectorAll('.frac')) f.replaceWith(`(${f.children[0].textContent}) / (${f.children[1].textContent})`); t.content.querySelectorAll('svg').forEach(s => s.remove()); return t.content.textContent.replace(/\s+/g, ' ').trim(); };
+
+/* ---------- small, safe Markdown for AI text ---------- */
+export function inline(s) {
+  const kept = [];
+  const keep = html => `\u0000${kept.push(html) - 1}\u0000`;
+  return esc(s).replace(/`([^`]+)`/g, (_, c) => keep(`<code>${c}</code>`))
+    .replace(/\\[()[\]]/g, '').replace(/\\times/g, '×').replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, '($1) / ($2)').replace(/\\(?:text|boxed)\{([^}]*)\}/g, '$1')
+    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\*)/g, '$1<em>$2</em>')
+    .replace(/\u0000(\d+)\u0000/g, (_, n) => kept[+n]);
+}
+export function md(source) {
+  const out = document.createDocumentFragment();
+  const block = (tag, html) => { const el = document.createElement(tag); el.dir = 'auto'; el.innerHTML = html; return el; };
+  const cells = line => line.trim().replace(/^\||\|$/g, '').split('|').map(c => inline(c.trim()));
+  String(source || '').split(/```/).forEach((part, i) => {
+    if (i % 2) {
+      const cut = part.indexOf('\n'), lang = cut > -1 ? part.slice(0, cut).trim().toLowerCase() : '';
+      const name = { javascript: 'js', py: 'python' }[lang] || lang || 'text';
+      out.append(h('div.code', { dir: 'ltr', html: `<div class="codehead"><span>${esc(name)}</span><button type="button" class="copy" data-copy>Copy</button></div><pre><code>${highlight((cut > -1 ? part.slice(cut + 1) : part).replace(/\n$/, ''), name)}</code></pre>` }));
+      return;
+    }
+    let list = null, body = null, head = [];
+    for (const line of part.split('\n')) {
+      if (/^\s*\|.*\|\s*$/.test(line)) {
+        list = null;
+        if (/^\s*\|[\s:|-]+\|\s*$/.test(line)) continue;
+        const row = cells(line);
+        if (!body) {
+          head = row; body = document.createElement('tbody');
+          out.append(h('div.tablewrap', h('table', { dir: 'auto' }, block('thead', `<tr>${row.map(c => `<th>${c}</th>`).join('')}</tr>`), body)));
+        } else body.append(block('tr', row.map((c, k) => `<td data-label="${(head[k] || '').replace(/<[^>]+>/g, '').replace(/"/g, '&quot;')}">${c}</td>`).join('')));
+        continue;
+      }
+      body = null;
+      const li = line.match(/^\s*(?:[-*•]|(\d+)[.)])\s+(.*)$/);
+      if (li) {
+        const tag = li[1] ? 'OL' : 'UL';
+        if (list?.tagName !== tag) { list = document.createElement(tag); list.dir = 'auto'; if (li[1] > 1) list.start = li[1]; out.append(list); }
+        list.append(block('li', inline(li[2])));
+        continue;
+      }
+      if (!line.trim()) { if (!/^\s*\d/.test(line)) continue; }
+      if (/^\s*([-*_])\1{2,}\s*$/.test(line)) continue;
+      list = null;
+      const title = line.match(/^#{1,6}\s+(.*)$/), quote = line.match(/^\s*>\s?(.*)$/);
+      out.append(quote ? block('blockquote', inline(quote[1])) : block('p', title ? `<b>${inline(title[1])}</b>` : inline(line)));
+    }
+  });
+  return out;
+}
+
+/* ---------- moving around ---------- */
+export const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const touch = () => matchMedia('(pointer: coarse)').matches;
+export const go = path => { location.hash = '#/' + path; };
+export async function photoData(file) {          // shrink to what an AI can read, so uploads stay small
+  const bitmap = await createImageBitmap(file), scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+  const canvas = h('canvas'); canvas.width = Math.round(bitmap.width * scale); canvas.height = Math.round(bitmap.height * scale);
+  const g = canvas.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, canvas.width, canvas.height); g.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', 0.85);
+}

@@ -1,13 +1,15 @@
 // Checks the course files and writes what the Worker and the page need from them.
-//   node build.mjs [folder]          check, then write worker/knowledge.js and the title in public/index.html
+//   node build.mjs [folder]          check, then write what the settings ask for: worker/knowledge.js, public/index.html, public/ai/, dist/
 //   node build.mjs --check [folder]  only check
 //   node build.mjs --strict          also stop when the writing needs fixing (quality.mjs). Must pass before a site is handed over
 // `wrangler dev` and `wrangler deploy` run this first, so a broken course never goes live.
-import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { quality } from './quality.mjs';
+import { pack } from './pack.mjs';
+import { PRESETS } from './worker/ai.js';
 
 const args = process.argv.slice(2), checkOnly = args.includes('--check'), strict = args.includes('--strict');
 const root = path.resolve(args.find(a => !a.startsWith('--')) || path.dirname(process.argv[1]));
@@ -117,11 +119,38 @@ for (const d of drills) {
   }
 }
 
+/* ---------- settings.json: where the site lives, and whose AI key it uses ---------- */
+const HOSTS = { cloudflare: 'Cloudflare', server: 'a server of your own', static: 'any website host, only files', file: 'one HTML file' }, AI = ['off', 'shared', 'own'];
+const settings = { models: {}, baseUrl: '', photos: 'auto', dailyLimit: 3000, ...await readFile(path.join(root, 'settings.json'), 'utf8').then(JSON.parse).catch(e => { bad('settings.json', `cannot be read (${e.code || e.message}). See DEPLOY.md`); return { host: 'cloudflare', ai: 'off', providers: [] }; }) };
+if (!HOSTS[settings.host]) bad('settings.json', `host must be one of: ${Object.keys(HOSTS).join(', ')}`);
+if (!AI.includes(settings.ai)) bad('settings.json', `ai must be one of: ${AI.join(', ')}`);
+if (settings.ai === 'off') settings.providers = [];
+else {
+  if (!Array.isArray(settings.providers) || !settings.providers.length) { bad('settings.json', 'providers needs at least one AI, such as ["deepseek"]'); settings.providers = []; }
+  if (settings.ai === 'shared' && settings.providers.length > 1) bad('settings.json', 'with one shared key there is one provider. Several are for "ai": "own"');
+  for (const id of settings.providers) {
+    if (!PRESETS[id]) bad('settings.json', `unknown provider "${id}". Use: ${Object.keys(PRESETS).join(', ')}`);
+    else if (!settings.models[id] && !PRESETS[id].model) bad('settings.json', `"${id}" needs a model: "models": { "${id}": "…" }`);
+    if (id === 'custom' && !/^https:\/\//.test(settings.baseUrl)) bad('settings.json', 'the provider "custom" needs a baseUrl that starts with https://');
+  }
+  if (!['auto', 'on', 'off'].includes(settings.photos)) bad('settings.json', 'photos must be auto, on or off');
+  if (!(settings.dailyLimit > 0)) bad('settings.json', 'dailyLimit must be a number above 0');
+}
+// A shared key needs a server that keeps it. In a page or a file, every visitor could read it and spend the money.
+if (settings.ai === 'shared' && ['static', 'file'].includes(settings.host)) bad('settings.json', `one shared key cannot be protected with "host": "${settings.host}", because everything there can be read by visitors. Ask the user which they prefer: "ai": "own" (each student uses their own key), "ai": "off", or "host": "cloudflare" or "server"`);
+
+/* ---------- no API key in any file ---------- */
+const KEYS = /\b(?:sk-[A-Za-z0-9_-]{20,}|AIza[A-Za-z0-9_-]{30,}|gsk_[A-Za-z0-9]{20,}|xai-[A-Za-z0-9]{20,})/;
+const secret = new Set(process.env.AI_API_KEY ? [process.env.AI_API_KEY] : []);
+for (const f of ['.env', '.dev.vars']) { const m = (await readFile(path.join(root, f), 'utf8').catch(() => '')).match(/^\s*(?:export\s+)?AI_API_KEY\s*=\s*["']?([^"'\r\n]+)/m); if (m?.[1].trim()) secret.add(m[1].trim()); }
+async function* everyFile(dir) { for (const e of await readdir(path.join(root, dir), { withFileTypes: true }).catch(() => [])) { const f = path.posix.join(dir, e.name); if (e.isDirectory()) { if (!/^(node_modules|\.git|\.wrangler)$/.test(e.name)) yield* everyFile(f); } else if (!/^(\.env|\.dev\.vars)$|\.(woff2|png|jpe?g|webp|pdf)$/.test(e.name)) yield f; } }
+for await (const f of everyFile('')) { const s = await readFile(path.join(root, f), 'utf8').catch(() => ''); if (!f.startsWith('tests/') && (KEYS.test(s) || [...secret].some(k => k.length > 7 && s.includes(k)))) bad(f, 'has an API key in it. Take it out, and tell the user to delete that key at the provider and make a new one. Never repeat the key. See "The API key" in DEPLOY.md'); }
+
 /* ---------- is the engine still the tested one? engine.json has a fingerprint of every file (site.mjs seal) ---------- */
 const sealed = await readFile(path.join(root, 'engine.json'), 'utf8').then(JSON.parse).catch(() => null);
 if (sealed) for (const [file, mark] of Object.entries(sealed)) {
   const now = await readFile(path.join(root, file)).then(b => createHash('sha256').update(/\.woff2$/.test(file) ? b : b.toString('utf8').replace(/\r\n/g, '\n')).digest('hex').slice(0, 16)).catch(() => null);
-  if (now !== mark) bad(file, `this engine file was ${now ? 'changed' : 'deleted'}. Put it back with: node <skill>/scripts/site.mjs update <site folder>. A course only changes public/course/, knowledge/ and wrangler.jsonc`);
+  if (now !== mark) bad(file, `this engine file was ${now ? 'changed' : 'deleted'}. Put it back with: node <skill>/scripts/site.mjs update <site folder>. A course only changes public/course/, knowledge/, settings.json and wrangler.jsonc`);
 } else bad('engine.json', 'is missing. Put it back with: node <skill>/scripts/site.mjs update <site folder>');
 
 /* ---------- is it well written? ---------- */
@@ -160,12 +189,29 @@ const knowledge = [
 ].join('\n\n');
 await writeFile(path.join(root, 'worker/knowledge.js'), `// Written by build.mjs. Do not edit: change public/course/ or knowledge/ and run the build.\nexport const COURSE = ${JSON.stringify({ code: course.code, name: course.name, exam: course.exam, similarity: course.similarity, topics: topics.map(t => ({ id: t.id, title: plain(t.title) })) })};\nexport const KNOWLEDGE = ${JSON.stringify(knowledge)};\n`);
 
+/* ---------- the AI in the student's browser: only for "own", because these files hold the course material ---------- */
+const { ai, providers, models, baseUrl, photos, dailyLimit } = settings;
+await writeFile(path.join(root, 'worker/settings.js'), `// Written by build.mjs from settings.json. Do not edit.\nexport const SETTINGS = ${JSON.stringify({ ai, providers, models, baseUrl, photos, dailyLimit })};\n`);
+await rm(path.join(root, 'public/ai'), { recursive: true, force: true });
+if (ai === 'own') { await mkdir(path.join(root, 'public/ai')); for (const f of ['ai', 'chat', 'knowledge', 'prompts', 'settings', 'tasks']) await cp(path.join(root, 'worker', f + '.js'), path.join(root, 'public/ai', f + '.js')); }
+
 /* ---------- title, description and icon in index.html ---------- */
 const page = path.join(root, 'public/index.html'), old = await readFile(page, 'utf8');
 const e = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 const icon = encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#4338ca"/><rect x="8" y="35" width="48" height="13" rx="2" fill="#ffd84d"/><text x="32" y="43" font-size="26" text-anchor="middle" fill="#fff" stroke="#4338ca" stroke-width="5" paint-order="stroke" font-family="Arial" font-weight="700">${e(course.short)}</text></svg>`);
 const title = `${course.code} ${course.exam}`, about = `Study guide for the ${course.code} ${course.name} ${course.exam.toLowerCase()} exam: short topics, past papers and practice.`;
-const head = `<!-- course -->\n<title>${e(title)}</title>\n<meta name="description" content="${e(about)}">\n<meta property="og:title" content="${e(title)}">\n<meta property="og:description" content="${e(about)}">\n<link rel="icon" href="data:image/svg+xml,${icon}">\n<!-- /course -->`;
-const fresh = old.replace(/<!-- course -->[\s\S]*?<!-- \/course -->/, () => head);
+// Where students type in a key, the page may only talk to the AI provider, so nothing on it could send the key anywhere else.
+const policy = page => { const scripts = [...page.matchAll(/<script(?: type="(?:importmap|module)")?>([\s\S]*?)<\/script>/g)].map(m => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`), one = settings.host === 'file', self = one ? '' : "'self' ";
+  return ["default-src 'none'", `script-src ${self}${scripts.join(' ')}${one ? ' data:' : ''}`, `style-src ${self}'unsafe-inline'`, `font-src ${one ? 'data:' : "'self'"}`, `img-src ${self}data: blob:`, `connect-src ${[...new Set(providers.map(id => new URL(id === 'custom' ? baseUrl : PRESETS[id].url).origin))].join(' ')}`, "base-uri 'none'", "form-action 'none'"].join('; '); };
+const head = `<!-- course -->\n<meta name="ai" content="${ai}">\n<title>${e(title)}</title>\n<meta name="description" content="${e(about)}">\n<meta property="og:title" content="${e(title)}">\n<meta property="og:description" content="${e(about)}">\n<link rel="icon" href="data:image/svg+xml,${icon}">\n<!-- /course -->`;
+const guarded = html => (ai === 'own' ? html.replace('<!-- course -->\n', m => `${m}<meta http-equiv="Content-Security-Policy" content="${policy(html)}">\n`) : html);
+const bare = old.replace(/<!-- course -->[\s\S]*?<!-- \/course -->/, () => head), fresh = guarded(bare);
 if (fresh !== old) await writeFile(page, fresh);
-console.log(`The AI knows ${Math.round(knowledge.length / 1000)} thousand characters of course material (about ${Math.round(knowledge.length / 4000)}k tokens).`);
+await rm(path.join(root, 'dist'), { recursive: true, force: true });
+if (settings.host === 'file') {
+  const name = `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'study-site'}.html`, one = guarded(await pack(root, bare));
+  await mkdir(path.join(root, 'dist')); await writeFile(path.join(root, 'dist', name), one); console.log(`The whole site is in dist/${name} (${(one.length / 1e6).toFixed(1)} MB). That one file is all students need.`);
+}
+if (ai === 'own') console.log('Each student uses their own AI key. The AI then runs in their browser, so anyone who opens the site can also read the texts in knowledge/.');
+console.log(`Settings: ${HOSTS[settings.host]}; AI ${ai === 'off' ? 'off' : `${ai === 'own' ? 'with each student’s own key' : 'with one shared key, kept on the server'} (${providers.join(', ')})`}. How to put it online: DEPLOY.md.`);
+if (ai !== 'off') console.log(`The AI knows ${Math.round(knowledge.length / 1000)} thousand characters of course material (about ${Math.round(knowledge.length / 4000)}k tokens).`);

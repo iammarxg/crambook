@@ -1,32 +1,89 @@
 # Putting this site online
 
-You need a free Cloudflare account, [Node.js](https://nodejs.org) and an API key from your AI provider.
-Run these in this folder.
+`settings.json` says where the site lives and whose AI key it uses. Build it, look at it on this computer, then follow the part for its `host`.
 
-1. `npm install`
-2. `npx wrangler login` opens the browser to sign in to Cloudflare.
-3. `npx wrangler deploy` puts the site online and prints its address.
-4. `npx wrangler secret put AI_API_KEY` asks for the key. Paste it there. It is stored encrypted, never in these files.
+```
+npm run dev         builds the site and shows it on http://127.0.0.1:8787 (any host, nothing to install)
+npm test            checks the course and everything else
+```
 
-The AI works a few seconds later. Everything else on the site already works without it.
+| `host` | What it is | AI it can have |
+|---|---|---|
+| `cloudflare` | Cloudflare, free for a site of this size | off, shared or own |
+| `server` | A server that runs Node.js or Docker: Render, Railway, Fly, a VPS, a university server | off, shared or own |
+| `static` | Any place for files: GitHub Pages, Netlify, Vercel, a web space | off or own |
+| `file` | One HTML file to send to people | off or own |
 
-## Changing something
-
-After any change, run `npx wrangler deploy` again. It checks the course first and stops if something is wrong.
-
-| I want to | Do this |
+| `ai` | What it means |
 |---|---|
-| Try it on this computer | Copy `.dev.vars.example` to `.dev.vars`, put a key in it, run `npm run dev` |
-| Use another AI | Change `AI_PROVIDER` in `wrangler.jsonc` (and `AI_MODEL` if you want a certain model), deploy, then put in the new key with step 4 |
-| Use my own domain | Add `"routes": [{ "pattern": "os101.example.com", "custom_domain": true }]` to `wrangler.jsonc`. The domain must be on the same Cloudflare account |
-| Spend less on AI | Lower `AI_DAILY_LIMIT` in `wrangler.jsonc`: the number of AI requests a day for the whole site |
-| Turn the AI off | `npx wrangler secret delete AI_API_KEY` |
-| Run the tests | `npm test` |
-| See errors | `npx wrangler tail` |
+| `off` | No AI, and no button for it. Everything else works |
+| `shared` | One key for everyone. The site's owner pays. The key stays on the server and is never sent to a student |
+| `own` | Each student puts in their own key and pays for their own use. It goes straight from their browser to the AI provider |
+
+To change your mind later, change `settings.json`, build, and put the site online again.
+
+## Cloudflare
+
+You need a free Cloudflare account. The first command opens the browser to sign in.
+
+1. `npx wrangler@4 login`
+2. `npx wrangler@4 deploy` puts the site online and prints its address.
+3. Only for `shared`: `npx wrangler@4 secret put AI_API_KEY` asks for the key. Paste it there. The AI works a few seconds later.
+
+Your own domain: add `"routes": [{ "pattern": "os101.example.com", "custom_domain": true }]` to `wrangler.jsonc`. The domain must be on the same Cloudflare account.
+Errors: `npx wrangler@4 tail`. Turn a shared AI off at once: `npx wrangler@4 secret delete AI_API_KEY`.
+Only here can students share a live chat with a code. A shared chat is deleted after 14 days without messages.
+
+## A server
+
+Anything that runs Node.js 20.12 or newer. There are no packages to install.
+
+- **Render, Railway, Fly and similar:** put this folder in a **private** repository, because `knowledge/` holds course material, and connect it. If they ask, it runs with Docker: the `Dockerfile` is here.
+  For `shared`, type the key into their page for environment variables or secrets as `AI_API_KEY`. Also set `TRUST_PROXY` to `1`.
+- **Your own server with Docker:** `docker build -t study-site .`, then `docker run -d --restart unless-stopped -p 127.0.0.1:8080:8080 -e TRUST_PROXY=1 --env-file .env study-site`.
+- **Without Docker:** `node build.mjs`, then `PORT=8080 HOST=127.0.0.1 TRUST_PROXY=1 node server.mjs`, kept running by systemd or pm2.
+
+On a server of your own, put Caddy or nginx with HTTPS in front (Caddy: `caddy reverse-proxy --from os101.example.com --to :8080`). Without HTTPS the limits for each student don't work well.
+For `shared`, copy `.env.example` to `.env` and put the key there. The limits are counted in memory and start again when the server restarts, so also set a spending limit at the AI provider.
+
+## Any host for files
+
+After the build, everything students need is in `public/`. **Upload only that folder**, not the whole project. It also works in a subfolder, like `name.github.io/os101/`.
+
+- **GitHub Pages:** in a repository on GitHub, `npx gh-pages -d public --nojekyll`, then choose the branch `gh-pages` in Settings, Pages. Keep the rest of the project out of a public repository: `knowledge/` holds course material.
+- **Netlify:** drag `public` onto https://app.netlify.com/drop, or `npx netlify-cli deploy --prod --dir public`.
+- **Vercel:** `npx vercel deploy public --prod`.
+- **A web space:** copy what is inside `public/` with its file manager or SFTP.
+
+## One HTML file
+
+The build writes `dist/<course>.html`, about half a megabyte. Send it by e-mail, chat or USB stick. It opens in a browser, also without internet (the AI needs internet).
+
+- On an iPhone, a file from a chat may open in a preview where buttons don't work. Then put the file on any website host and send the link.
+- Progress is saved in the browser for that file, so a new version may start from zero if it is opened from another place.
+- A new version means sending the file again.
+
+## The API key
+
+- **Never** write a key in a chat with an agent, in `settings.json`, in a course file or in git. The build looks for keys in the project and stops if it finds one.
+- `shared`: the key is only in the host's secret store or in `.env`. The site's own code uses it on the server, and only pages of this site may ask it. Each browser can make 15 AI requests a minute, 150 an hour and
+  500 a day, and the whole site `dailyLimit` a day. Lower that number to spend less, and set a spending limit at the provider too.
+- `own`: the key stays in the student's browser until the tab closes, or on that device if they ask for it. The page has a security policy that lets it connect to the chosen AI providers and to nobody else.
+- A key that was ever visible is no longer secret: delete it at the provider and make a new one.
+
+## Which AI
+
+In `settings.json`: `"providers": ["deepseek"]`. One for `shared`, one or more for `own` (students choose from the list).
+
+| Name | Needs |
+|---|---|
+| `deepseek`, `openai`, `anthropic`, `gemini` | nothing more, they have a default model |
+| `openrouter`, `groq`, `mistral`, `xai` | a model: `"models": { "groq": "model-name" }` |
+| `custom` | any address in the OpenAI format: `"baseUrl": "https://…/v1"` and `"models": { "custom": "model-name" }`. For `own`, it must allow requests from web pages (CORS) |
+
+`"models"` can also replace a default model. `"photos"`: `"auto"`, or `"on"` or `"off"` when the site is wrong about whether the AI can read photos.
 
 ## Good to know
 
-- Files in `public/` can be opened by anyone with the address. Files in `knowledge/` and the key cannot.
+- Files in `public/` can be opened by anyone with the address. With `own`, that includes the texts in `knowledge/`, because the AI runs in the browser and needs them. With `off` and `shared` they stay private.
 - Progress is saved in each student's browser. There are no accounts.
-- Each browser can make 15 AI requests a minute, 150 an hour and 500 a day.
-- A shared chat is deleted after 14 days without messages, or when its owner ends it.

@@ -8,7 +8,7 @@ import { Limiter } from '../worker/limits.js';
 const KEY = 'sk-secret-123';
 function setup(vars = {}) {
   const limiters = new Map(), store = () => { const m = new Map(); return { get: async k => m.get(k), put: async (k, v) => void m.set(k, v), setAlarm: async () => {}, deleteAll: async () => m.clear() }; };
-  return { AI_API_KEY: KEY, AI_PROVIDER: 'deepseek', ...vars, LIMITER: { idFromName: n => n, get: n => { if (!limiters.has(n)) limiters.set(n, new Limiter({ storage: store() })); const l = limiters.get(n); return { fetch: (u, i) => l.fetch(new Request(u, i)) }; } } };
+  return { AI_MODE: 'shared', AI_API_KEY: KEY, AI_PROVIDER: 'deepseek', ...vars, LIMITER: { idFromName: n => n, get: n => { if (!limiters.has(n)) limiters.set(n, new Limiter({ storage: store() })); const l = limiters.get(n); return { fetch: (u, i) => l.fetch(new Request(u, i)) }; } } };
 }
 const call = (env, path, body, headers = { origin: 'https://site.test' }) => worker.fetch(new Request('https://site.test/api/' + path, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) }), env, { waitUntil() {} });
 /** Answers as the AI provider. Returns the requests it received. */
@@ -65,8 +65,8 @@ test('a chat cannot smuggle in system messages', () => {
 });
 test('every provider has what it needs', () => {
   for (const p of ['deepseek', 'openai', 'anthropic', 'gemini']) assert.equal(provider(setup({ AI_PROVIDER: p })).problem, undefined, p);
-  for (const p of ['openrouter', 'groq', 'mistral', 'xai']) { assert.match(provider(setup({ AI_PROVIDER: p })).problem, /AI_MODEL/); assert.equal(provider(setup({ AI_PROVIDER: p, AI_MODEL: 'm' })).problem, undefined); }
-  assert.match(provider(setup({ AI_PROVIDER: 'custom' })).problem, /AI_BASE_URL/); assert.match(provider(setup({ AI_PROVIDER: 'nope' })).problem, /Unknown/);
+  for (const p of ['openrouter', 'groq', 'mistral', 'xai']) { assert.match(provider(setup({ AI_PROVIDER: p })).problem, /set a model/); assert.equal(provider(setup({ AI_PROVIDER: p, AI_MODEL: 'm' })).problem, undefined); }
+  assert.match(provider(setup({ AI_PROVIDER: 'custom' })).problem, /baseUrl/); assert.match(provider(setup({ AI_PROVIDER: 'nope' })).problem, /Unknown/);
 });
 test('Claude gets its own request format', async t => {
   const seen = provide(t, () => new Response('data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Hi"}}\n\ndata: {"type":"message_stop"}\n\n', { headers: { 'content-type': 'text/event-stream' } }));

@@ -1,26 +1,28 @@
-// One interface to every AI provider. Pick one in wrangler.jsonc (AI_PROVIDER, AI_MODEL, AI_BASE_URL);
-// the key is the secret AI_API_KEY. Anything that speaks the OpenAI chat-completions format works with
-// AI_PROVIDER "custom" plus AI_BASE_URL and AI_MODEL.
-const PRESETS = {
-  deepseek:   { name: 'DeepSeek', url: 'https://api.deepseek.com', model: 'deepseek-flash', vision: true, extra: { thinking: { type: 'disabled' } } },
-  openai:     { name: 'OpenAI', url: 'https://api.openai.com/v1', model: 'gpt-6-luna', vision: true, maxKey: 'max_completion_tokens' },
-  anthropic:  { name: 'Claude', url: 'https://api.anthropic.com/v1', model: 'claude-haiku-5-5', vision: true, kind: 'anthropic' },
-  gemini:     { name: 'Gemini', url: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-3.8-flash', vision: true },
-  openrouter: { name: 'OpenRouter', url: 'https://openrouter.ai/api/v1' },
-  groq:       { name: 'Groq', url: 'https://api.groq.com/openai/v1' },
-  mistral:    { name: 'Mistral', url: 'https://api.mistral.ai/v1' },
-  xai:        { name: 'xAI', url: 'https://api.x.ai/v1' },
+// One interface to every AI provider. settings.json says which one; the key is the secret AI_API_KEY on the server, or the
+// student's own key in their browser. Anything that speaks the OpenAI chat-completions format works as "custom" with a baseUrl.
+// The variables AI_PROVIDER, AI_MODEL, AI_BASE_URL and AI_VISION on a server win over settings.json.
+import { SETTINGS } from './settings.js';
+export const PRESETS = {
+  deepseek:   { name: 'DeepSeek', keys: 'https://platform.deepseek.com/api_keys', url: 'https://api.deepseek.com', model: 'deepseek-flash', vision: true, extra: { thinking: { type: 'disabled' } } },
+  openai:     { name: 'OpenAI', keys: 'https://platform.openai.com/api-keys', url: 'https://api.openai.com/v1', model: 'gpt-6-luna', vision: true, maxKey: 'max_completion_tokens' },
+  anthropic:  { name: 'Claude', keys: 'https://platform.claude.com/settings/keys', url: 'https://api.anthropic.com/v1', model: 'claude-haiku-5-5', vision: true, kind: 'anthropic' },
+  gemini:     { name: 'Gemini', keys: 'https://aistudio.google.com/apikey', url: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-3.8-flash', vision: true },
+  openrouter: { name: 'OpenRouter', keys: 'https://openrouter.ai/settings/keys', url: 'https://openrouter.ai/api/v1' },
+  groq:       { name: 'Groq', keys: 'https://console.groq.com/keys', url: 'https://api.groq.com/openai/v1' },
+  mistral:    { name: 'Mistral', keys: 'https://console.mistral.ai/api-keys', url: 'https://api.mistral.ai/v1' },
+  xai:        { name: 'xAI', keys: 'https://console.x.ai', url: 'https://api.x.ai/v1' },
   custom:     { name: 'AI' }
 };
 
 export function provider(env) {
-  const p = PRESETS[String(env.AI_PROVIDER || 'deepseek').toLowerCase()];
-  if (!p) return { problem: `Unknown AI_PROVIDER "${env.AI_PROVIDER}". Use one of: ${Object.keys(PRESETS).join(', ')}.` };
-  const out = { ...p, url: (env.AI_BASE_URL || p.url || '').replace(/\/+$/, ''), model: env.AI_MODEL || p.model || '' };
-  if (env.AI_VISION) out.vision = env.AI_VISION === 'true';
+  const id = String(env.AI_PROVIDER || SETTINGS.providers[0] || 'deepseek').toLowerCase(), p = PRESETS[id];
+  if (!p) return { problem: `Unknown AI provider "${id}". Use one of: ${Object.keys(PRESETS).join(', ')}.` };
+  const out = { ...p, id, url: (env.AI_BASE_URL || p.url || SETTINGS.baseUrl || '').replace(/\/+$/, ''), model: env.AI_MODEL || SETTINGS.models[id] || p.model || '' };
+  const photos = env.AI_VISION || (SETTINGS.photos === 'on' ? 'true' : SETTINGS.photos === 'off' ? 'false' : '');
+  if (photos) out.vision = photos === 'true';
   if (!env.AI_API_KEY) out.problem = 'The AI is not set up yet: the secret AI_API_KEY is missing.';
-  else if (!out.url) out.problem = 'The AI is not set up yet: set AI_BASE_URL in wrangler.jsonc.';
-  else if (!out.model) out.problem = 'The AI is not set up yet: set AI_MODEL in wrangler.jsonc.';
+  else if (!out.url) out.problem = 'The AI is not set up yet: set baseUrl in settings.json.';
+  else if (!out.model) out.problem = `The AI is not set up yet: set a model for "${id}" in settings.json.`;
   return out;
 }
 
@@ -55,7 +57,7 @@ async function request(env, options, signal) {
   if (p.problem) throw new AIError(p.problem, 503);
   const claude = p.kind === 'anthropic';
   const body = claude ? anthropicBody(p, options) : openaiBody(p, options);
-  const headers = claude ? { 'x-api-key': env.AI_API_KEY, 'anthropic-version': '2026-10-21' } : { authorization: 'Bearer ' + env.AI_API_KEY };
+  const headers = claude ? { 'x-api-key': env.AI_API_KEY, 'anthropic-version': '2026-10-21', ...(env.OWN_KEY ? { 'anthropic-dangerous-direct-browser-access': 'true' } : {}) } : { authorization: 'Bearer ' + env.AI_API_KEY };
   // Providers differ in which optional settings a model takes. If one is refused, drop it and try again.
   for (let tries = 0; ; tries++) {
     let res;
@@ -66,20 +68,22 @@ async function request(env, options, signal) {
       throw new AIError(`Could not reach ${p.name}. Try again in a moment.`);
     }
     if (res.ok) return { res, claude };
-    const detail = (await res.text().catch(() => '')).slice(0, 600);
+    const detail = (await res.text().catch(() => '')).replaceAll(env.AI_API_KEY, '(key)').slice(0, 600);      // a key never ends up in a log
     console.log('ai error', p.name, res.status, detail);
     if (res.status === 400 && tries < 4) {
       if (/max_completion_tokens/.test(detail) && 'max_tokens' in body && !claude) { body.max_completion_tokens = body.max_tokens; delete body.max_tokens; continue; }
       const refused = ['temperature', 'response_format', 'thinking'].find(k => k in body && detail.includes(k));
       if (refused) { delete body[refused]; continue; }
     }
+    const refusedKey = res.status === 401 || (res.status === 400 && /api.?key/i.test(detail));
     throw new AIError(
-      res.status === 401 || res.status === 403 ? `${p.name} refused the API key. Check the AI_API_KEY secret.`
+      refusedKey ? (env.OWN_KEY ? `${p.name} refused your key. Check it, or put in a new one.` : `${p.name} refused the API key. Check the AI_API_KEY secret.`)
+      : res.status === 403 ? `${p.name} did not allow this. The key may be limited, or ${p.name} may not be available in this country.`
       : res.status === 402 ? `The ${p.name} account has no balance left.`
-      : res.status === 404 ? `${p.name} does not know the model "${p.model}". Check AI_MODEL.`
+      : res.status === 404 ? `${p.name} does not know the model "${p.model}". Set another one in settings.json.`
       : res.status === 429 ? `${p.name} is busy. Try again in a moment.`
       : res.status === 400 && /image/i.test(detail) ? 'That photo could not be read. Try another one.'
-      : `${p.name} could not answer right now (${res.status}).`);
+      : `${p.name} could not answer right now (${res.status}).`, refusedKey ? 401 : 502);
   }
 }
 

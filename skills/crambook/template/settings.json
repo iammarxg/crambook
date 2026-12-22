@@ -1,0 +1,9 @@
+{
+  "host": "cloudflare",
+  "ai": "shared",
+  "providers": ["deepseek"],
+  "models": {},
+  "baseUrl": "",
+  "photos": "auto",
+  "dailyLimit": 3000
+}

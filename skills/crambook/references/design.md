@@ -92,7 +92,8 @@ How to build them, and what never moves: [motion.md](motion.md).
 - Right letters but wrong capitals count as right, with a yellow note about the capitals.
 - Step numbers are in circles joined by a thin line. The part of a formula to work out first is a pen-coloured pill (`slot()`), with the same look where it is calculated and where it goes.
 - The progress bar is only on the home page, under the menu. Each chapter is as wide as its marks. There is no day-by-day plan.
-- "Ask AI" stays at the bottom right. On a phone it is in the tab bar, and it hides when the keyboard is open.
+- A topic is ticked off wherever it is listed: every tick box on the home page and in the topic list is a real checkbox (`button.tickbox`) that ticks and unticks on click without opening the topic. "Mark as learned" at the end of a topic does the same. Never show a tick box that can't be clicked.
+- "Ask AI" stays at the bottom right. On a phone it is in the tab bar, and it hides when the keyboard is open. With `"ai": "off"` it is not there at all: put everything that needs the AI behind `ai.on`.
 - Marks and counts are on the right and line up. Empty places say what to do next.
 - Text wraps well: `balance` for titles and flashcards, `pretty` for short sentences.
 - The cram sheet prints cleanly, without menus.

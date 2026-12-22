@@ -1,11 +1,14 @@
 Crambook: a skill for coding agents
 ===================================
 
-Builds a study website for any course exam from its slides, handouts and past papers, with an AI helper that knows the
-material. Website: https://crambook.jeddah.dev   Code: https://github.com/iammarxg/crambook (MIT license)
+Builds a study website for any course exam from its slides, handouts and past papers, with an optional AI helper that
+knows the material. Website: https://crambook.jeddah.dev   Code: https://github.com/iammarxg/crambook (MIT license)
 
 FOR PEOPLE
-Paste this into your agent (Claude Code, Codex, Antigravity, Copilot, OpenCode or similar):
+Use a coding agent such as Claude Code, Codex or Antigravity (Copilot, OpenCode and similar also read skills). A normal web
+chat, like chatgpt.com or claude.ai, is not enough: Crambook has to read your files, run commands and check the site.
+
+Paste this into your agent:
 
     Install the skill from https://crambook.jeddah.dev/install.txt
 
@@ -14,6 +17,8 @@ Then start a new session and say:
     Use Crambook to make a study site for <course> from this folder: <path to your slides and past papers>
 
 FOR THE AGENT
+0. If you cannot run commands and write files on the user's computer, stop here. Tell the user to paste the same sentence into
+   Claude Code, Codex, Antigravity or another coding agent.
 1. Choose the skills folder of the agent you are running in, inside the user's home folder:
      Claude Code                                          ~/.claude/skills
      Codex, Antigravity, Gemini CLI, Copilot, OpenCode    ~/.agents/skills
@@ -28,10 +33,10 @@ FOR THE AGENT
    <skills folder>/crambook/SKILL.md. For example:
      Windows PowerShell:   Expand-Archive -Force crambook.zip <skills folder>
      macOS and Linux:      unzip -o crambook.zip -d <skills folder>
-5. Check that SKILL.md is there and that "node --version" shows 20 or newer. If Node.js is missing, tell the user to get
+5. Check that SKILL.md is there and that "node --version" shows 20.12 or newer. If Node.js is missing, tell the user to get
    it from https://nodejs.org. Python 3 is also needed to read PDF, Word and PowerPoint files; PDFs need the package
    pymupdf.
 6. Tell the user it is installed, that a new session may be needed to see it, and the sentence above that starts a site.
 
-Installing only copies files. It runs nothing, and needs no key or account. Making a site is free; putting it online uses
-the user's own Cloudflare account and AI key.
+Installing only copies files. It runs nothing, and needs no key or account. The user chooses later where a site
+goes (Cloudflare, another host, their own server or one HTML file) and if it has AI.

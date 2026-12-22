@@ -54,7 +54,7 @@ In Safari the keyboard does not make the page shorter. A box fixed to the bottom
 
 ## Check it
 
-With `npx wrangler dev` running in the site folder. They can run at the same time:
+With `npm run dev` running in the site folder. They can run at the same time:
 
 ```
 python <skill>/scripts/check_phone.py       # eight screen sizes, the pill, the keyboard, the notch, in Chrome's and Safari's engines

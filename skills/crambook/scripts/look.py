@@ -1,7 +1,7 @@
 """Takes pictures of the site to compare with references/pictures, and finds faults a picture shows: text outside its box,
 a diagram label that is cut off, the wrong font, an error in the browser.
 
-    npx wrangler dev                                    # in the site folder, in another terminal
+    npm run dev                                         # in the site folder, in another terminal
     python look.py [http://127.0.0.1:8787/] [folder for pictures]
 
 Makes desktop.jpg and phone.jpg (the main pages, light and dark) and topics-1.jpg, topics-2.jpg… (every topic as on a phone).
@@ -11,6 +11,7 @@ Exits with 1 when something is found.
 import asyncio, base64, sys, tempfile
 from pathlib import Path
 from playwright.async_api import async_playwright
+import stand_in
 
 BASE = (sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8787/').rstrip('/') + '/'
 OUT = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(tempfile.gettempdir()) / 'crambook-look'; OUT.mkdir(parents=True, exist_ok=True)
@@ -31,15 +32,16 @@ async def main():
     async with async_playwright() as pw:
         browser = await pw.chromium.launch(); faults, main_shots, topic_shots = {}, {}, {}
         async def page_for(width, height, dark, scale=1):
-            c = await browser.new_context(viewport={'width': width, 'height': height}, color_scheme='dark' if dark else 'light', reduced_motion='reduce', device_scale_factor=scale); c.set_default_timeout(8000); p = await c.new_page()
+            c = await browser.new_context(viewport={'width': width, 'height': height}, color_scheme='dark' if dark else 'light', reduced_motion='reduce', device_scale_factor=scale); c.set_default_timeout(8000); await stand_in.ai(c); p = await c.new_page()
             p.on('pageerror', lambda e: faults.setdefault(f'error in the browser: {e}', p.url.split('#')[-1])); return p
         async def visit(p, route, where):
-            await p.goto(BASE + '#/' + route); await p.wait_for_function(READY); await p.wait_for_timeout(120)
+            await p.goto(BASE + '#/' + route); await stand_in.until(p, READY); await p.wait_for_timeout(120)
             for f in await p.evaluate(FAULTS): faults.setdefault(f, where)
         first = await page_for(1280, 800, False); await visit(first, '', 'home')
         topics = await first.evaluate("[...new Set([...document.querySelectorAll('.topics a')].map(a => a.getAttribute('href').slice(2)))]"); await visit(first, 'learn', 'learn')
         # the busiest topic shows the most kinds of content
-        best = await first.evaluate("""async () => { const t = (await import('/course/topics.js')).default, n = b => ['class="formula', 'class="steps', '<table', '<figure', '<mark', 'class="trap'].filter(x => b.includes(x)).length; return 'learn/' + [...t].sort((a, b) => n(b.body) + !!b.drill - n(a.body) - !!a.drill)[0].id; }""")
+        plain = await first.context.new_page(); await plain.goto(BASE + 'course/topics.js')       # beside the site, where no security policy stops the import
+        best = await plain.evaluate("""async () => { const t = (await import('/course/topics.js')).default, n = b => ['class="formula', 'class="steps', '<table', '<figure', '<mark', 'class="trap'].filter(x => b.includes(x)).length; return 'learn/' + [...t].sort((a, b) => n(b.body) + !!b.drill - n(a.body) - !!a.drill)[0].id; }""")
         pages = [('home', ''), ('topic', best), ('questions', 'practice'), ('calculations', 'practice/drills'), ('flashcards', 'practice/cards'), ('papers', 'papers'), ('cram sheet', 'sheet')]
         async def mains(width, height, dark, kind):
             p = await page_for(width, height, dark)

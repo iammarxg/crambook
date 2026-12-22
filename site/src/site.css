@@ -35,3 +35,4 @@
   .shots { padding-bottom: 0; display: grid; justify-items: center; } .shot-wide { display: none !important; } .shot-phone { position: static; width: min(300px, 82%); }
   .has > div { grid-template-columns: minmax(0, 1fr); } .toast { bottom: calc(24px + env(safe-area-inset-bottom)); }
 }
+.paste > .where { margin: 8px 0 0; font-weight: 400; } .paste > .where b { color: var(--ink); font-weight: 600; }

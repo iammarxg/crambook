@@ -7,7 +7,7 @@ all of the rules below and prints exactly what is wrong.
 `node build.mjs --strict` also stops when the writing needs work. A line that starts with `FIX` must be fixed. A line that starts with `note` is advice: read it, then decide.
 How to fill the fields well, with examples: [writing.md](writing.md).
 
-Files in `public/course/` are public. Files in `knowledge/` are only read by the AI on the server.
+Files in `public/course/` are public. Files in `knowledge/` are only read by the AI on the server, except when each student uses their own key (`"ai": "own"`): then they are public too.
 
 All text fields are HTML strings (escape `<` and `&` in code). Shared helpers come from `../app/kit.js`:
 

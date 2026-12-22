@@ -2,6 +2,8 @@
 
 A skill for AI coding agents that turns a folder of course slides and past papers into a study website for the exam.
 
+**Use it in a coding agent such as Claude Code, Codex or Antigravity**, not in a normal web chat like chatgpt.com or claude.ai. It has to read your files, run commands and check the site in a browser, and most web chats can't do that.
+
 **[Website](https://crambook.jeddah.dev)** · **[Example study site](https://crambook-demo.jeddah.dev)**
 
 <picture>
@@ -25,7 +27,21 @@ Then start a new session and say:
 Use Crambook to make a study site for <course> from this folder: <path to your slides and past papers>
 ```
 
-The agent asks a few short questions, reads every file, writes the site and checks it. You read it through, and it can put the site online with your own free Cloudflare account.
+The agent asks a few short questions, reads every file, writes the site and checks it. You read it through, and then it goes where you want it.
+
+## You choose
+
+**Where it lives:** Cloudflare, any website host (GitHub Pages, Netlify, Vercel, a university web space), your own server (Node.js or Docker), or one HTML file you send to friends.
+
+**The AI helper:**
+
+| | Who pays | Where the key is | Works on |
+|---|---|---|---|
+| No AI | nobody | there is none | everything |
+| One key for everyone | you | on your server, never sent to students | Cloudflare, your own server |
+| Each student's own key | each student | in their browser, sent only to the AI provider | everything |
+
+The build refuses a shared key on a file host or in a single file, because visitors could read it there, and it stops when it finds a key written in the project. With students' own keys, the page has a security policy that lets it connect only to the AI provider you chose.
 
 ## What the site has
 
@@ -35,23 +51,24 @@ The agent asks a few short questions, reads every file, writes the site and chec
 - **Practice**: seven kinds of questions, flashcards, and a list of your mistakes
 - **Fair marking**: capitals, plurals and small spelling mistakes are accepted, and you see the exact spelling
 - **Cram sheet** for the night before, or only the equations
-- **AI helper** that knows the course material. DeepSeek by default; OpenAI, Claude, Gemini and others also work. The key stays on the server
+- **AI helper**, if you want one, that knows the course material. Works with DeepSeek, OpenAI, Claude, Gemini and others
 - Light and dark, made for phones, no tracking. Progress stays in the browser
 
 Yellow has one meaning everywhere: this was asked on a past paper.
 
 ## What you need
 
-- An AI coding agent
-- [Node.js](https://nodejs.org) 20 or newer
+- An AI coding agent: Claude Code, Codex, Antigravity or similar
+- [Node.js](https://nodejs.org) 20.12 or newer
 - Python 3, to read PDF, Word and PowerPoint files (`pip install pymupdf` for PDFs)
-- To put the site online: a Cloudflare account. For the AI helper: a key from an AI provider, which charges for use
+- To put the site online: an account at the host you choose. A single HTML file needs none
+- For the AI helper: a key from an AI provider, which may charge for use
 
 ## Please check the content
 
 The site is written by AI from your files. The skill makes the agent name the slides behind each topic, solve each past paper twice and mark the places where it had to guess. It can still misread a slide, so read the site through and check anything that looks odd.
 
-Slides and past papers belong to the people who wrote them. A study site shows its explanations and past-paper questions to anyone with the link, and its AI can quote the slides. Ask before you put it online if you are not sure, and never use an exam that was not meant to be shared.
+Slides and past papers belong to the people who wrote them. A study site shows its explanations and past-paper questions to anyone with the link, and its AI can quote the slides. When students use their own keys, the course texts themselves can be read too, because the AI runs in the browser. Ask before you put it online if you are not sure, and never use an exam that was not meant to be shared.
 
 ## Folders
 

@@ -27,7 +27,7 @@ $('#top').append(h('div.bar',
   h('button.search-btn', { onclick: () => finder() }, icon('search', 18), h('span', 'Search'), h('kbd', /Mac|iP/.test(navigator.platform) ? '⌘K' : 'Ctrl K')),
   themeBtn));
 // always at the bottom right: floating on a computer, the last button of the tab bar on a phone
-$('#tabbar').after(h('button.btn.ask-btn', { 'data-ai-toggle': '', 'aria-expanded': 'false', 'aria-controls': 'ai', onclick: toggleAI }, icon('spark', 20), h('span', 'Ask AI')));
+if (ai.mode !== 'off') $('#tabbar').after(h('button.btn.ask-btn', { 'data-ai-toggle': '', 'aria-expanded': 'false', 'aria-controls': 'ai', onclick: toggleAI }, icon('spark', 20), h('span', 'Ask AI')));
 // progress, under the menu on the home page: each chapter is as wide as its past-paper marks and fills up as you learn it
 const count = list => totalMarks ? [learnedMarks(list), list.reduce((sum, t) => sum + marksOf.get(t.id), 0)] : [list.filter(t => isLearned(t.id)).length, list.length];
 const unit = totalMarks ? 'marks' : 'topics', soFar = h('span.progress-n');
@@ -37,7 +37,8 @@ function paintProgress() {
   const [got, all] = count(topics); fill(soFar, h('b', number(round(got))), ` of ${number(round(all))} ${unit}`);
 }
 $('#top').append(h('div.progress', { role: 'group', 'aria-label': 'What you have learned' }, h('div.progress-bars', bars.map(b => b.el)), soFar)); paintProgress();
-$('#tabbar').append(tabMark, ...Object.entries(VIEWS).map(([k, [name, , ic]]) => h('a', { href: '#/' + k, 'data-view': k }, icon(ic, 22), h('span', k === 'papers' ? 'Papers' : k === 'sheet' ? 'Sheet' : name))), h('button', { 'data-ai-toggle': '', 'aria-expanded': 'false', onclick: toggleAI }, icon('spark', 22), h('span', 'Ask AI')));
+$('#tabbar').append(tabMark, ...Object.entries(VIEWS).map(([k, [name, , ic]]) => h('a', { href: '#/' + k, 'data-view': k }, icon(ic, 22), h('span', k === 'papers' ? 'Papers' : k === 'sheet' ? 'Sheet' : name))));
+if (ai.mode !== 'off') $('#tabbar').append(h('button', { 'data-ai-toggle': '', 'aria-expanded': 'false', onclick: toggleAI }, icon('spark', 22), h('span', 'Ask AI')));
 const moveMark = () => { for (const mark of [marker, tabMark]) { const a = $('[aria-current]', mark.parentNode); if (a?.offsetWidth) { mark.style.width = a.offsetWidth + 'px'; mark.style.transform = `translateX(${a.offsetLeft}px)`; } } };
 const resized = new ResizeObserver(moveMark); resized.observe($('.nav')); resized.observe($('#tabbar'));
 
@@ -99,4 +100,4 @@ document.addEventListener('keydown', e => {
 /* ---------- start ---------- */
 const shared = new URLSearchParams(location.search).get('chat');
 if (shared) history.replaceState(null, '', location.pathname + location.hash);
-setupAI().finally(() => { document.documentElement.dataset.ai = ai.on ? 'on' : 'off'; route(true); if (shared) ai.on ? join(shared) : openAI(); });
+setupAI().finally(() => { document.documentElement.dataset.ai = ai.on ? 'on' : 'off'; route(true); if (shared && ai.mode === 'shared') ai.rooms ? join(shared) : openAI(); });

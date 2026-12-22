@@ -9,13 +9,13 @@ import { enter, grow } from './motion.js';
 import { marksTag } from './home.js';
 import { drillBox } from './practice.js';
 
-/** The list of topics. paint(t) marks t as the open one and refreshes the ticks. */
+/** The list of topics. A box ticks its topic without opening it. paint(t) marks t as the open one and refreshes the ticks. */
 function contents() {
   const list = chapters.map(c => {
-    const count = h('span.toc-n'), rows = c.topics.map(t => ({ t, a: h('a', { href: '#/learn/' + t.id }, tick(), h('span', t.title)) }));
-    return { c, count, rows, dis: disclosure([h('span.toc-title', c.title), count], h('ul', rows.map(r => r.li = h('li', r.a))), { cls: 'toc-ch' }) };
+    const count = h('span.toc-n'), rows = c.topics.map(t => ({ t, a: h('a', { href: '#/learn/' + t.id }, t.title), box: h('button.tickbox', { role: 'checkbox', 'aria-label': `Learned: ${t.title}`, onclick: () => setLearned(t.id, !isLearned(t.id)) }, tick()) }));
+    return { c, count, rows, dis: disclosure([h('span.toc-title', c.title), count], h('ul', rows.map(r => h('li', r.a, r.box))), { cls: 'toc-ch' }) };
   });
-  return { el: h('nav.toc', { 'aria-label': 'Topics' }, list.map(x => x.dis)), ticks() { for (const { c, count, rows } of list) { count.textContent = `${c.topics.filter(x => isLearned(x.id)).length}/${c.topics.length}`; for (const r of rows) r.li.classList.toggle('done', isLearned(r.t.id)); } },
+  return { el: h('nav.toc', { 'aria-label': 'Topics' }, list.map(x => x.dis)), ticks() { for (const { c, count, rows } of list) { count.textContent = `${c.topics.filter(x => isLearned(x.id)).length}/${c.topics.length}`; for (const r of rows) r.box.setAttribute('aria-checked', String(isLearned(r.t.id))); } },
     paint(t) { this.ticks(); for (const { c, rows, dis } of list) { for (const r of rows) r.t === t ? r.a.setAttribute('aria-current', 'page') : r.a.removeAttribute('aria-current'); if (c.id === t.ch) dis.toggle(true); } } };
 }
 

@@ -9,7 +9,7 @@ import { checkBlank, readNumber, nearly } from './check.js';
 
 /** Turns an AI-written question (plain text) into the same shape as a course question (safe HTML). */
 export function fromAI(q) {
-  const t = s => inline(s || ''), out = { ...q, id: 'ai-' + crypto.randomUUID().slice(0, 8), ai: true, q: t(q.q), why: t(q.why) };
+  const t = s => inline(s || ''), out = { ...q, id: 'ai-' + Math.random().toString(36).slice(2, 10), ai: true, q: t(q.q), why: t(q.why) };
   if (q.options) out.options = q.options.map(t);
   if (q.rows) out.rows = q.rows.map(([a, b]) => [t(a), b]);
   if (q.model) { out.model = t(q.model).replace(/\n+/g, '<br>'); out.points = (q.points || []).map(t); }

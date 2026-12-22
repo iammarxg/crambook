@@ -13,15 +13,18 @@ const node = (...args) => execFileSync(process.execPath, args, { stdio: ['ignore
 node(path.join(skill, 'scripts/site.mjs'), 'seal');
 
 /* ---------- the example site ---------- */
-if (!existsSync(at('demo/public/course/course.js'))) node(path.join(skill, 'scripts/site.mjs'), 'new', at('demo'), '--name', 'crambook-demo');
+// Visitors can try its AI with their own key, so it costs nobody else anything
+const demo = { host: 'cloudflare', ai: 'own', providers: ['deepseek', 'openai', 'anthropic', 'gemini'] };
+if (!existsSync(at('demo/public/course/course.js'))) node(path.join(skill, 'scripts/site.mjs'), 'new', at('demo'), '--name', 'crambook-demo', '--host', demo.host, '--ai', demo.ai, '--providers', demo.providers.join(','));
 else node(path.join(skill, 'scripts/site.mjs'), 'update', at('demo'));
 for (const dir of ['public/course', 'knowledge']) { for (const f of await readdir(at('demo', dir))) await rm(at('demo', dir, f)); await cp(path.join(example, path.basename(dir)), at('demo', dir), { recursive: true }); }
+await writeFile(at('demo/settings.json'), JSON.stringify({ ...JSON.parse(await readFile(path.join(skill, 'template/settings.json'), 'utf8')), ...demo }, null, 2) + '\n');
 const conf = JSON.parse((await readFile(path.join(skill, 'template/wrangler.jsonc'), 'utf8')).replace(/^\s*\/\/.*$/gm, '')); 
 await writeFile(at('demo/wrangler.jsonc'), JSON.stringify({ ...conf, name: 'crambook-demo', routes: [{ pattern: 'crambook-demo.jeddah.dev', custom_domain: true }], workers_dev: false, preview_urls: false }, null, 2) + '\n');
 console.log(execFileSync(process.execPath, ['build.mjs', '--strict'], { cwd: at('demo') }).toString().trim());
 
 /* ---------- the zip ---------- */
-const skip = new Set(['node_modules', '.wrangler', '__pycache__', '.dev.vars', '.DS_Store']), files = [];
+const skip = new Set(['node_modules', '.wrangler', '__pycache__', '.dev.vars', '.env', 'dist', '.DS_Store']), files = [];
 const walk = async dir => { for (const e of (await readdir(path.join(skill, dir), { withFileTypes: true })).sort((a, b) => (a.name < b.name ? -1 : 1))) { if (skip.has(e.name)) continue; const p = dir ? `${dir}/${e.name}` : e.name; e.isDirectory() ? await walk(p) : files.push(p); } };
 await walk('');
 const parts = [], index = []; let offset = 0;

@@ -1,5 +1,6 @@
 // Fair use. Counted per browser (a signed cookie), not per network, so students on one campus Wi-Fi do not share a limit.
-// A Durable Object does the counting, so every Cloudflare location sees the same numbers.
+// On Cloudflare a Durable Object does the counting, so every location sees the same numbers. server.mjs counts in memory.
+import { SETTINGS } from './settings.js';
 export const BROWSER_RULES = [{ name: 'minute', max: 15, ms: 60e3 }, { name: 'hour', max: 150, ms: 3600e3 }, { name: 'day', max: 500, ms: 86400e3 }];
 const NEW_BROWSERS = [{ name: 'browsers', max: 100, ms: 3600e3 }];       // clearing cookies does not reset the limit for a whole network
 
@@ -40,7 +41,7 @@ export async function spend(env, who) {
   const checks = [];
   if (who.fresh) checks.push(['ip:' + who.ip, NEW_BROWSERS]);
   checks.push(['browser:' + who.id, BROWSER_RULES]);
-  checks.push(['site', [{ name: 'site', max: Number(env.AI_DAILY_LIMIT) || 3000, ms: 86400e3 }]]);
+  checks.push(['site', [{ name: 'site', max: Number(env.AI_DAILY_LIMIT || SETTINGS.dailyLimit) || 3000, ms: 86400e3 }]]);
   for (const [key, rules] of checks) { const r = await use(env, key, rules); if (!r.ok) return r; }
   return null;
 }

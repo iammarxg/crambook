@@ -1,24 +1,68 @@
 // Everything that talks to the AI, and the chat panel.
 import { h, icon, md, inline, store, plain, touch, photoData, plural, $, $$ } from './util.js';
 import { floor } from './keyboard.js';
-import { menuButton, dialog, toast, confirmBox } from './ui.js';
+import { menuButton, dialog, toast, confirmBox, select, field, toggle } from './ui.js';
 import { course, mine } from './data.js';
 import { enter, glide, show } from './motion.js';
 
-export const ai = { on: false, vision: false, problem: '' };
+// mode: 'off' no AI anywhere, 'shared' one key on the server, 'own' every student uses their own key (settings.json, through build.mjs)
+export const ai = { mode: $('meta[name=ai]')?.content || 'shared', on: false, vision: false, rooms: false, problem: '' };
 export async function setupAI() {
-  try { const r = await fetch('/api/config'); if (r.ok) { const c = await r.json(); Object.assign(ai, { on: !!c.ai, vision: !!c.vision, problem: c.problem }); } else ai.problem = 'The AI needs the Cloudflare Worker. This page is running without it.'; }
-  catch { ai.problem = 'The AI needs an internet connection.'; }
+  if (ai.mode === 'off') return;
+  if (ai.mode === 'own') {
+    try { const [{ SETTINGS }, { PRESETS, provider }] = await Promise.all([import('../ai/settings.js'), import('../ai/ai.js')]); own = { list: SETTINGS.providers.map(id => ({ id, ...PRESETS[id] })), provider, ...readKey(SETTINGS.providers) }; ai.on = true; ai.vision = !!provider(ownEnv()).vision; }
+    catch { ai.problem = 'The AI could not be loaded. Load the page again.'; }
+  } else {
+    try { const r = await fetch('api/config'); if (r.ok) { const c = await r.json(); Object.assign(ai, { on: !!c.ai, vision: !!c.vision, rooms: !!c.rooms, problem: c.problem }); } else ai.problem = 'The AI needs the site’s server. This page is running without it.'; }
+    catch { ai.problem = 'The AI needs an internet connection.'; }
+  }
+  share.hidden = !ai.rooms; keys.hidden = !own;
 }
+
+/* ---------- the student's own key ----------
+   It is kept in this browser only: until the tab closes, or on this device if the student asks for that. It goes straight to the
+   AI provider, never to the site, a chat, a link or a log. The page's security policy (build.mjs) lets it connect to nobody else. */
+let own = null;                                    // { list, provider, id, key }
+const KEY = course.id + '.ai-key', places = () => [sessionStorage, localStorage];
+function readKey(known) {
+  for (const place of [0, 1]) try { const k = JSON.parse(places()[place].getItem(KEY)); if (k?.key && known.includes(k.id)) return { ...k, kept: !!place }; } catch { /* storage is off */ }
+  return { id: known[0], key: '' };
+}
+function forgetKey() { for (const place of [0, 1]) try { places()[place].removeItem(KEY); } catch { /* storage is off */ } own.key = ''; }
+function saveKey(id, key, keep) { forgetKey(); Object.assign(own, { id, key }); ai.vision = !!own.provider(ownEnv()).vision; try { places()[keep ? 1 : 0].setItem(KEY, JSON.stringify({ id, key })); } catch { /* it still works until the page closes */ } }
+const ownEnv = () => ({ AI_PROVIDER: own.id, AI_API_KEY: own.key, OWN_KEY: true });
+async function ownTask(name, ...args) {
+  if (!own.key) { openAI(); throw new Error('Put in your AI key first, in the Ask AI panel.'); }
+  const tasks = await import('../ai/tasks.js');
+  try { return await tasks[name](ownEnv(), ...args); } catch (e) { if (e.status === 401) forgetKey(); throw e; }
+}
+/** Asks for the key where the chat is. then() runs once it is saved. */
+function keyForm(then) {
+  let id = own.id, keep = false; const at = () => own.list.find(p => p.id === id);
+  const box = h('input.blank.key-in', { type: 'password', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', 'aria-label': 'Your API key', placeholder: 'Paste your key' });
+  const about = h('p'), get = h('a.link', { target: '_blank', rel: 'noopener noreferrer' }), problem = h('p.msg-error', { role: 'alert', hidden: true });
+  const paint = () => { about.textContent = `The AI runs on your own ${at().name} account. Your key goes straight from this browser to ${at().name}. This site never receives it.`; get.textContent = `Get a key from ${at().name}`; get.hidden = !at().keys; if (at().keys) get.href = at().keys; };
+  const back = () => { log.replaceChildren(); if (items.length) items = items.map(m => bubble(m, true)); else empty(); awake(); enter(log); };
+  paint(); input.disabled = sendBtn.disabled = attach.disabled = true;
+  log.replaceChildren(h('form.ai-empty.key-form', { onsubmit: e => {
+    e.preventDefault(); const key = box.value.trim();
+    if (!/^[\x21-\x7e]{12,400}$/.test(key)) { problem.textContent = 'That does not look like a key. Copy the whole key and paste it again.'; show(problem, true); return; }
+    box.value = ''; saveKey(id, key, keep); back(); then?.();
+  } }, h('p', h('b', 'Use your own AI key')), about, own.list.length > 1 ? field('AI', select({ label: 'AI', options: own.list.map(p => ({ value: p.id, label: p.name })), value: id, onchange: v => { id = v; paint(); } })) : null,
+    field('API key', box), problem, get, location.protocol === 'file:' ? null : toggle('Remember it on this device', false, v => { keep = v; }),
+    h('div.row', h('button.btn', { type: 'submit' }, 'Save key'), own.key ? h('button.btn.ghost', { onclick: back }, 'Cancel') : null), h('p.muted', `Make a key just for this, with a low spending limit if you can. On a shared computer, ${location.protocol === 'file:' ? 'close the tab when you finish' : 'don’t let it be remembered'}.`)));
+}
+const awake = () => { input.disabled = sendBtn.disabled = attach.disabled = false; attach.hidden = !ai.vision || !!room; };
+
 async function post(path, body, signal) {
   let res;
-  try { res = await fetch('/api/' + path, { method: 'POST', signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); }
+  try { res = await fetch('api/' + path, { method: 'POST', signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); }
   catch (e) { if (signal?.aborted) throw e; throw new Error('No connection. Check your internet and try again.'); }
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `The server answered with an error (${res.status}). Try again.`);
   return res;
 }
-export const gradeAnswer = async body => (await post('grade', body)).json();
-export const writeQuestions = async body => (await (await post('quiz', body)).json()).questions;
+export const gradeAnswer = async body => (own ? ownTask('grade', body) : (await post('grade', body)).json());
+export const writeQuestions = async body => (own ? await ownTask('quiz', body) : await (await post('quiz', body)).json()).questions;
 
 /* ---------- the panel ---------- */
 let page = () => ({ page: '', context: '' });       // main.js tells us what the student is looking at
@@ -39,12 +83,15 @@ const share = menuButton(h('button.icon-btn', { 'aria-label': 'Study together' }
   ? [{ label: 'Copy the link', hint: `Code ${room.code}`, icon: 'share', run: copyLink }, room.owner ? { label: 'End for everyone', hint: 'Deletes the shared chat', icon: 'x', run: endRoom } : { label: 'Leave this chat', icon: 'x', run: () => newChat() }]
   : [{ label: 'Share this chat', hint: 'Friends see it live and can ask too', icon: 'share', run: startRoom }, { label: 'Join with a code', icon: 'next', run: askCode }]);
 
-panel.append(h('div.ai-head', h('h2', 'Ask AI'), h('button.icon-btn', { 'aria-label': 'New chat', onclick: () => { newChat(); input.focus(); } }, icon('plus')), history, share, h('button.icon-btn', { 'aria-label': 'Close', onclick: () => closeAI() }, icon('x'))),
+const keys = menuButton(h('button.icon-btn', { 'aria-label': 'Your AI key' }, icon('key')), () => own.key
+  ? [{ label: 'Change the key', hint: `${own.list.find(p => p.id === own.id).name}, ends in ${own.key.slice(-4)}`, icon: 'key', run: () => { keyForm(); enter(log); } }, { label: 'Remove the key', hint: 'Deletes it from this browser', icon: 'trash', run: () => { forgetKey(); keyForm(); enter(log); toast('Your key was removed.'); } }]
+  : [], 'You have not put in a key yet.');
+panel.append(h('div.ai-head', h('h2', 'Ask AI'), h('button.icon-btn', { 'aria-label': 'New chat', onclick: () => { newChat(); input.focus(); } }, icon('plus')), history, share, keys, h('button.icon-btn', { 'aria-label': 'Close', onclick: () => closeAI() }, icon('x'))),
   roomBar, log, h('form.ai-form', { onsubmit: e => { e.preventDefault(); submit(); } }, quote, thumbs, h('div.ai-row', attach, input, sendBtn), h('p.fine', 'It can be wrong. Check it against the slides.'), file));
 
 export function openAI(focus = true) {
   attach.hidden = !ai.vision || !!room;
-  if (!log.childElementCount) empty();
+  if (own && !own.key) { if (!$('.key-form', log)) keyForm(); } else if (!log.childElementCount) empty();
   dock(true); panel.inert = false;
   $$('[data-ai-toggle]').forEach(b => b.setAttribute('aria-expanded', 'true'));
   if (focus && ai.on && !touch()) setTimeout(() => input.focus({ preventScroll: true }), 60);
@@ -57,6 +104,8 @@ scrim.addEventListener('click', closeAI);
 panel.addEventListener('keydown', e => { if (e.key === 'Escape') closeAI(); });
 
 function empty() {
+  if (own && !own.key) return keyForm();
+  attach.disabled = false;
   if (!ai.on) { log.replaceChildren(h('div.ai-empty', h('p', h('b', 'The AI helper is off.')), h('p', ai.problem || 'It is not set up on this site yet.'), h('p.muted', 'Everything else on the site works without it.'))); sendBtn.disabled = input.disabled = true; return; }
   sendBtn.disabled = input.disabled = false;
   log.replaceChildren(h('div.ai-empty', h('p', `It has read the ${course.code} slides, handouts and past papers, and it can see the page you are on.`), course.ask.map(q => h('button.suggest', { onclick: () => submit(q) }, q)), ai.vision ? h('p.muted', 'You can also select any text on the page, or send a photo of a question or your working.') : h('p.muted', 'You can also select any text on the page and ask about it.')));
@@ -75,7 +124,7 @@ const toEnd = () => { log.scrollTop = log.scrollHeight; };
 // The panel leaves the page when closed and gets shorter for the keyboard: the chat stays where it was read
 let readAt = 0, atEnd = true;
 log.addEventListener('scroll', () => { if (log.clientHeight) { readAt = log.scrollTop; atEnd = nearEnd(); } }, { passive: true });
-new ResizeObserver(() => { if (!log.clientHeight || $('.ai-empty', log)) return; if (atEnd) toEnd(); else log.scrollTop = readAt; }).observe(log);
+new ResizeObserver(() => { if (document.activeElement?.matches('.key-in')) document.activeElement.scrollIntoView({ block: 'center' }); if (!log.clientHeight || $('.ai-empty', log)) return; if (atEnd) toEnd(); else log.scrollTop = readAt; }).observe(log);
 function bubble(m, still) {
   const mine = m.role === 'user', other = mine && m.by && room && m.by !== room.you;
   const body = h('div.msg-body', { dir: 'auto' });
@@ -98,6 +147,7 @@ async function submit(textArg) {
   if (busy) return toast('Wait for the answer to finish.');
   const content = (typeof textArg === 'string' ? textArg : input.value).trim();
   if (!ai.on || (!content && !photos.length)) return;
+  if (own && !own.key) { openAI(false); return keyForm(() => submit(textArg)); }
   const at = page(), sel = picked;
   const body = { page: at.page, context: at.context, ...(sel ? { selection: sel.text, around: sel.around } : {}) };
   if (typeof textArg !== 'string') { input.value = ''; grow(); }
@@ -109,13 +159,14 @@ async function submit(textArg) {
   try {
     // an earlier highlight stays with its question, so follow-ups still make sense
     const messages = items.map(m => ({ role: m.role, content: m.selection && m !== mine ? `[About: """${m.selection}"""]\n${m.content}` : m.content, images: m.images }));
+    if (own) await ownTask('chat', { messages, ...body }, t => w.add(t), control.signal); else {
     const res = await post('chat', { messages, ...body }, control.signal);
     const reader = res.body.pipeThrough(new TextDecoderStream()).getReader(); let buffer = '';
     for (;;) {
       const { value, done } = await reader.read(); if (done) break;
       buffer += value; const events = buffer.split('\n\n'); buffer = events.pop();
       for (const e of events) { const d = JSON.parse(e.slice(6)); if (d.t) w.add(d.t); if (d.error) error = d.error; }
-    }
+    } }
   } catch (e) { if (!control.signal.aborted) error = e.message; }
   w.end(error || (control.signal.aborted && !w.m.content ? 'Stopped.' : '')); setBusy(null);
   if (w.m.content) items.push(w.m); else items.pop();
@@ -136,10 +187,10 @@ function save() {
   while (!store.set('chats', chats) && chats.length > 1) chats.pop();
 }
 function newChat() { busy?.stop(); leave(); chat = null; items = []; photos = []; paintPhotos(); setPicked(null); empty(); enter(log); }
-function openChat(c) { newChat(); chat = c; log.replaceChildren(); items = c.items.map(m => bubble({ ...m }, true)); enter(log); }
+function openChat(c) { newChat(); chat = c; if (ai.on) awake(); log.replaceChildren(); items = c.items.map(m => bubble({ ...m }, true)); enter(log); }
 
 /* ---------- studying together: a code opens the same chat, live ---------- */
-const link = () => `${location.origin}/?chat=${room.code}`;
+const link = () => `${location.origin}${location.pathname}?chat=${room.code}`;
 async function copyLink() { try { await navigator.clipboard.writeText(link()); toast('Link copied. Send it to your friends.'); } catch { dialog('Shared chat', h('div.confirm', h('h2', 'Send this link'), h('p', link()))); } }
 async function startRoom() {
   if (busy) return toast('Wait for the answer to finish.');
@@ -164,7 +215,7 @@ function connect(code, fresh) {
   roomBar.replaceChildren(h('b', code), status, h('button.link', { onclick: copyLink }, 'Copy link')); show(roomBar, true);
   let w = null;
   const open = () => {
-    const ws = r.ws = new WebSocket(`${location.origin.replace('http', 'ws')}/api/room/${code}`);
+    const ws = r.ws = new WebSocket(new URL('api/room/' + code, location.href.split(/[?#]/)[0]).href.replace(/^http/, 'ws'));
     ws.onmessage = e => {
       if (e.data === 'pong' || r !== room) return;
       const m = JSON.parse(e.data);

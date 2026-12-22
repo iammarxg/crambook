@@ -46,7 +46,7 @@ flashcard turning. Nothing may animate when the page first loads.
 
 ## Check it
 
-With `npx wrangler dev` running in the site folder:
+With `npm run dev` running in the site folder:
 
 ```
 python <skill>/scripts/check_motion.py

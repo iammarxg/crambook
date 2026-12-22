@@ -1,7 +1,7 @@
 """Finds ugly and unneeded scroll bars. Opens every page and pop-up in a real browser with scroll bars switched on
 (test browsers hide them, so pictures from those never show the problem).
 
-    npx wrangler dev                                    # in the site folder, in another terminal
+    npm run dev                                         # in the site folder, in another terminal
     python check_scroll.py [http://127.0.0.1:8787/] [folder for pictures]
 
 Reports:
@@ -14,6 +14,7 @@ Exits with 1 when something is found.
 import asyncio, sys
 from pathlib import Path
 from playwright.async_api import async_playwright
+import stand_in
 
 BASE = (sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8787/').rstrip('/') + '/'
 SHOTS = Path(sys.argv[2]) if len(sys.argv) > 2 else None
@@ -40,7 +41,7 @@ async def main():
         browser = await pw.chromium.launch(ignore_default_args=['--hide-scrollbars']); bad, areas, count = {}, set(), 0
         async def visit(width, height, routes, dark):
             nonlocal count
-            c = await browser.new_context(viewport={'width': width, 'height': height}, color_scheme='dark' if dark else 'light', reduced_motion='reduce'); c.set_default_timeout(5000); p = await c.new_page()
+            c = await browser.new_context(viewport={'width': width, 'height': height}, color_scheme='dark' if dark else 'light', reduced_motion='reduce'); c.set_default_timeout(5000); await stand_in.ai(c); p = await c.new_page()
             async def look(where):
                 nonlocal count; count += 1; await p.wait_for_timeout(120)
                 for kind, el, why in await p.evaluate(FIND):
@@ -48,7 +49,7 @@ async def main():
                     else: bad.setdefault((kind, el), (why, f'{where} at {width}x{height}'))
                 if SHOTS and not where.startswith('learn/'): SHOTS.mkdir(parents=True, exist_ok=True); await p.screenshot(path=SHOTS / f"{width}-{where.replace('/', '-').replace(' ', '-') or 'home'}.png")
             for r in routes:
-                await p.goto(BASE + '#/' + r); await p.wait_for_function("document.querySelector('#main')?.childElementCount > 0 && document.documentElement.dataset.ai"); await look(r)
+                await p.goto(BASE + '#/' + r); await stand_in.until(p, "document.querySelector('#main')?.childElementCount > 0 && document.documentElement.dataset.ai"); await look(r)
                 if r.startswith('learn/'):
                     # answers, "more questions" and other parts that start closed
                     if await p.evaluate("[...document.querySelectorAll('.topic .dis-btn[aria-expanded=false], .topic > section > .btn.ghost')].filter(b => b.getClientRects().length && !b.closest('.toc-mobile')).map(b => b.click()).length"): await look(r + ' opened')
@@ -64,11 +65,12 @@ async def main():
                     if await p.locator('.finder').count(): await p.keyboard.type('e'); await look('search'); await p.keyboard.press('Escape'); await p.keyboard.press('Escape')
                 if r == 'learn' and await p.locator('.ask-btn:visible').count():
                     await p.locator('.ask-btn').click(); await p.wait_for_timeout(300)
+                    if await p.locator('.key-form').count(): await look('AI key form'); await stand_in.put_in_key(p)
                     if await p.locator('.ai textarea:visible:enabled').count(): await p.locator('.ai textarea').fill('one line'); await look('AI panel'); await p.locator('.ai textarea').fill('many\n' * 12); await look('AI panel, long question')
                     await p.keyboard.press('Escape')
                 if r == 'learn' and await p.locator('.toc-mobile > .dis-btn:visible').count(): await p.locator('.toc-mobile > .dis-btn').click(); await look('phone topic list')
             await c.close()
-        c = await browser.new_page(); await c.goto(BASE); await c.wait_for_function("document.querySelector('#main')?.childElementCount > 0")
+        c = await browser.new_page(); await c.goto(BASE); await stand_in.until(c, "document.querySelector('#main')?.childElementCount > 0")
         found = await c.evaluate("[...new Set([...document.querySelectorAll('a[href^=\"#/\"]')].map(a => a.getAttribute('href').slice(2)))]"); await c.close()
         topics = [r for r in found if r.startswith('learn/')]; pages = [r for r in dict.fromkeys(['', 'learn', *found]) if not r.startswith('learn/')]
         half = len(topics) // 2 + 1

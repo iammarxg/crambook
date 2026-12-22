@@ -1,7 +1,7 @@
 """Finds controls that jump instead of moving. Uses each one in a real browser and records every frame.
 
     pip install playwright && playwright install chromium
-    npx wrangler dev                                    # in the site folder, in another terminal
+    npm run dev                                         # in the site folder, in another terminal
     python check_motion.py [http://127.0.0.1:8787/]
 
 Kinds of check:
@@ -13,6 +13,7 @@ Controls that this course does not have are listed as not checked, and so is the
 """
 import asyncio, sys
 from playwright.async_api import async_playwright
+import stand_in
 
 BASE = (sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8787/').rstrip('/') + '/'
 REC = r"""
@@ -54,9 +55,9 @@ async def main():
     async with async_playwright() as pw:
         browser = await pw.chromium.launch(); results, skipped = [], []
         async def group(run, width=1280):
-            c = await browser.new_context(viewport={'width': width, 'height': 860}, has_touch=width < 700); c.set_default_timeout(6000)
+            c = await browser.new_context(viewport={'width': width, 'height': 860}, has_touch=width < 700); c.set_default_timeout(6000); await stand_in.ai(c)
             p = await c.new_page(); await p.add_init_script(REC); p.on('pageerror', lambda e: results.append((False, 'page error', str(e)[:150])))
-            async def open_(hash_): await p.goto(BASE + '#/' + hash_); await p.wait_for_function("document.querySelector('#main')?.childElementCount > 0 && document.documentElement.dataset.ai"); await p.wait_for_timeout(450)
+            async def open_(hash_): await p.goto(BASE + '#/' + hash_); await stand_in.until(p, "document.querySelector('#main')?.childElementCount > 0 && document.documentElement.dataset.ai"); await p.wait_for_timeout(450)
             async def check(name, action, *watch, ms=520):
                 """watch: (kind, selector). action: a selector to click, or a function."""
                 if isinstance(action, str) and not await p.locator(action).filter(visible=True).count(): skipped.append(name); return
@@ -95,7 +96,7 @@ async def main():
             await check('home to learn', '.nav a[data-view=learn]', ('glide', '.nav-mark'), ('glide', '.top'), ('enter', '.topic'))
             await check('next topic', '.prevnext .next', ('same', '.side .toc'), ('enter', '.topic'))
             await check('open a chapter', '.side .toc-ch:last-child .dis-btn', ('glide', '.side .toc-ch:last-child .dis-body'), ('turn', '.side .toc-ch:last-child .i-chev'))
-            await check('mark as learned', '.learn-btn', ('color', '.learn-btn'))
+            await check('mark as learned', '.learn-btn', ('color', '.learn-btn')); await check('tick in the topic list', '.side .toc li:has([aria-current]) .tickbox', ('color', '.side .toc li:has([aria-current]) .tick'), ('same', '.side .toc li:has([aria-current])'))
             await check('learn to papers', '.nav a[data-view=papers]', ('glide', '.nav-mark'), ('enter', '.paper-list'))
             await check('back to home', '.nav a[data-view=home]', ('glide', '.top'), ('enter', '.chapter'))
             await p.evaluate('window.__vt = false'); await check('dark mode', '.theme', ('turn', '.theme .i-sun'), ('turn', '.theme .i-moon'), ('leave', '.theme .i-moon')); results.append((await p.evaluate('window.__vt'), 'dark mode: the whole page fades together', 'colours change at different speeds'))
@@ -129,15 +130,17 @@ async def main():
                 await p.evaluate("document.querySelector('.exam-bar .btn').click()"); await p.wait_for_timeout(350); await check('hand it in', 'dialog .btn:not(.ghost)', ('enter', '.result'))
         async def ai(p, go, check):
             await go('learn')
-            if await p.evaluate("document.documentElement.dataset.ai") != 'on': skipped.append('everything with AI (no key)'); return
+            if await p.evaluate("document.documentElement.dataset.ai") != 'on': skipped.append('the AI (this site has none)'); return
             await check('AI panel opens', '.ask-btn', ('leave', '.ask-btn'), ('glide', '.ai'), ('glide', '.topic'), ('glide', '.search-btn'))
+            if await p.locator('.key-form').count(): await p.fill('.key-in', stand_in.KEY); await check('save the AI key', '.key-form button[type=submit]', ('enter', '.ai-log')); await p.wait_for_timeout(300)
             await check('ask a question', '.suggest', ('enter', '.msg.user')); await p.wait_for_selector('.msg.assistant:not(.typing)', timeout=20000)
             await check('chat menu', '.ai-head .select button', ('enter', '.ai-head .select.open .menu')); await p.evaluate("document.querySelector('.ai-head .select.open > button').click()"); await p.wait_for_timeout(250)
             await check('select text', lambda: p.evaluate("() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('.sum')); getSelection().removeAllRanges(); getSelection().addRange(r); }"), ('enter', '.selbar'), ms=700)
             await check('ask about the selection', '.selbar button:last-child', ('enter', '.ai-quote'), ('leave', '.selbar')); await check('remove the selection', '.ai-quote button', ('leave', '.ai-quote'))
             await p.evaluate("document.querySelector('.ai-head > .icon-btn').click()"); await p.wait_for_timeout(350)
-            await p.evaluate("[...document.querySelectorAll('.ai-head .select button')].find(b => b.getAttribute('aria-label') === 'Study together').click()"); await p.wait_for_timeout(300)
-            await check('share a chat', '.ai-head .select.open .item', ('enter', '.room'), ms=1200); await p.evaluate("document.querySelector('.ai-head > .icon-btn').click()"); await p.wait_for_timeout(300)
+            share = p.locator('.ai-head [aria-label="Study together"]:visible')
+            if not await share.count(): skipped.append('sharing a chat (needs Cloudflare and a key)')
+            else: await share.click(); await p.wait_for_timeout(300); await check('share a chat', '.ai-head .select.open .item', ('enter', '.room'), ms=1200); await p.evaluate("document.querySelector('.ai-head > .icon-btn').click()"); await p.wait_for_timeout(300)
             await check('AI panel closes', '.ai-head > .icon-btn:last-child', ('glide', '.ai'), ('glide', '.topic'))
             await go('practice'); await check('write with AI', '.switch', ('glide', '.switch .thumb'), ('same', '.setup .field:nth-child(2)'))
             await check('AI writes a set', '.setup-go .btn', ('enter', '.practice-body > div:last-child > *')); await p.wait_for_selector('.stage .q', timeout=30000)

@@ -1,0 +1,5 @@
+# For Cloudflare. "no-transform" means: send the page as it was built. Without it, Cloudflare puts its own visitor
+# statistics script and others into the page. To have those statistics, take the word out and deploy again.
+/
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate, no-transform

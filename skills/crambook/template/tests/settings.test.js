@@ -51,7 +51,9 @@ test('the server gives away neither the key nor private files', async t => {
     await new Promise((done, fail) => { p.stdout.once('data', done); p.once('exit', () => fail(new Error('the server stopped'))); });
     assert.deepEqual(await (await fetch(base + '/api/config')).json(), { ai: true, vision: true, rooms: false, problem: '' });
     for (const f of ['/.env', '/settings.json', '/worker/knowledge.js', '/..%2f.env', '/..%5c.env', '/ai/knowledge.js']) { const r = await fetch(base + f); assert.ok(r.status >= 400, f); assert.ok(!(await r.text()).includes(KEY)); }
-    assert.equal((await fetch(base + '/')).status, 200);
+    const page = await fetch(base + '/'), code = await fetch(base + '/app/main.js'); assert.equal(page.status, 200); assert.equal(code.status, 200);
+    assert.match(page.headers.get('cache-control'), /no-transform/);                                    // so a proxy puts no scripts of its own into the page
+    assert.doesNotMatch(code.headers.get('cache-control'), /no-transform/);                             // and may still compress the rest
     assert.equal((await fetch(base + '/api/chat', { method: 'POST', headers: { origin: 'https://evil.test' }, body: '{}' })).status, 403);
   } finally { p.kill(); await ended; }
 });

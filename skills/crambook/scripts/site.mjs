@@ -51,6 +51,7 @@ if (action === 'new') {
     console.log('Made settings.json from the "vars" in wrangler.jsonc. Now delete "vars" there: they would win over settings.json.');
   }
   for (const f of ['build.mjs', 'quality.mjs', 'pack.mjs', 'server.mjs', 'Dockerfile', '.dockerignore', 'engine.json', 'public/index.html', '.gitignore', '.env.example', 'DEPLOY.md']) await cp(path.join(template, f), path.join(to, f));
+  if (!existsSync(path.join(to, 'public/_headers'))) await cp(path.join(template, 'public/_headers'), path.join(to, 'public/_headers'));          // the site's owner may have changed it
   const pkg = path.join(to, 'package.json'), own = JSON.parse(await readFile(pkg, 'utf8')); own.scripts = { ...own.scripts, ...JSON.parse(await readFile(path.join(template, 'package.json'), 'utf8')).scripts }; await writeFile(pkg, JSON.stringify(own, null, 2) + '\n');
   console.log(`Updated the engine in ${to}. Run: node build.mjs`);
 }

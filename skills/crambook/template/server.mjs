@@ -47,7 +47,8 @@ async function file(req, res, pathname) {
   if (!info || !info.isFile()) { res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found'); return; }
   let hit = cache.get(full);
   if (hit?.at !== info.mtimeMs) { const raw = await readFile(full), type = TYPES[path.extname(full)] || 'application/octet-stream'; hit = { at: info.mtimeMs, raw, type, tag: `"${createHash('sha256').update(raw).digest('hex').slice(0, 20)}"`, zip: /text|json|svg/.test(type) ? gzipSync(raw) : null }; cache.set(full, hit); }
-  const head = { 'content-type': hit.type, 'cache-control': 'no-cache', etag: hit.tag, vary: 'accept-encoding', 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin' };
+  // no-transform: a proxy such as Cloudflare must not put scripts of its own into the page
+  const head = { 'content-type': hit.type, 'cache-control': hit.type.startsWith('text/html') ? 'no-cache, no-transform' : 'no-cache', etag: hit.tag, vary: 'accept-encoding', 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin' };
   if (req.headers['if-none-match'] === hit.tag) { res.writeHead(304, head).end(); return; }
   const zip = hit.zip && /\bgzip\b/.test(req.headers['accept-encoding'] || ''), body = zip ? hit.zip : hit.raw;
   res.writeHead(200, { ...head, 'content-length': body.length, ...(zip ? { 'content-encoding': 'gzip' } : {}) }).end(req.method === 'HEAD' ? undefined : body);

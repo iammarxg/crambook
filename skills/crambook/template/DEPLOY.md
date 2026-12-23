@@ -86,4 +86,5 @@ In `settings.json`: `"providers": ["deepseek"]`. One for `shared`, one or more f
 ## Good to know
 
 - Files in `public/` can be opened by anyone with the address. With `own`, that includes the texts in `knowledge/`, because the AI runs in the browser and needs them. With `off` and `shared` they stay private.
-- Progress is saved in each student's browser. There are no accounts.
+- Progress is saved in each student's browser. There are no accounts and no tracking.
+- Cloudflare likes to put its own visitor statistics into pages on your own domain. `public/_headers` stops that. If you want the statistics, take the word `no-transform` out of it and deploy again.

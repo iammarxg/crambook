@@ -23,7 +23,7 @@
  "public/app/ui.js": "0c9adfc9f9cbd8da",
  "public/app/util.js": "ccdade752e18a11d",
  "quality.mjs": "6d6d2790842af480",
- "server.mjs": "2e8695a17690d080",
+ "server.mjs": "0bbeaaf628605a56",
  "worker/ai.js": "558e962ec3e3694d",
  "worker/chat.js": "0492637fe3627a22",
  "worker/index.js": "dd85ba24d0493bcb",

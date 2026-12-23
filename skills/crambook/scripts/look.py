@@ -1,5 +1,5 @@
 """Takes pictures of the site to compare with references/pictures, and finds faults a picture shows: text outside its box,
-a diagram label that is cut off, the wrong font, an error in the browser.
+a diagram label that is cut off, answer boxes that are not in line, the wrong font, an error in the browser.
 
     npm run dev                                         # in the site folder, in another terminal
     python look.py [http://127.0.0.1:8787/] [folder for pictures]
@@ -24,6 +24,7 @@ FAULTS = r"""() => {
     if (r.right > box.right + 1 || r.left < box.left - 1) say('goes past the edge', e);
     if (e.scrollWidth > e.clientWidth + 6 && e.clientWidth && !e.closest('.clip, .clip2') && getComputedStyle(e).display !== 'inline') say('text wider than its box', e);
   }
+  for (const e of main.querySelectorAll('.parts')) { const b = [...e.querySelectorAll('input')].map(i => i.getBoundingClientRect()).filter(r => r.width); if (b.some(r => Math.abs(r.left - b[0].left) > 1 || Math.abs(r.right - b[0].right) > 1)) say('answer boxes not in line', e); }
   for (const s of main.querySelectorAll('figure svg')) { const v = s.viewBox.baseVal; for (const t of s.querySelectorAll('text')) { const b = t.getBBox(); if (b.x < -1 || b.y < -1 || b.x + b.width > v.width + 1 || b.y + b.height > v.height + 1) say('diagram label cut off', t); } }
   for (const e of main.querySelectorAll('p, li, td')) if (/\bundefined\b|\bNaN\b|\[object/.test(e.textContent)) say('a missing value', e);
   return [...new Set(out)]; }"""
@@ -53,6 +54,9 @@ async def main():
             p = await page_for(390, 800, False)
             for r in part:
                 await visit(p, r, r); await p.add_style_tag(content='.tabbar, .top { visibility: hidden }'); el = p.locator('#main'); topic_shots[r] = await el.screenshot(type='jpeg', quality=72)
+                await p.set_viewport_size({'width': 1280, 'height': 800}); await p.wait_for_timeout(60)
+                for f in await p.evaluate(FAULTS): faults.setdefault(f, r + ', desktop')
+                await p.set_viewport_size({'width': 390, 'height': 800})
             await p.context.close()
         cut = (len(topics) + 3) // 4 or 1
         await asyncio.gather(mains(1280, 800, False, 'desktop, light'), mains(1280, 800, True, 'desktop, dark'), mains(390, 800, False, 'phone, light'), mains(390, 800, True, 'phone, dark'), *[all_topics(topics[i:i + cut]) for i in range(0, len(topics), cut)])

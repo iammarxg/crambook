@@ -94,6 +94,7 @@ How to build them, and what never moves: [motion.md](motion.md).
 - The progress bar is only on the home page, under the menu. Each chapter is as wide as its marks. There is no day-by-day plan.
 - A topic is ticked off wherever it is listed: every tick box on the home page and in the topic list is a real checkbox (`button.tickbox`) that ticks and unticks on click without opening the topic. "Mark as learned" at the end of a topic does the same. Never show a tick box that can't be clicked.
 - "Ask AI" stays at the bottom right. On a phone it is in the tab bar, and it hides when the keyboard is open. With `"ai": "off"` it is not there at all: put everything that needs the AI behind `ai.on`.
+- Answer boxes under each other share one left and one right edge. The `$` goes before that line and the unit after it, and never moves a box. Rows like this use one grid with `subgrid` (`.parts`), never a flex row each.
 - Marks and counts are on the right and line up. Empty places say what to do next.
 - Text wraps well: `balance` for titles and flashcards, `pretty` for short sentences.
 - The cram sheet prints cleanly, without menus.

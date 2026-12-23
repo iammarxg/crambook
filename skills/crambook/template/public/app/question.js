@@ -133,7 +133,7 @@ export function mount(q, { mode = 'practice', n = null, showTopic = true, equati
       const inputs = q.parts.map((p, i) => h('input.num', { inputmode: 'text', 'aria-label': plain(p.label), autocomplete: 'off', placeholder: '?', onkeydown: e => { if (e.key !== 'Enter' || exam) return; e.preventDefault(); e.stopPropagation(); const next = inputs[i + 1]; next && !next.value ? next.focus() : api.finish(); } }));
       const needs = exam ? [] : equationsFor(q);        // open beside a drill on a topic page, one tap away everywhere else
       if (needs.length) answer.append(disclosure('Equations', h('ul', needs.map(([eq, caption]) => h('li', h('div', { html: eq }), caption ? h('small', { html: caption }) : null))), { open: equations, cls: 'q-eqs', ontoggle: onequations }));
-      const wrap = (p, i) => h('span.num-box', { dir: 'ltr' }, p.pre ? h('span', p.pre) : null, inputs[i], p.unit ? h('span', p.unit) : null);
+      const wrap = (p, i) => h('span.num-box', { dir: 'ltr' }, p.pre ? h('span.pre', p.pre) : null, inputs[i], p.unit ? h('span.unit', p.unit) : null);
       const spots = q.parts.map((p, i) => wrap(p, i));
       if (q.layout) { const box = h('div.layout', { html: q.layout.replace(/\{\{(\d+)\}\}/g, '<span data-spot="$1"></span>') }); $$('[data-spot]', box).forEach(s => s.replaceWith(spots[+s.dataset.spot])); answer.append(box); }
       else answer.append(h('div.parts', q.parts.map((p, i) => h('label.part', h('span', { html: p.label }), spots[i]))));
@@ -141,7 +141,7 @@ export function mount(q, { mode = 'practice', n = null, showTopic = true, equati
       const work = h('div.working', { html: q.steps, dir: 'auto' });
       checkButton(() => api.finish());
       if (!exam) actions.append(h('button.btn.ghost', { onclick: () => { inputs.forEach(i => { i.readOnly = true; }); given = '(I looked at the solution)'; close(null, 0, { bodies: [work] }); } }, 'Show the steps'));
-      fillButton(() => q.parts.forEach((p, i) => { const typed = inputs[i].value.trim(); if (typed) mark(p, i); else { const v = number(Math.abs(p.answer) >= 1e4 ? Math.round(p.answer) : p.answer); inputs[i].value = v; if (v.length > 7) inputs[i].style.minWidth = v.length + 3 + 'ch'; inputs[i].readOnly = true; spots[i].classList.add('given'); enter(spots[i], { y: 6 }); } }), () => [work]);
+      fillButton(() => q.parts.forEach((p, i) => { const typed = inputs[i].value.trim(); if (typed) mark(p, i); else { const v = number(Math.abs(p.answer) >= 1e4 ? Math.round(p.answer) : p.answer); inputs[i].value = v; if (v.length > 7) (q.layout ? [inputs[i]] : inputs).forEach(b => { b.style.minWidth = Math.max(v.length + 3, parseFloat(b.style.minWidth) || 0) + 'ch'; }); inputs[i].readOnly = true; spots[i].classList.add('given'); enter(spots[i], { y: 6 }); } }), () => [work]);
       const first = q.first && topicOf.get(q.first === true ? q.topic : q.first)?.first;       // a hidden step: how to find it, without the numbers
       if (first && !exam) actions.append(h('button.btn.ghost.first-btn', { onclick: e => { const b = e.currentTarget; grow(api.el, () => { b.remove(); tip.append(h('p', { html: first.spot }), h('div', { html: firstSteps(first) })); enter(tip, { y: 6 }); }); tip.focus({ preventScroll: true }); } }, 'What do I calculate first?'));
       api.answered = () => inputs.some(i => i.value.trim()); api.focusFirst = () => inputs[0].focus();

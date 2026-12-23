@@ -2,7 +2,7 @@
 // On Cloudflare a Durable Object does the counting, so every location sees the same numbers. server.mjs counts in memory.
 import { SETTINGS } from './settings.js';
 export const BROWSER_RULES = [{ name: 'minute', max: 15, ms: 60e3 }, { name: 'hour', max: 150, ms: 3600e3 }, { name: 'day', max: 500, ms: 86400e3 }];
-const NEW_BROWSERS = [{ name: 'browsers', max: 100, ms: 3600e3 }];       // clearing cookies does not reset the limit for a whole network
+const NEW_BROWSERS = [{ name: 'browsers', max: 300, ms: 3600e3 }];       // clearing cookies does not reset the limit for a whole network. A full lecture hall fits in
 
 export class Limiter {
   constructor(ctx) { this.ctx = ctx; }
@@ -29,7 +29,7 @@ export async function use(env, key, rules, how) {
   return (await stub.fetch('https://limiter/', { method: 'POST', body: JSON.stringify({ rules, how }) })).json();
 }
 
-const waitText = s => s < 90 ? `${s} seconds` : s < 5400 ? `${Math.ceil(s / 60)} minutes` : `${Math.ceil(s / 3600)} hours`;
+const waitText = s => { const [n, unit] = s < 90 ? [s, 'second'] : s < 5400 ? [Math.ceil(s / 60), 'minute'] : [Math.ceil(s / 3600), 'hour']; return `${n} ${unit}${n === 1 ? '' : 's'}`; };
 const REASONS = {
   minute: 'You are asking very fast.', hour: 'You have reached the limit for this hour.', day: 'You have reached the limit for today.',
   browsers: 'Too many new visitors from this network right now.', site: 'The site has used its AI budget for today.', codes: 'Too many wrong codes.', shares: 'You have shared a lot of chats this hour.'
@@ -58,6 +58,7 @@ export async function browser(request, env) {
   const m = (request.headers.get('cookie') || '').match(/(?:^|;\s*)study_id=([\w-]{22})\.([\w-]{22})/);
   const known = m && await sign(env, m[1]) === m[2];
   const id = known ? m[1] : b64(crypto.getRandomValues(new Uint8Array(16)));
+  const secure = /^http:/.test(request.headers.get('origin') || '') ? '' : ' Secure;';        // on plain http, in a home network, a browser drops a Secure cookie
   return { id, fresh: !known, ip: request.headers.get('cf-connecting-ip') || 'local', by: b64(await crypto.subtle.digest('SHA-256', enc.encode('by:' + id))).slice(0, 10),
-    cookie: `study_id=${id}.${await sign(env, id)}; Path=/api; Max-Age=2592000; HttpOnly; Secure; SameSite=Strict` };
+    cookie: `study_id=${id}.${await sign(env, id)}; Path=/api; Max-Age=2592000; HttpOnly;${secure} SameSite=Strict` };
 }

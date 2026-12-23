@@ -1,5 +1,5 @@
 // Everything that talks to the AI, and the chat panel.
-import { h, icon, md, inline, store, plain, touch, photoData, plural, $, $$ } from './util.js';
+import { h, icon, md, inline, store, plain, touch, roomy, photoData, plural, $, $$ } from './util.js';
 import { floor } from './keyboard.js';
 import { menuButton, dialog, toast, confirmBox, select, field, toggle } from './ui.js';
 import { course, mine } from './data.js';
@@ -7,16 +7,23 @@ import { enter, glide, show } from './motion.js';
 
 // mode: 'off' no AI anywhere, 'shared' one key on the server, 'own' every student uses their own key (settings.json, through build.mjs)
 export const ai = { mode: $('meta[name=ai]')?.content || 'shared', on: false, vision: false, rooms: false, problem: '' };
-export async function setupAI() {
+let asked = null, waiting = false, lost = false, invited = '';           // lost: the server could not be reached. invited: the code of a friend's link that waits for it
+/** Finds out whether the AI is on. Call it as often as you like: it only asks again when the last time there was no connection. */
+export const setupAI = () => asked ||= ask().finally(() => { document.documentElement.dataset.ai = ai.on ? 'on' : 'off'; if (lost) asked = null; else if (invited) joinLink(invited); });
+addEventListener('online', () => setupAI());
+async function ask() {
   if (ai.mode === 'off') return;
+  waiting = true; lost = false; if ($('.ai-empty:not(.key-form)', log)) empty();
   if (ai.mode === 'own') {
     try { const [{ SETTINGS }, { PRESETS, provider }] = await Promise.all([import('../ai/settings.js'), import('../ai/ai.js')]); own = { list: SETTINGS.providers.map(id => ({ id, ...PRESETS[id] })), provider, ...readKey(SETTINGS.providers) }; ai.on = true; ai.vision = !!provider(ownEnv()).vision; }
     catch { ai.problem = 'The AI could not be loaded. Load the page again.'; }
   } else {
-    try { const r = await fetch('api/config'); if (r.ok) { const c = await r.json(); Object.assign(ai, { on: !!c.ai, vision: !!c.vision, rooms: !!c.rooms, problem: c.problem }); } else ai.problem = 'The AI needs the site’s server. This page is running without it.'; }
-    catch { ai.problem = 'The AI needs an internet connection.'; }
+    try { const r = await fetch('api/config'); if (r.ok) { const c = await r.json(); Object.assign(ai, { on: !!c.ai, vision: !!c.vision, rooms: !!c.rooms, problem: c.problem }); } else { ai.problem = 'The AI needs the site’s server. This page is running without it.'; lost = r.status >= 500; } }
+    catch { ai.problem = 'The AI needs an internet connection.'; lost = true; }
   }
+  waiting = false;
   share.hidden = !ai.rooms; keys.hidden = !own;
+  if ($('.ai-empty:not(.key-form)', log)) empty();                                 // the panel was opened before this was known
 }
 
 /* ---------- the student's own key ----------
@@ -42,7 +49,7 @@ function keyForm(then) {
   const box = h('input.blank.key-in', { type: 'password', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', 'aria-label': 'Your API key', placeholder: 'Paste your key' });
   const about = h('p'), get = h('a.link', { target: '_blank', rel: 'noopener noreferrer' }), problem = h('p.msg-error', { role: 'alert', hidden: true });
   const paint = () => { about.textContent = `The AI runs on your own ${at().name} account. Your key goes straight from this browser to ${at().name}. This site never receives it.`; get.textContent = `Get a key from ${at().name}`; get.hidden = !at().keys; if (at().keys) get.href = at().keys; };
-  const back = () => { log.replaceChildren(); if (items.length) items = items.map(m => bubble(m, true)); else empty(); awake(); enter(log); };
+  const back = () => { log.replaceChildren(); if (talk.items.length) talk.items.forEach(m => bubble(m, true)); else empty(); awake(); enter(log); if (!touch()) input.focus({ preventScroll: true }); };
   paint(); input.disabled = sendBtn.disabled = attach.disabled = true;
   log.replaceChildren(h('form.ai-empty.key-form', { onsubmit: e => {
     e.preventDefault(); const key = box.value.trim();
@@ -74,17 +81,21 @@ const sendBtn = h('button.send', { type: 'submit', 'aria-label': 'Send' }, icon(
 const quote = h('div.ai-quote', { hidden: true }), thumbs = h('div.thumbs'), roomBar = h('div.room', { hidden: true });
 const file = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true });
 const attach = h('button.icon-btn', { 'aria-label': 'Add a photo', onclick: () => file.click() }, icon('photo'));
-let chats = store.get('chats', []), chat = null, items = [], picked = null, photos = [], busy = null, room = null;
+let picked = null, photos = [], busy = null, room = null;
+let talk = { items: [] };                          // the conversation on screen: { id, title, items }. It gets its id when it is saved
+let chats = store.get('chats', []); const saved = () => (chats = store.get('chats', chats));         // read again each time: another tab saves chats too
 
-const history = menuButton(h('button.icon-btn', { 'aria-label': 'Your chats' }, icon('history')), () => [
-  ...chats.map(c => ({ label: c.title, hint: new Date(c.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), on: c === chat, run: () => openChat(c), remove: () => { chats = chats.filter(x => x !== c); store.set('chats', chats); if (c === chat) newChat(); } }))
-], 'Your chats will be listed here.');
+const history = menuButton(h('button.icon-btn', { 'aria-label': 'Your chats' }, icon('history')), () => saved().map(c => ({
+  label: c.title, hint: new Date(c.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), on: c.id === talk.id, run: () => openChat(c),
+  remove: () => { chats = saved().filter(x => x.id !== c.id); store.set('chats', chats); if (c.id === talk.id) { talk.gone = true; newChat(); } }
+})), 'Your chats will be listed here.');
 const share = menuButton(h('button.icon-btn', { 'aria-label': 'Study together' }, icon('share')), () => room
   ? [{ label: 'Copy the link', hint: `Code ${room.code}`, icon: 'share', run: copyLink }, room.owner ? { label: 'End for everyone', hint: 'Deletes the shared chat', icon: 'x', run: endRoom } : { label: 'Leave this chat', icon: 'x', run: () => newChat() }]
   : [{ label: 'Share this chat', hint: 'Friends see it live and can ask too', icon: 'share', run: startRoom }, { label: 'Join with a code', icon: 'next', run: askCode }]);
 
+const newKey = () => { busy?.stop(); keyForm(); enter(log); };
 const keys = menuButton(h('button.icon-btn', { 'aria-label': 'Your AI key' }, icon('key')), () => own.key
-  ? [{ label: 'Change the key', hint: `${own.list.find(p => p.id === own.id).name}, ends in ${own.key.slice(-4)}`, icon: 'key', run: () => { keyForm(); enter(log); } }, { label: 'Remove the key', hint: 'Deletes it from this browser', icon: 'trash', run: () => { forgetKey(); keyForm(); enter(log); toast('Your key was removed.'); } }]
+  ? [{ label: 'Change the key', hint: `${own.list.find(p => p.id === own.id).name}, ends in ${own.key.slice(-4)}`, icon: 'key', run: newKey }, { label: 'Remove the key', hint: 'Deletes it from this browser', icon: 'trash', run: () => { forgetKey(); newKey(); toast('Your key was removed.'); } }]
   : [], 'You have not put in a key yet.');
 panel.append(h('div.ai-head', h('h2', 'Ask AI'), h('button.icon-btn', { 'aria-label': 'New chat', onclick: () => { newChat(); input.focus(); } }, icon('plus')), history, share, keys, h('button.icon-btn', { 'aria-label': 'Close', onclick: () => closeAI() }, icon('x'))),
   roomBar, log, h('form.ai-form', { onsubmit: e => { e.preventDefault(); submit(); } }, quote, thumbs, h('div.ai-row', attach, input, sendBtn), h('p.fine', 'It can be wrong. Check it against the slides.'), file));
@@ -94,11 +105,16 @@ export function openAI(focus = true) {
   if (own && !own.key) { if (!$('.key-form', log)) keyForm(); } else if (!log.childElementCount) empty();
   dock(true); panel.inert = false;
   $$('[data-ai-toggle]').forEach(b => b.setAttribute('aria-expanded', 'true'));
-  if (focus && ai.on && !touch()) setTimeout(() => input.focus({ preventScroll: true }), 60);
+  const ready = setupAI();                                                           // asks again after a bad connection
+  if (focus && !touch()) setTimeout(() => ready.then(() => { if (ai.on && !panel.inert) input.focus({ preventScroll: true }); }), 60);
 }
 // the page makes room for the panel: its columns slide over instead of jumping
-const dock = on => { if (document.body.classList.contains('ai-open') === on) return; const change = () => document.body.classList.toggle('ai-open', on); innerWidth < 1180 ? change() : glide([...$('.bar').children, $('.progress'), ...($('.reader') ? $('.reader').children : $('#main').children)], change); };
-export function closeAI() { dock(false); panel.inert = true; $$('[data-ai-toggle]').forEach(b => b.setAttribute('aria-expanded', 'false')); }
+const dock = on => { if (document.body.classList.contains('ai-open') === on) return; const change = () => document.body.classList.toggle('ai-open', on); !roomy() ? change() : glide([...$('.bar').children, $('.progress'), ...($('.reader') ? $('.reader').children : $('#main').children)], change); };
+export function closeAI() {
+  const inside = panel.contains(document.activeElement), toggles = $$('[data-ai-toggle]');
+  dock(false); panel.inert = true; toggles.forEach(b => b.setAttribute('aria-expanded', 'false'));
+  if (inside) toggles.find(b => b.getClientRects().length)?.focus({ preventScroll: true });            // someone with a keyboard goes on from the button
+}
 export const toggleAI = () => (document.body.classList.contains('ai-open') ? closeAI() : openAI());
 scrim.addEventListener('click', closeAI);
 panel.addEventListener('keydown', e => { if (e.key === 'Escape') closeAI(); });
@@ -106,7 +122,11 @@ panel.addEventListener('keydown', e => { if (e.key === 'Escape') closeAI(); });
 function empty() {
   if (own && !own.key) return keyForm();
   attach.disabled = false;
-  if (!ai.on) { log.replaceChildren(h('div.ai-empty', h('p', h('b', 'The AI helper is off.')), h('p', ai.problem || 'It is not set up on this site yet.'), h('p.muted', 'Everything else on the site works without it.'))); sendBtn.disabled = input.disabled = true; return; }
+  if (!ai.on) {
+    const retry = h('button.btn.ghost', { onclick: async () => { await setupAI(); if (ai.on ? !touch() : true) (ai.on ? input : $('.ai-empty .btn', log))?.focus({ preventScroll: true }); } }, 'Try again');
+    log.replaceChildren(h('div.ai-empty', waiting ? h('p', 'Connecting to the AI helper.') : [h('p', h('b', 'The AI helper is off.')), h('p', ai.problem || 'It is not set up on this site yet.'), lost ? retry : null, h('p.muted', 'Everything else on the site works without it.')]));
+    sendBtn.disabled = input.disabled = true; return;
+  }
   sendBtn.disabled = input.disabled = false;
   log.replaceChildren(h('div.ai-empty', h('p', `It has read the ${course.code} slides, handouts and past papers, and it can see the page you are on.`), course.ask.map(q => h('button.suggest', { onclick: () => submit(q) }, q)), ai.vision ? h('p.muted', 'You can also select any text on the page, or send a photo of a question or your working.') : h('p.muted', 'You can also select any text on the page and ask about it.')));
 }
@@ -143,23 +163,25 @@ function writer() {
   return { m, add(t) { m.content += t; frame ||= requestAnimationFrame(draw); }, end(error) { cancelAnimationFrame(frame); draw(); m.el.classList.remove('typing'); if (error) { m.el.append(h('p.msg-error', error)); toEnd(); } } };
 }
 async function submit(textArg) {
-  if (typeof textArg !== 'string' && busy) return busy.stop();
-  if (busy) return toast('Wait for the answer to finish.');
-  const content = (typeof textArg === 'string' ? textArg : input.value).trim();
+  const typed = typeof textArg !== 'string';
+  if (busy) return typed ? busy.stop() : toast('Wait for the answer to finish.');
+  const content = (typed ? input.value : textArg).trim();
   if (!ai.on || (!content && !photos.length)) return;
   if (own && !own.key) { openAI(false); return keyForm(() => submit(textArg)); }
   const at = page(), sel = picked;
   const body = { page: at.page, context: at.context, ...(sel ? { selection: sel.text, around: sel.around } : {}) };
-  if (typeof textArg !== 'string') { input.value = ''; grow(); }
+  if (room) { if (!say({ t: 'ask', content, ...body })) return; room.sent = typed ? content : ''; }
+  if (typed) { input.value = ''; grow(); }
   setPicked(null);
-  if (room) { room.ws.send(JSON.stringify({ t: 'ask', content, ...body })); return; }
-  const mine = bubble({ role: 'user', content, images: photos, selection: sel?.text, label: sel?.label }); photos = []; paintPhotos(); items.push(mine);
-  const control = new AbortController(); setBusy({ stop: () => control.abort() });
+  if (room) return;
+  // The student may open another chat while this answer is written: it stops, and what is there is saved with its own chat
+  const t = talk, mine = bubble({ role: 'user', content, images: photos, selection: sel?.text, label: sel?.label }); photos = []; paintPhotos(); t.items.push(mine);
+  const control = new AbortController(), now = { stop: () => control.abort() }; setBusy(now);
   const w = writer(); let error = '';
   try {
     // an earlier highlight stays with its question, so follow-ups still make sense
-    const messages = items.map(m => ({ role: m.role, content: m.selection && m !== mine ? `[About: """${m.selection}"""]\n${m.content}` : m.content, images: m.images }));
-    if (own) await ownTask('chat', { messages, ...body }, t => w.add(t), control.signal); else {
+    const messages = t.items.map(m => ({ role: m.role, content: m.selection && m !== mine ? `[About: """${m.selection}"""]\n${m.content}` : m.content, images: m.images }));
+    if (own) await ownTask('chat', { messages, ...body }, piece => w.add(piece), control.signal); else {
     const res = await post('chat', { messages, ...body }, control.signal);
     const reader = res.body.pipeThrough(new TextDecoderStream()).getReader(); let buffer = '';
     for (;;) {
@@ -168,69 +190,84 @@ async function submit(textArg) {
       for (const e of events) { const d = JSON.parse(e.slice(6)); if (d.t) w.add(d.t); if (d.error) error = d.error; }
     } }
   } catch (e) { if (!control.signal.aborted) error = e.message; }
-  w.end(error || (control.signal.aborted && !w.m.content ? 'Stopped.' : '')); setBusy(null);
-  if (w.m.content) items.push(w.m); else items.pop();
-  save();
+  w.end(error || (w.m.content.trim() ? '' : control.signal.aborted ? 'Stopped.' : NOTHING)); if (busy === now) setBusy(null);
+  if (w.m.content.trim()) t.items.push(w.m); else t.items = t.items.filter(m => m !== mine);
+  save(t);
 }
+const NOTHING = 'No answer came back. Try again.';
 /** Asks a ready-made question about something on the page. */
 export function askAbout(question, text, label) { if (busy) { openAI(false); return toast('Wait for the answer to finish.'); } openAI(false); setPicked({ text, label: 'About ' + label }); submit(question); }
 export function startAsk(text, around) { openAI(); setPicked({ text, around, label: text }); }
 export function askPlain(question) { openAI(false); submit(question); }
 
 /* ---------- saved chats (in this browser) ---------- */
-function save() {
-  if (room || !items.length) return;
-  if (!chat) { chat = { id: Date.now(), title: '', at: 0, items: [] }; chats.unshift(chat); }
-  chat.at = Date.now(); chat.title ||= (items[0].content || 'A photo').slice(0, 60);
-  chat.items = items.map(({ role, content, selection, label }) => ({ role, content, selection, label }));       // photos are not kept: they would fill the browser's storage
-  chats = [chat, ...chats.filter(c => c !== chat)].slice(0, 25);
-  while (!store.set('chats', chats) && chats.length > 1) chats.pop();
+function save(t) {
+  if (t.gone || !t.items.length) return;
+  t.id ||= Date.now(); t.title ||= (t.items[0].content || 'A photo').slice(0, 60);
+  const chat = { id: t.id, title: t.title, at: Date.now(), items: t.items.map(({ role, content, selection, label }) => ({ role, content, selection, label })) };       // photos are not kept: they would fill the browser's storage
+  chats = [chat, ...saved().filter(c => c.id !== t.id)].slice(0, 25);
+  const fit = [...chats]; while (!store.set('chats', fit) && fit.length > 1) fit.pop();
 }
-function newChat() { busy?.stop(); leave(); chat = null; items = []; photos = []; paintPhotos(); setPicked(null); empty(); enter(log); }
-function openChat(c) { newChat(); chat = c; if (ai.on) awake(); log.replaceChildren(); items = c.items.map(m => bubble({ ...m }, true)); enter(log); }
+/** Puts another conversation on screen. An answer that is being written stops, but not in a shared chat: the others are still reading it. */
+function change(next = { items: [] }) { if (!room) busy?.stop(); leave(); setBusy(null); talk = next; photos = []; paintPhotos(); setPicked(null); }
+function newChat() { change(); empty(); enter(log); }
+function openChat(c) { change({ id: c.id, title: c.title, items: c.items.map(m => ({ ...m })) }); if (ai.on) awake(); log.replaceChildren(); talk.items.forEach(m => bubble(m, true)); enter(log); }
 
 /* ---------- studying together: a code opens the same chat, live ---------- */
 const link = () => `${location.origin}${location.pathname}?chat=${room.code}`;
 async function copyLink() { try { await navigator.clipboard.writeText(link()); toast('Link copied. Send it to your friends.'); } catch { dialog('Shared chat', h('div.confirm', h('h2', 'Send this link'), h('p', link()))); } }
 async function startRoom() {
   if (busy) return toast('Wait for the answer to finish.');
-  try { const { code } = await (await post('room', { items: items.map(({ role, content }) => ({ role, content })) })).json(); connect(code, true); } catch (e) { toast(e.message); }
+  try { const { code } = await (await post('room', { items: talk.items.map(({ role, content }) => ({ role, content })) })).json(); connect(code, true); } catch (e) { toast(e.message); }
 }
 function askCode() {
-  const field = h('input.code-in', { maxlength: 5, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', 'aria-label': 'Code', placeholder: 'K7Q4P' });
-  const box = dialog('Join a shared chat', h('form.confirm', { onsubmit: async e => { e.preventDefault(); if (await join(field.value)) box.close(); } }, h('h2', 'Join a shared chat'), h('p', 'Type the 5-character code your friend sent you.'), field, h('div.row.end', h('button.btn.ghost', { onclick: () => box.close() }, 'Cancel'), h('button.btn', { type: 'submit' }, 'Join'))));
-  field.focus();
+  const code = h('input.code-in', { autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', 'aria-label': 'Code', placeholder: 'K7Q4P' });
+  const problem = h('p.msg-error', { role: 'alert', hidden: true }), go = h('button.btn', { type: 'submit' }, 'Join');
+  const box = dialog('Join a shared chat', h('form.confirm', { onsubmit: async e => {
+    e.preventDefault(); if (go.disabled) return;
+    go.disabled = true; const error = await join(code.value); go.disabled = false;
+    if (!error) return box.close();
+    problem.textContent = error; show(problem, true); code.select();
+  } }, h('h2', 'Join a shared chat'), h('p', 'Type the 5-character code your friend sent you.'), code, problem, h('div.row.end', h('button.btn.ghost', { onclick: () => box.close() }, 'Cancel'), go)));
+  code.focus();
 }
-export async function join(raw) {
-  const code = String(raw).trim().toUpperCase();
-  try { await post('room/' + code, {}); } catch (e) { toast(e.message); return false; }
-  connect(code); openAI(false); return true;
+/** Joins with a code, or with the whole link. Returns what went wrong, or nothing. */
+async function join(raw) {
+  const code = (String(raw).match(/[?&]chat=(\w+)/)?.[1] || String(raw)).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (code.length !== 5) return 'A code has 5 letters and numbers, like K7Q4P.';
+  try { await post('room/' + code, {}); } catch (e) { return e.message; }
+  connect(code); openAI(false);
 }
-async function endRoom() { if (await confirmBox('End this shared chat?', 'It closes for everyone and is deleted from the server.', 'End it')) room?.ws.send('{"t":"end"}'); }
-function leave() { if (!room) return; const r = room; room = null; r.over = true; clearInterval(r.beat); r.ws.close(); show(roomBar, false); panel.classList.remove('shared'); attach.hidden = !ai.vision; setBusy(null); }
+/** Someone opened a friend's link. */
+export async function joinLink(code) { invited = lost ? code : ''; if (!ai.rooms) return openAI(); const error = await join(code); if (error) toast(error); }
+/** Sends something to the shared chat. While it connects again, the question stays in the box. */
+const say = m => { if (room?.ws.readyState === 1) { room.ws.send(JSON.stringify(m)); return true; } toast('Connecting again. Try once more in a moment.'); return false; };
+async function endRoom() { if (await confirmBox('End this shared chat?', 'It closes for everyone and is deleted from the server.', 'End it')) say({ t: 'end' }); }
+function leave() { if (!room) return; const r = room; room = null; r.over = true; clearInterval(r.beat); r.ws.close(); r.done(); show(roomBar, false); panel.classList.remove('shared'); attach.hidden = !ai.vision; }
 function connect(code, fresh) {
-  busy?.stop(); leave(); chat = null; items = []; photos = []; paintPhotos();
-  const r = room = { code, tries: 0, over: false }; attach.hidden = true; panel.classList.add('shared');
-  const status = h('span', 'Connecting');
+  change();
+  const r = room = { code, tries: 0, over: false, sent: '' }; attach.hidden = true; panel.classList.add('shared');
+  const status = h('span', 'Connecting'), stop = () => say({ t: 'stop' });
   roomBar.replaceChildren(h('b', code), status, h('button.link', { onclick: copyLink }, 'Copy link')); show(roomBar, true);
-  let w = null;
+  let w = null;                                    // the answer that is being written
+  const live = (text = '') => { w = writer(); w.add(text); setBusy({ stop }); };
+  r.done = error => { if (w) { w.end(error || (w.m.content.trim() ? '' : NOTHING)); if (w.m.content.trim()) talk.items.push(w.m); } w = null; setBusy(null); };
   const open = () => {
     const ws = r.ws = new WebSocket(new URL('api/room/' + code, location.href.split(/[?#]/)[0]).href.replace(/^http/, 'ws'));
     ws.onmessage = e => {
       if (e.data === 'pong' || r !== room) return;
       const m = JSON.parse(e.data);
-      if (m.t === 'init') { r.you = m.you; r.owner = m.owner; r.tries = 0; log.replaceChildren(); m.items.forEach(x => bubble(x, true)); enter(log); if (!m.items.length) empty(); w = null; setBusy(null); if (m.live) { w = writer(); w.add(m.live.text); setBusy({ stop }); } if (fresh) { fresh = false; copyLink(); } }
+      if (m.t === 'init') { r.you = m.you; r.owner = m.owner; r.tries = 0; log.replaceChildren(); talk.items = m.items; m.items.forEach(x => bubble(x, true)); enter(log); if (!m.items.length) empty(); w = null; setBusy(null); if (m.live) live(m.live.text); if (fresh) { fresh = false; copyLink(); } }
       if (m.t === 'online') status.textContent = m.n > 1 ? `${plural(m.n, 'person', 'people')} here` : 'Only you are here';
-      if (m.t === 'add') bubble(m.item);
-      if (m.t === 'live') { w = writer(); setBusy({ stop }); }
+      if (m.t === 'add') { talk.items.push(bubble(m.item)); if (m.item.by === r.you) r.sent = ''; }
+      if (m.t === 'live') live();
       if (m.t === 'piece') w?.add(m.d);
-      if (m.t === 'done') { w?.end(m.error); w = null; setBusy(null); }
-      if (m.t === 'no') toast(m.error);
+      if (m.t === 'done') r.done(m.error);
+      if (m.t === 'no') { toast(m.error); if (r.sent && !input.value) { input.value = r.sent; grow(); } r.sent = ''; }              // it was not asked, so it goes back in the box
       if (m.t === 'gone') { leave(); status.textContent = ''; toast('This shared chat has ended.'); }
     };
     ws.onclose = () => { if (r.over || r !== room) return; status.textContent = 'Reconnecting'; if (++r.tries > 6) { leave(); toast('Lost the connection to the shared chat.'); } else setTimeout(() => { if (r === room) open(); }, 600 * r.tries); };
   };
-  const stop = () => r.ws.send('{"t":"stop"}');
   open(); r.beat = setInterval(() => { if (r.ws.readyState === 1) r.ws.send('ping'); }, 25000);
 }
 

@@ -43,7 +43,7 @@ Anything that runs Node.js 20.12 or newer. There are no packages to install.
 - **Your own server with Docker:** `docker build -t study-site .`, then `docker run -d --restart unless-stopped -p 127.0.0.1:8080:8080 -e TRUST_PROXY=1 --env-file .env study-site`.
 - **Without Docker:** `node build.mjs`, then `PORT=8080 HOST=127.0.0.1 TRUST_PROXY=1 node server.mjs`, kept running by systemd or pm2.
 
-On a server of your own, put Caddy or nginx with HTTPS in front (Caddy: `caddy reverse-proxy --from os101.example.com --to :8080`). Without HTTPS the limits for each student don't work well.
+On a server of your own, put Caddy or nginx with HTTPS in front (Caddy: `caddy reverse-proxy --from os101.example.com --to :8080`). Without HTTPS, others on the same network can read what students ask.
 For `shared`, copy `.env.example` to `.env` and put the key there. The limits are counted in memory and start again when the server restarts, so also set a spending limit at the AI provider.
 
 ## Any host for files
@@ -67,7 +67,7 @@ The build writes `dist/<course>.html`, about half a megabyte. Send it by e-mail,
 
 - **Never** write a key in a chat with an agent, in `settings.json`, in a course file or in git. The build looks for keys in the project and stops if it finds one.
 - `shared`: the key is only in the host's secret store or in `.env`. The site's own code uses it on the server, and only pages of this site may ask it. Each browser can make 15 AI requests a minute, 150 an hour and
-  500 a day, and the whole site `dailyLimit` a day. Lower that number to spend less, and set a spending limit at the provider too.
+  500 a day, one network can bring 300 new browsers an hour, and the whole site gets `dailyLimit` a day. Lower that number to spend less, and set a spending limit at the provider too.
 - `own`: the key stays in the student's browser until the tab closes, or on that device if they ask for it. The page has a security policy that lets it connect to the chosen AI providers and to nobody else.
 - A key that was ever visible is no longer secret: delete it at the provider and make a new one.
 

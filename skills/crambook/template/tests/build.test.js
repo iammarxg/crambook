@@ -1,0 +1,41 @@
+// What build.mjs says about a course with mistakes in it. One build with many mistakes, so the test stays quick.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const topic = (id, more) => ({ id, ch: 'c', level: 'extra', title: id, sum: 'One.', body: '<p>Two.</p>', keys: ['Three'], hook: 'Four.', src: 'Slide 1', ...more });
+const calc = (id, part, more) => ({ id, type: 'calc', topic: 'fine', q: 'How much?', parts: [{ label: 'x', ...part }], steps: '<ol class="steps"><li>It is <b>so</b></li></ol>', ...more });
+const fill = (id, text, more) => ({ id, type: 'fill', topic: 'fine', q: 'Complete it.', text, why: 'So.', ...more });
+const mcq = (id, options, more) => ({ id, type: 'mcq', topic: 'fine', q: 'Which?', options, answer: 0, why: 'So.', ...more });
+const COURSE = { id: 'x', code: 'X-1', short: '1', name: 'X', exam: 'Final', similarity: 'none', chapters: [{ id: 'c', title: 'C', blurb: 'One.' }], papers: [], ask: [] };
+
+async function build(t, { course = COURSE, topics = [topic('fine')], questions = [], exams = [], drills = '[]' }) {
+  const to = await mkdtemp(path.join(tmpdir(), 'study-')); t.after(() => rm(to, { recursive: true, force: true }));
+  await cp(here, to, { recursive: true, filter: f => !/[\\/](node_modules|\.wrangler|\.git|dist|\.env|\.dev\.vars)$/.test(f) });
+  for (const [f, v] of Object.entries({ course, topics, questions, exams })) await writeFile(path.join(to, `public/course/${f}.js`), `export default ${JSON.stringify(v)};`);
+  await writeFile(path.join(to, 'public/course/drills.js'), `export default ${drills};`); await writeFile(path.join(to, 'settings.json'), '{"host":"static","ai":"off"}');
+  const r = spawnSync(process.execPath, ['build.mjs'], { cwd: to, encoding: 'utf8' }); return { ok: r.status === 0, said: r.stdout + r.stderr, read: f => readFile(path.join(to, f), 'utf8') };
+}
+
+test('each mistake is named where it is', async t => {
+  const r = await build(t, { topics: [topic('fine'), topic('open', { body: '<p>Use the <b> tag.</p>' }), topic('twice', { terms: [['A', 'one'], ['A', 'two']] }), topic('half', { terms: [['A']] }), topic('gap', { sum: 'It costs <b>undefined</b> now.' })],
+    questions: [fill('bracket', 'arr[[[0]]]'), fill('empty', 'a [[b|]] c'), fill('entity', 'a [[&lt;p&gt;]] c'), fill('around', '<b>a [[b]] c</b>'), mcq('nine', [...'123456789']), mcq('tag', ['<p>', 'b']), { ...mcq('gone', ['a', 'b']), answer: 2 },
+      calc('tiny', { answer: 1.6e-19 }, { steps: '<p>= <b>1.6 × 10⁻¹⁹</b></p>' }), calc('wide', { answer: 2, tol: 3 }), { id: 'pair', type: 'match', topic: 'fine', q: 'Match.', rows: [['', 'a']], choices: ['a', 'b'], why: 'So.' }, { id: 'points', type: 'short', topic: 'fine', q: 'Why?', model: 'So.', points: [''], marks: 1 }],
+    drills: `[{ id: 'd', topic: 'fine', title: 'D', blurb: 'D', make: r => ({ q: 'It costs ' + undefined, parts: [{ label: 'x', answer: 1 }], steps: '<p><b>1</b></p>' }) }]` });
+  assert.equal(r.ok, false);
+  for (const [where, what] of [['topic open body', '<b> is still open'], ['topic twice', 'twice'], ['topic half', 'term 1 must be'], ['topic gap sum', 'a value is missing'], ['question bracket', 'Put a space'], ['question empty', 'empty answer'], ['question entity', 'plain text'], ['question around text', '<b> is never closed'], ['question nine', 'more than 8'], ['question tag option 1', 'never closed|shows nothing'], ['question gone', 'does not point at an option'],
+    ['question tiny', 'power of ten'], ['question wide', 'tol'], ['question pair row 1', 'is empty'], ['question points point 1', 'is empty'], ['drill d', 'a value is missing']]) assert.match(r.said, new RegExp(`ERROR  ${where}[^\\n]*(${what})`), where);
+});
+test('a course file with the wrong shape is explained, not a crash', async t => {
+  const r = await build(t, { course: { ...COURSE, chapters: undefined, papers: null, name: '' } }); assert.equal(r.ok, false);
+  for (const what of ['needs chapters', 'needs papers', 'has no name']) assert.match(r.said, new RegExp(`ERROR  course: ${what}`)); assert.doesNotMatch(r.said, /TypeError|at file:/);
+});
+test('code, powers and fractions reach the AI in a readable form', async t => {
+  const half = '<span class="frac"><span>1</span><span>2</span></span>', r = await build(t, { topics: [topic('fine', { body: `<p>x = <span class="frac"><span>${half}</span><span>3</span></span> and 10<sup>−3</sup>; <code>undefined</code> is a value</p>` })], questions: [fill('code', 'x = [[arr[0]]] [[||]] y;', { code: 'js' }), calc('small', { answer: 1.6, unit: '× 10⁻¹⁹ C' }, { steps: '<p>= <b>1.6 × 10⁻¹⁹ C</b></p>' })] });
+  assert.ok(r.ok, r.said); const known = await r.read('worker/knowledge.js'); assert.ok(known.includes('((1) / (2)) / (3)') && known.includes('10^(−3)'), known.slice(0, 900));
+});

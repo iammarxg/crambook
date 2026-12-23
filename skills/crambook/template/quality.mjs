@@ -2,25 +2,32 @@
 //   fix    must be changed before the site is handed over (node build.mjs --strict and npm test stop on them)
 //   note   look at it and decide
 // The reasons, with good and bad examples, are in references/writing.md of the skill.
+import { nearly, raised } from './public/app/check.js';
 
-const bare = s => String(s ?? '').replace(/<svg[\s\S]*?<\/svg>/g, ' ').replace(/<div class="code"[\s\S]*?<\/pre><\/div>/g, ' ').replace(/<code>[\s\S]*?<\/code>/g, ' code ')
-  .replace(/<span class="frac"><span>([\s\S]*?)<\/span><span>([\s\S]*?)<\/span><\/span>/g, '($1) ÷ ($2)').replace(/<\/(td|th|li|p|div|h\d|small|tr)>|<br\s*\/?>/g, ' \n ').replace(/<[^>]+>/g, '')
+const IN = '((?:(?!</?span)[\\s\\S])*)', FRAC = new RegExp(`<span class="frac"><span>${IN}</span><span>${IN}</span></span>`, 'g'), SLOT = new RegExp(`<span class="slot">${IN}</span>`, 'g');
+/** Fractions and powers as text, also one fraction inside another: (a) ÷ (b), 10^3, 10^(−3). */
+export function flat(s, sign) {
+  for (let old; old !== s;) { old = s; s = s.replace(SLOT, '$1').replace(FRAC, `($1) ${sign} ($2)`); }
+  return s.replace(/<sup>([\s\S]*?)<\/sup>/g, (_, x) => (/^\w$/.test(x) ? `^${x}` : `^(${x})`));
+}
+const bare = s => flat(String(s ?? '').replace(/<svg[\s\S]*?<\/svg>/g, ' ').replace(/<div class="code"[\s\S]*?<\/pre><\/div>/g, ' ').replace(/<code>[\s\S]*?<\/code>/g, ' code '), '÷')
+  .replace(/<\/(td|th|li|p|div|h\d|small|tr)>|<br\s*\/?>/g, ' \n ').replace(/<[^>]+>/g, '')
   .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 const words = s => bare(s).split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w)).length;
 const same = s => bare(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 /* ---------- does the arithmetic hold? "22 × 200 × 12 = $52,800" is worked out again ---------- */
-const SIGNS = '\\d.,$€£%()×÷+−–\\-*/\\s';
+const SIGNS = '\\d.,$€£%()^×÷+−–\\-*/\\s';
 function value(text) {
   const s = text.replace(/[$€£\s]/g, '').replace(/,(?=\d{3}(\D|$))/g, '').replace(/×/g, '*').replace(/÷/g, '/').replace(/[−–]/g, '-').replace(/(\d+(?:\.\d+)?|\.\d+)%/g, '($1/100)').replace(/\)\(/g, ')*(').replace(/^\+/, '');
-  if (!/\d/.test(s) || !/^[\d.+\-*/()]+$/.test(s) || /^[+*/]|[+\-*/.]$|\*\*|\/\/|\d\(|\)\d/.test(s)) return null;
-  try { const v = Function(`return (${s})`)(); return Number.isFinite(v) ? v : null; } catch { return null; }
+  if (!/\d/.test(s) || !/^[\d.+\-*/()^]+$/.test(s) || /^[+*/^]|[+\-*/.^]$|\*\*|\/\/|\d\(|\)\d/.test(s)) return null;
+  try { const v = Function(`return (${s.replace(/\^/g, '**')})`)(); return Number.isFinite(v) ? v : null; } catch { return null; }
 }
 const operator = s => /[\d)%]\s*[×÷+*/−–-]\s*[($€£]*[−–-]?[$€£]?[\d.]/.test(s);
 function closed(s) { let open = 0; for (let i = 0; i < s.length; i++) { if (s[i] === '(') open++; if (s[i] === ')' && --open < 0) return s.slice(0, i); } if (open > 0) return closed(s.slice(0, s.lastIndexOf('('))); return s; }
 export function wrongSums(html) {
   const found = [];
-  for (const line of bare(html).split('\n')) {
+  for (const line of raised(bare(html)).split('\n')) {
     const bits = line.replace(/SAR|USD/g, ' ').split(/[=≈]/);
     for (let i = 0; i + 1 < bits.length; i++) {
       const at = bits[i].search(new RegExp(`[${SIGNS}]*$`)), before = bits[i][at - 1];
@@ -28,16 +35,20 @@ export function wrongSums(html) {
       const left = bits[i].slice(at).split(/[.,;:]\s/).pop().trim(), right = closed(bits[i + 1].match(new RegExp(`^[${SIGNS}]*`))[0].split(/[.,;:](?:\s|$)/)[0]).trim();
       if (!operator(left) || /^[×÷+*/]/.test(left) || (before && /^[−–-]/.test(left))) continue;
       const a = value(left), b = value(right); if (a === null || b === null) continue;
-      const decimals = (right.match(/\.(\d+)[^\d]*$/) || ['', ''])[1].length, rounded = /\.\d|…/.test(left), tol = Math.max(rounded ? Math.abs(a) * 0.006 : 0, 0.51 * 10 ** -decimals);   // a rounded number on the left may be a little off
-      if (![1, 100, 0.01, 1000, 0.001].some(k => Math.abs(a - b * k) <= tol * Math.max(1, k))) found.push(`${left} is ${Number(a.toFixed(4))}, not ${right}`);
+      const power = right.match(/\d(?:\.(\d+))?\s*[×*]\s*10\^\(?([−–-]?\d+)/), decimals = power ? (power[1] || '').length - power[2].replace(/[−–]/, '-') : (right.match(/\.(\d+)[^\d]*$/) || ['', ''])[1].length;
+      const rounded = /\.\d|…/.test(left), tol = Math.max(rounded ? Math.abs(a) * 0.006 : 0, 0.51 * 10 ** -decimals);   // a rounded number on the left may be a little off
+      if (![1, 100, 0.01, 1000, 0.001].some(k => Math.abs(a - b * k) <= tol * Math.max(1, k))) found.push(`${left} is ${Number(a.toPrecision(6))}, not ${right}`);
     }
   }
   return found;
 }
-const numbersIn = html => [...bare(html).replace(/,(?=\d{3}(\D|$))/g, '').matchAll(/([−–-]\s?[$€£]?\s?)?(\d+(?:\.\d+)?|\.\d+)/g)].map(m => (m[1] ? -1 : 1) * Number(m[2]));
+function numbersIn(html) {
+  const s = raised(bare(html)).replace(/,(?=\d{3}(\D|$))/g, ''), powers = [...s.matchAll(/(\d+(?:\.\d+)?)\s*[×*]\s*10\^\(?([−–-]?\d+)/g)].map(m => m[1] * 10 ** m[2].replace(/[−–]/, '-'));
+  return [...powers, ...[...s.matchAll(/([−–-]\s?[$€£]?\s?)?(\d+(?:\.\d+)?|\.\d+)/g)].map(m => (m[1] ? -1 : 1) * Number(m[2]))];
+}
 
 const FILLER = /\b(it is important to (note|remember|understand)|it'?s worth noting|in conclusion|in summary,|delve|dive into|let'?s (explore|look|dive|take)|plays an? (crucial|vital|key|important) role|in today'?s|as (mentioned|we discussed)|this topic (covers|explains|is about)|in this (topic|section|chapter)|needless to say|a wide range of|ever-evolving|seamless(ly)?|leverage the power|comprehensive (guide|overview))\b/i;
-const PLACEHOLDER = /\b(TODO|TBD|lorem ipsum|placeholder|insert (here|example)|your (text|answer) here)\b|\[\.\.\.\]/i;
+const PLACEHOLDER = /\b(lorem ipsum|insert (here|example)|your (text|answer) here)\b|\[\.\.\.\]|^\W*placeholder\W*$/i, TODO = /\b(TODO|TBD|FIXME)\b/;          // "a todo list" and "the placeholder attribute" are fine
 const LAZY_HOOK = /^\s*(just |always |simply )?(remember (this|that|the|to|it)|memori[sz]e|practi[sc]e|review|study|keep in mind|don'?t forget|think of (this|it) as important)/i;
 const LAZY_WHY = /^\s*(correct\b|this is (the )?(right|correct)|the (correct |right )?answer is|because it is|by definition\.?$|see (the )?slides?|as stated|it is (true|false|correct))/i;
 const CLASSES = new Set('frac formula steps note trap slot tablewrap code codehead copy t-k t-s t-c t-n first-steps'.split(' '));
@@ -58,7 +69,7 @@ export function quality({ course, topics, questions, exams, drills, knowledge = 
     if (/<h[12][\s>]/.test(noSvg)) must(at, 'has an <h1> or <h2>. The page already has its headings; inside a topic use <h3> or a bold line');
     if (/(<br\s*\/?>\s*){2}/.test(s)) must(at, 'uses <br><br> for space. Use separate <p>');
     if (/\p{Extended_Pictographic}/u.test(t.replace(/[©®™↔↕↩↪▶◀]/g, ''))) must(at, 'has an emoji');
-    if (PLACEHOLDER.test(t)) must(at, 'still has placeholder text');
+    if (PLACEHOLDER.test(t) || TODO.test(t)) must(at, 'still has placeholder text');
     if (/\d\s?\*\s?\d|\d\s+x\s+\d/.test(t)) must(at, 'writes × as * or x');
     if (/\d\s-\s\d/.test(t)) must(at, 'writes minus as a hyphen between numbers. Use − (or an en dash without spaces for a range, 3–5)');
     for (const w of wrongSums(s)) must(at, `the calculation is wrong: ${w}`);
@@ -77,7 +88,7 @@ export function quality({ course, topics, questions, exams, drills, knowledge = 
   const hooks = new Map();
   for (const t of topics) {
     const at = `topic ${t.id}`, body = String(t.body || ''), n = words(body), asked = questions.some(q => q.topic === t.id && q.paper), calcs = [...questions.filter(q => q.type === 'calc'), ...drills.map(d => { try { return { ...d.make(random(7)), topic: d.topic }; } catch { return {}; } })].some(q => q.topic === t.id && !q.equations && typeof q.first !== 'string'), shown = /<table|class="steps|<figure|class="formula|<ul|<ol|class="code"/.test(body);
-    text(at, body); text(at + ' sum', t.sum); text(at + ' hook', t.hook); (t.keys || []).forEach((k, i) => text(`${at} key ${i + 1}`, k)); (t.terms || []).forEach(([a, b]) => text(`${at} term ${a}`, b));
+    text(at, body); text(at + ' sum', t.sum); text(at + ' hook', t.hook); (t.keys || []).forEach((k, i) => text(`${at} key ${i + 1}`, k)); (t.terms || []).forEach(([a, b]) => { text(`${at} term`, a); text(`${at} term ${a}`, b); });
     if (/[.:]$/.test(t.title)) must(at, 'the title ends with a full stop or colon'); if (t.title.length > 64) must(at, 'the title is too long for the list (64 characters)');
     const big = t.title.split(' ').slice(1).filter(w => /^[A-Za-z]{4,}$/.test(w)); if (big.length > 2 && big.every(w => /^[A-Z][a-z]/.test(w))) must(at, 'the title is in Title Case. Only the first word and names get a capital');
     if (words(t.sum) > 28) must(at, `sum has ${words(t.sum)} words. One sentence, at most 28`);
@@ -115,14 +126,14 @@ export function quality({ course, topics, questions, exams, drills, knowledge = 
   const mcq = questions.filter(q => q.type === 'mcq' && !q.paper), tf = questions.filter(q => q.type === 'tf' && !q.paper);
   if (mcq.length >= 12) {
     const places = {}; mcq.forEach(q => { places[q.answer] = (places[q.answer] || 0) + 1; });
-    for (const [p, n] of Object.entries(places)) if (n / mcq.length > .45) must('questions', `the right answer is ${'ABCDEF'[p]} in ${n} of ${mcq.length} multiple choice questions. Move it around`);
+    for (const [p, n] of Object.entries(places)) if (n / mcq.length > .45) must('questions', `the right answer is ${'ABCDEFGH'[p]} in ${n} of ${mcq.length} multiple choice questions. Move it around`);
     const longest = mcq.filter(q => q.options.every((o, i) => i === q.answer || words(o) < words(q.options[q.answer]))).length; if (longest / mcq.length > .5) must('questions', `the right option is the longest in ${longest} of ${mcq.length}. Students learn to pick the longest`);
   }
   if (tf.length >= 8) { const yes = tf.filter(q => q.answer).length / tf.length; if (yes < .25 || yes > .75) must('questions', `${Math.round(yes * 100)}% of your true or false questions are true. Aim for about half`); }
 
   function calc(at, q) {
     const given = numbersIn(q.steps);
-    q.parts.forEach((p, i) => { const tol = Math.max(p.tol || 0, Math.abs(p.answer) * .006, .0101); if (!given.some(x => Math.abs(Math.abs(x) - Math.abs(p.answer)) <= tol)) must(at, `the answer of part ${i + 1} (${p.answer}) is nowhere in the steps`); });
+    q.parts.forEach((p, i) => { if (!given.some(x => nearly(Math.abs(x), { ...p, answer: Math.abs(p.answer) }))) must(at, `the answer of part ${i + 1} (${p.answer}) is nowhere in the steps`); });
     if (!/<b>/.test(q.steps)) must(at, 'no result in the steps is bold. Put each final answer in <b>');
   }
   for (const d of drills) for (let seed = 1; seed <= 40; seed++) {

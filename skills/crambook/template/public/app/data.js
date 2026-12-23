@@ -23,7 +23,7 @@ export const mine = !own ? null : own === 'Arabic' ? { here: ['بالعربي', 
 /** A topic's equations, [html, caption] each: its own eqs, else every formula() in its explanation. A line break starts a new one. */
 export const equationsOf = t => (t.eqs ? t.eqs.map(e => [].concat(e)) : [...t.body.matchAll(/<div class="formula"><div>([\s\S]*?)<\/div>(?:<small>([\s\S]*?)<\/small>)?<\/div>/g)].flatMap(m => m[1].split(/<br\s*\/?>/).map((e, i, all) => [e, i === all.length - 1 ? m[2] : ''])));
 /** What a calculation needs: its own list of equations and topic ids, else those of its topic (or of the topic its hidden step belongs to). */
-export const equationsFor = q => (q.equations || [typeof q.first === 'string' ? q.first : q.topic]).flatMap(e => (topicOf.has(e) ? equationsOf(topicOf.get(e)) : [[].concat(e)]));
+export const equationsFor = q => (q.equations || [typeof q.first === 'string' ? q.first : q.topic].filter(id => topicOf.has(id))).flatMap(e => (topicOf.has(e) ? equationsOf(topicOf.get(e)) : [[].concat(e)]));
 export const chapterOf = t => chapters.find(c => c.id === t.ch);
 
 /* How many marks a topic gets on an average past paper: worked out from the papers, never typed in. */
@@ -41,17 +41,21 @@ for (const list of askedIn.values()) list.sort((a, b) => course.papers.findIndex
 export const totalMarks = [...marksOf.values()].reduce((a, b) => a + b, 0);
 export const round = n => Math.round(n * 2) / 2;
 
-/* ---------- progress ---------- */
+/* ---------- progress ----------
+   Read again before every change, and when another tab changes it, so two open tabs never undo each other's work. */
 const changed = () => dispatchEvent(new Event('progress'));
-let learned = store.get('learned', {});
+let learned = {}, answers = {}, mistakes = {}, boxes = {};
+const read = () => { learned = store.get('learned', learned); answers = store.get('answers', answers); mistakes = store.get('mistakes', mistakes); boxes = store.get('cards', boxes); };
+read();
+addEventListener('storage', e => { if (['learned', 'answers', 'mistakes', 'cards'].some(k => e.key === `${course.id}.${k}`)) { read(); changed(); } });
 export const isLearned = id => !!learned[id];
-export function setLearned(id, on) { if (on) learned[id] = Date.now(); else delete learned[id]; store.set('learned', learned); changed(); }
+export function setLearned(id, on) { read(); if (on) learned[id] = Date.now(); else delete learned[id]; store.set('learned', learned); changed(); }
 export const learnedCount = () => topics.filter(t => learned[t.id]).length;
 export const learnedMarks = list => list.reduce((sum, t) => sum + (learned[t.id] ? marksOf.get(t.id) : 0), 0);
 
 /* answers: { questionId: { ok, n } }. Mistakes keep AI-written questions whole, so they can be asked again. */
-let answers = store.get('answers', {}), mistakes = store.get('mistakes', {});
 export function record(q, ok) {
+  read();
   if (!q.drill) {
     answers[q.id] = { ok, n: (answers[q.id]?.n || 0) + 1, topic: q.topic };
     const ids = Object.keys(answers); if (ids.length > 800) ids.filter(i => !questionOf.has(i)).slice(0, 200).forEach(i => delete answers[i]);
@@ -63,7 +67,6 @@ export function record(q, ok) {
 }
 export const lastAnswer = id => answers[id];
 export const mistakeList = () => Object.entries(mistakes).map(([id, q]) => questionOf.get(id) || (q === 1 ? null : q)).filter(Boolean);
-export const forget = id => { delete mistakes[id]; store.set('mistakes', mistakes); changed(); };
 /** Topics the student gets wrong, worst first. */
 export function weakTopics() {
   const by = {};
@@ -72,9 +75,8 @@ export function weakTopics() {
 }
 
 /* flashcards: Leitner boxes 0–3. A card in a higher box comes back later. */
-export const cards = topics.flatMap(t => (t.terms || []).map(([term, meaning]) => ({ id: `${t.id}:${plain(term)}`, term, meaning, topic: t.id })));
-const boxes = store.get('cards', {});
+export const cards = topics.flatMap(t => (t.terms || []).map(([term, meaning]) => ({ id: `${t.id}:${plain(term.replace(/<\/?sup>/g, ''))}`, term, meaning, topic: t.id })));
 const WAIT = [0, 10 * 60e3, 4 * 3600e3, 20 * 3600e3];
 export const cardBox = id => boxes[id]?.box || 0;
 export const isDue = id => !boxes[id] || Date.now() >= boxes[id].at + WAIT[boxes[id].box];
-export function rateCard(id, knew) { boxes[id] = { box: knew ? Math.min(3, cardBox(id) + 1) : 0, at: Date.now() }; store.set('cards', boxes); changed(); }
+export function rateCard(id, knew) { read(); boxes[id] = { box: knew ? Math.min(3, cardBox(id) + 1) : 0, at: Date.now() }; store.set('cards', boxes); changed(); }

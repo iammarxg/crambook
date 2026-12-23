@@ -1,7 +1,7 @@
 // Practice: questions one at a time, calculations with new numbers, flashcards, and your mistakes.
 import { h, fill, icon, shuffle, store, plural, number, random, plain, go, $, reduced } from './util.js';
 import { select, field, segmented, toggle, toast } from './ui.js';
-import { course, chapters, topics, questions, drills, drillOf, exams, cards, cardBox, isDue, rateCard, mistakeList, forget, weakTopics, topicOf, lastAnswer, marksOf, TYPE_NAMES, paperOf } from './data.js';
+import { course, chapters, topics, questions, drills, drillOf, exams, cards, cardBox, isDue, rateCard, mistakeList, weakTopics, topicOf, lastAnswer, marksOf, TYPE_NAMES, paperOf } from './data.js';
 import { mount, fromAI } from './question.js';
 import { enter, grow } from './motion.js';
 import { ai, writeQuestions, askAbout, askPlain } from './ai.js';
@@ -21,9 +21,13 @@ export function practice(root, [tab]) {
 
 /** Runs a list of questions one at a time, then shows how it went. */
 export function session(host, list, { again, title } = {}) {
-  let at = 0; const runs = list.map((q, i) => null), dots = h('div.dots', { role: 'group', 'aria-label': 'Questions' }), stage = h('div.stage'), foot = h('div.row.stage-foot');
-  const marks = list.map((q, i) => h('button', { 'aria-label': `Question ${i + 1}`, onclick: () => show(i) }, String(i + 1))); dots.append(...marks);
-  const paint = () => marks.forEach((b, i) => { b.className = `${i === at ? 'on ' : ''}${runs[i]?.done ? (runs[i].score === null ? 'seen' : runs[i].score >= runs[i].marks * 0.99 ? 'ok' : 'no') : ''}`; b.toggleAttribute('aria-current', i === at); });
+  let at = 0, ended = false, redo = null;              // redo: the set behind "Redo the wrong ones". It gets the keys once it is on screen
+  const runs = list.map(() => null), dots = h('div.dots', { role: 'group', 'aria-label': 'Questions' }), stage = h('div.stage');
+  const marks = list.map((q, i) => h('button', { onclick: () => show(i) }, String(i + 1))); dots.append(...marks);
+  const paint = () => marks.forEach((b, i) => {
+    const went = !runs[i]?.done ? '' : runs[i].score === null ? 'seen' : runs[i].score >= runs[i].marks * 0.99 ? 'ok' : 'no';
+    b.className = `${i === at ? 'on ' : ''}${went}`; b.setAttribute('aria-label', `Question ${i + 1}${{ ok: ', right', no: ', wrong', seen: ', not marked' }[went] || ''}`); i === at ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current');
+  });
   const show = (i, focus = true) => {
     const side = Math.sign(i - at); at = i; runs[i] ||= mount(list[i], { n: i + 1, ondone: () => { paint(); nextBtn.classList.remove('ghost'); if (!$('.btn', runs[i].el)) nextBtn.focus({ preventScroll: true }); } });
     if (stage.firstChild !== runs[i].el) { grow(stage, () => stage.replaceChildren(runs[i].el)); enter(runs[i].el, { x: side * 24 }); } nextBtn.classList.toggle('ghost', !runs[i].done); nextBtn.textContent = i === list.length - 1 ? 'See how you did' : runs[i].done ? 'Next question' : 'Skip'; paint();
@@ -32,27 +36,41 @@ export function session(host, list, { again, title } = {}) {
   const nextBtn = h('button.btn', { onclick: () => (at < list.length - 1 ? show(at + 1) : finish()) });
   const watch = new MutationObserver(() => { nextBtn.textContent = at === list.length - 1 ? 'See how you did' : runs[at]?.done ? 'Next question' : 'Skip'; }); watch.observe(stage, { subtree: true, attributes: true, attributeFilter: ['class'] });
   function finish() {
+    ended = true;
     const done = runs.filter(r => r?.done && r.score !== null), right = done.filter(r => r.score >= r.marks * 0.99).length, wrong = done.filter(r => r.score < r.marks * 0.99);
-    const byTopic = [...new Set(wrong.map(r => r.q.topic).filter(t => topicOf.has(t)))];
-    const result = h('div.result', h('h2', done.length ? `${right} of ${done.length} right` : 'You skipped every question'),
-      byTopic.length ? [h('p', 'Go back to these before you try again:'), h('ul.links', byTopic.map(t => h('li', h('span.links-icon', icon('learn', 18)), h('a', { href: '#/learn/' + t }, topicOf.get(t).title))))] : done.length ? h('p', 'Nothing to fix in this set.') : null,
-      h('div.row', again ? h('button.btn', { onclick: again }, 'New set') : null, wrong.length ? h('button.btn.ghost', { onclick: () => session(host, wrong.map(r => r.q), { again }) }, 'Redo the wrong ones') : null,
+    const looked = runs.some(r => r?.done), byTopic = [...new Set(wrong.map(r => r.q.topic).filter(t => topicOf.has(t)))];
+    const result = h('div.result', { tabindex: '-1' }, h('h2', done.length ? `${right} of ${done.length} right` : looked ? 'Nothing was marked' : 'You skipped every question'),
+      byTopic.length ? [h('p', 'Go back to these before you try again:'), h('ul.links', byTopic.map(t => h('li', h('span.links-icon', icon('learn', 18)), h('a', { href: '#/learn/' + t }, topicOf.get(t).title))))]
+        : done.length && !wrong.length ? h('p', 'Nothing to fix in this set.') : looked && !done.length ? h('p', 'Next time, say how you did under the model answer.') : null,
+      h('div.row', again ? h('button.btn', { onclick: again }, 'New set') : null, wrong.length ? h('button.btn.ghost', { onclick: () => { redo = session(host, wrong.map(r => r.q), { again }); } }, 'Redo the wrong ones') : null,
         ai.on && wrong.length ? h('button.btn.ghost', { onclick: () => askPlain(`I just practised and got these wrong:\n${wrong.slice(0, 8).map(r => '- ' + plain(r.q.q).slice(0, 180)).join('\n')}\nWhat am I mixing up, and what should I revise first?`) }, icon('spark', 18), 'What am I mixing up?') : null));
-    grow(host, () => host.replaceChildren(result)); enter(result, { y: 8 });
+    grow(host, () => host.replaceChildren(result)); enter(result, { y: 8 }); result.focus({ preventScroll: true });
   }
   const box = h('div.session', title ? h('h2', title) : null, dots, stage, h('div.row.stage-foot', nextBtn));
   show(0, false); grow(host, () => host.replaceChildren(box)); enter(box, { y: 8 });
-  return { key(e) { const b = e.target.closest('button, a'); if (e.key === 'Enter' && !b && runs[at]?.done) { e.preventDefault(); nextBtn.click(); } else if (e.key !== 'Enter' && !runs[at]?.done) runs[at]?.key(e); }, context: () => runs[at]?.el.innerText };
+  return {
+    key(e) {
+      if (redo) return redo.key(e); if (ended) return;
+      if (e.key === 'Enter' && !e.target.closest('button, a') && runs[at]?.done) { e.preventDefault(); nextBtn.click(); } else if (e.key !== 'Enter' && !runs[at]?.done) runs[at]?.key(e);
+    },
+    context: () => (redo ? redo.context() : ended ? host.innerText : runs[at]?.el.innerText)
+  };
 }
 
+let quiz = null;                                       // the set in progress stays in memory: opening its topic and going back does not lose it
 function quizView(root) {
+  if (quiz?.ai === ai.on) { root.append(...quiz.nodes); quiz.paint(); return quiz; }
   const set = { topic: 'all', source: 'all', type: 'all', count: '10', ai: false, ...store.get('quiz', {}) };
+  // choices from before the course changed
   if (set.topic !== 'all' && !topicOf.has(set.topic) && !chapters.some(c => 'ch:' + c.id === set.topic)) set.topic = 'all';
+  if (!questions.some(q => q.type === set.type)) set.type = 'all';
+  if (!['all', 'new', ...(exams.length ? ['papers', 'extra'] : [])].includes(set.source)) set.source = 'all';
+  if (!['5', '10', '20'].includes(set.count)) set.count = '10';
   const keep = (k, v) => { set[k] = v; store.set('quiz', { ...set, ai: false }); paint(); };
   const stage = h('div'), note = h('span.muted'), start = h('button.btn', { onclick: () => run() }); let view = {};
   const inTopic = q => set.topic === 'all' || (set.topic.startsWith('ch:') ? topicOf.get(q.topic).ch === set.topic.slice(3) : q.topic === set.topic);
   const pool = () => questions.filter(q => inTopic(q) && (set.type === 'all' || q.type === set.type) && (set.source === 'all' || (set.source === 'papers' ? q.paper : set.source === 'new' ? !lastAnswer(q.id) : !q.paper)));
-  function paint() { const n = pool().length; note.textContent = set.ai ? 'New questions in the style of the past papers' : `${plural(n, 'question')} to draw from`; start.textContent = set.ai ? 'Write my questions' : 'New set'; start.disabled = !set.ai && !n; source.classList.toggle('off', set.ai); source.inert = set.ai; }
+  function paint() { const n = pool().length; note.textContent = set.ai ? `New questions in the style of the past papers${+set.count > 10 ? ', 10 at a time' : ''}` :`${plural(n, 'question')} to draw from`; start.textContent = set.ai ? 'Write my questions' : 'New set'; start.disabled = !set.ai && !n; source.classList.toggle('off', set.ai); source.inert = set.ai; }
   const source = field('From', select({ label: 'From', value: set.source, options: [{ value: 'all', label: 'Everything' }, ...(exams.length ? [{ value: 'papers', label: 'Past papers only' }, { value: 'extra', label: 'Not on past papers' }] : []), { value: 'new', label: 'Not answered yet' }], onchange: v => keep('source', v) }));
   root.append(h('div.setup',
     field('Topic', select({ label: 'Topic', value: set.topic, options: [{ value: 'all', label: 'All topics' }, ...chapters.flatMap(c => [{ value: 'ch:' + c.id, label: 'Whole chapter', group: c.title, hint: c.title }, ...c.topics.map(t => ({ value: t.id, label: t.title, group: c.title }))])].map(o => (o.value.startsWith('ch:') ? { ...o, label: `All of ${o.hint}`, hint: null } : o)), onchange: v => keep('topic', v) })),
@@ -70,7 +88,7 @@ function quizView(root) {
     await fromAIInto(stage, { count: Math.min(10, +set.count), topics: topicsWanted, types: set.type === 'all' ? [] : [set.type], seen: shuffle(pool()).slice(0, 20).map(q => plain(q.q)) }, s => { view = s; }, run, start);
   }
   paint(); if (pool().length) run();
-  return { key: e => view.key?.(e), context: () => view.context?.() };
+  return quiz = { ai: ai.on, nodes: [...root.children], paint, key: e => view.key?.(e), context: () => view.context?.() };
 }
 /** Asks the AI for questions and runs them. */
 export async function fromAIInto(stage, body, onready, again, button) {
@@ -107,7 +125,7 @@ function cardView(root) {
     open = false; const all = inDeck(), known = all.filter(c => cardBox(c.id) > 0).length; count.textContent = `${known} of ${all.length} known`;
     const c = deck[0];
     if (!c) { fill(stage, h('div.empty', h('p', 'No cards are due. The ones you know come back later today.'), h('button.btn.ghost', { onclick: () => { deck = shuffle(inDeck()); next(); } }, 'Go through them again'))); enter(stage.firstChild, { y: 8 }); return; }
-    const card = h('button.flash', { 'aria-label': 'Show the meaning', onclick: () => flip() }, h('span.flash-in', h('span.flash-side', h('b', { html: c.term, dir: 'auto' }), h('small', 'Say it out loud, then turn the card')), h('span.flash-side.back', { 'aria-hidden': 'true' }, h('span', { html: c.meaning, dir: 'auto' }))));
+    const card = h('button.flash', { onclick: () => flip() }, h('span.flash-in', h('span.flash-side', h('b', { html: c.term, dir: 'auto' }), h('small', 'Say it out loud, then turn the card')), h('span.flash-side.back', { 'aria-hidden': 'true' }, h('span', { html: c.meaning, dir: 'auto' }))));
     const rateRow = h('div.row.rate', h('button.btn.ghost', { onclick: () => rate(false) }, 'Not yet'), h('button.btn', { onclick: () => rate(true) }, 'I knew it'));
     const extra = h('div.row.help', h('a.link', { href: '#/learn/' + c.topic }, topicOf.get(c.topic).title), ai.on ? h('button.link', { onclick: () => askAbout('Give me one short, vivid way to remember this.', `${plain(c.term)}: ${plain(c.meaning)}`, plain(c.term)) }, icon('spark', 16), 'Help me remember it') : null);
     const rated = !!stage.flip; rateRow.inert = true; fill(stage, card, rateRow, extra); if (rated) { enter(card, { x: 24 }); enter(extra); if (!reduced()) rateRow.animate([{ opacity: 1 }, {}], 200); }
@@ -116,7 +134,7 @@ function cardView(root) {
   }
   root.append(h('div.setup', field('Chapter', select({ label: 'Chapter', value: ch, options: [{ value: 'all', label: 'All chapters' }, ...chapters.filter(c => cards.some(k => topicOf.get(k.topic).ch === c.id)).map(c => ({ value: c.id, label: c.title }))], onchange: v => { ch = v; deal(); } })), count), stage);
   deal();
-  return { key(e) { if (!deck[0]) return; if (e.key === ' ' || (e.key === 'Enter' && !e.target.closest('button, a'))) { e.preventDefault(); stage.flip(); } if (open && e.key === '1') rate(false); if (open && e.key === '2') rate(true); }, context: () => deck[0] && `Flashcard: ${plain(deck[0].term)} = ${plain(deck[0].meaning)}` };
+  return { key(e) { if (!deck[0]) return; if ((e.key === ' ' || e.key === 'Enter') && !e.target.closest('button, a')) { e.preventDefault(); stage.flip(); } if (open && e.key === '1') rate(false); if (open && e.key === '2') rate(true); }, context: () => deck[0] && `Flashcard: ${plain(deck[0].term)} = ${plain(deck[0].meaning)}` };
 }
 
 function mistakeView(root) {

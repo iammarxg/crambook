@@ -50,16 +50,18 @@ export function random(seed = (Math.random() * 2 ** 31) | 0) {
 }
 export function shuffle(list) { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
-export const number = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
+/** Two decimals at most. A small number keeps the digits that say something: 0.0042, not 0. */
+export const number = n => { const v = Number(n), size = Math.abs(v); return size < 1e-9 ? '0' : v.toLocaleString('en-US', size < 0.1 ? { maximumSignificantDigits: 3 } : { maximumFractionDigits: 2 }); };
 export const plural = (n, one, many = one + 's') => `${number(n)} ${Math.abs(n) === 1 ? one : many}`;
-export const plain = html => { const t = document.createElement('template'); t.innerHTML = html; for (const f of t.content.querySelectorAll('.frac')) f.replaceWith(`(${f.children[0].textContent}) / (${f.children[1].textContent})`); t.content.querySelectorAll('svg').forEach(s => s.remove()); return t.content.textContent.replace(/\s+/g, ' ').trim(); };
+export const plain = html => { const t = document.createElement('template'); t.innerHTML = html; t.content.querySelectorAll('svg').forEach(s => s.remove()); for (const s of t.content.querySelectorAll('sup')) s.replaceWith(/^\w$/.test(s.textContent) ? `^${s.textContent}` : `^(${s.textContent})`); for (const f of [...t.content.querySelectorAll('.frac')].reverse()) f.replaceWith(`(${f.children[0].textContent}) / (${f.children[1].textContent})`); return t.content.textContent.replace(/\s+/g, ' ').trim(); };
 
 /* ---------- small, safe Markdown for AI text ---------- */
+const SIGNS = { times: '×', cdot: '·', div: '÷', approx: '≈', le: '≤', leq: '≤', ge: '≥', geq: '≥', ne: '≠', neq: '≠', sum: 'Σ', to: '→', rightarrow: '→', pm: '±' };     // when it writes LaTeX anyway
 export function inline(s) {
   const kept = [];
   const keep = html => `\u0000${kept.push(html) - 1}\u0000`;
   return esc(s).replace(/`([^`]+)`/g, (_, c) => keep(`<code>${c}</code>`))
-    .replace(/\\[()[\]]/g, '').replace(/\\times/g, '×').replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, '($1) / ($2)').replace(/\\(?:text|boxed)\{([^}]*)\}/g, '$1')
+    .replace(/\\[()[\]]/g, '').replace(/\\(?:text|boxed|mathrm|mathbf)\{([^{}]*)\}/g, '$1').replace(/\\d?frac\{([^{}]*)\}\{([^{}]*)\}/g, '($1) / ($2)').replace(/\\(times|cdot|div|approx|leq?|geq?|neq?|sum|to|rightarrow|pm)(?![a-z])/g, (_, n) => SIGNS[n]).replace(/\\([%$#&_])/g, '$1')
     .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\*)/g, '$1<em>$2</em>')
     .replace(/\u0000(\d+)\u0000/g, (_, n) => kept[+n]);
 }
@@ -94,7 +96,7 @@ export function md(source) {
         list.append(block('li', inline(li[2])));
         continue;
       }
-      if (!line.trim()) { if (!/^\s*\d/.test(line)) continue; }
+      if (!line.trim()) continue;
       if (/^\s*([-*_])\1{2,}\s*$/.test(line)) continue;
       list = null;
       const title = line.match(/^#{1,6}\s+(.*)$/), quote = line.match(/^\s*>\s?(.*)$/);
@@ -107,6 +109,8 @@ export function md(source) {
 /* ---------- moving around ---------- */
 export const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const touch = () => matchMedia('(pointer: coarse)').matches;
+/** Is there room for the AI panel beside the page? The same width as in style.css. */
+export const roomy = () => matchMedia('(min-width: 73.75em)').matches;
 export const go = path => { location.hash = '#/' + path; };
 export async function photoData(file) {          // shrink to what an AI can read, so uploads stay small
   const bitmap = await createImageBitmap(file), scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));

@@ -29,6 +29,7 @@ test('only the site itself may use the API', async t => {
   const seen = provide(t, () => stream('x'));
   assert.equal((await call(setup(), 'chat', ask, { origin: 'https://evil.test' })).status, 403);
   assert.equal((await call(setup(), 'chat', ask, {})).status, 403);
+  for (const origin of ['null', 'not an address']) assert.equal((await call(setup(), 'chat', ask, { origin })).status, 403, origin);
   assert.equal(seen.length, 0);
 });
 test('without a key the site says what is missing', async () => {
@@ -40,6 +41,11 @@ test('one browser is limited, and gets told how long to wait', async t => {
   provide(t, () => stream('x')); const env = setup(); let cookie = '', last;
   for (let i = 0; i < 16; i++) { last = await call(env, 'chat', ask, { origin: 'https://site.test', cookie }); cookie ||= last.headers.get('set-cookie').split(';')[0]; await last.clone().text(); }
   assert.equal(last.status, 429); assert.match((await last.json()).error, /Try again in/);
+});
+test('the cookie that counts also works on plain http, in a home network', async t => {
+  provide(t, () => stream('x'));
+  const http = await worker.fetch(new Request('http://192.168.1.5:8787/api/chat', { method: 'POST', headers: { origin: 'http://192.168.1.5:8787' }, body: JSON.stringify(ask) }), setup(), { waitUntil() {} });
+  assert.equal(http.status, 200); assert.doesNotMatch(http.headers.get('set-cookie'), /Secure/); assert.match((await call(setup(), 'chat', ask)).headers.get('set-cookie'), /; Secure; SameSite=Strict/);
 });
 test('the daily budget stops the whole site', async t => {
   provide(t, () => stream('x')); const env = setup({ AI_DAILY_LIMIT: '2' }); const codes = [];
@@ -55,6 +61,18 @@ test('the server does the sums itself and never runs code', () => {
   assert.equal(arithmetic('52,800 × 0.4 ÷ 2'), 10560);
   for (const bad of ['1/0', '2+', 'alert(1)', '(1', '']) assert.equal(arithmetic(bad), null, bad);
   assert.equal(cleanQuestion({ type: 'calc', q: 'x', parts: [{ label: 'a', expr: 'process.exit()' }] }), null);
+});
+test('an AI that answers a little differently is still understood', () => {
+  const mcq = answer => cleanQuestion({ type: 'mcq', q: 'x', options: ['A) one', 'B) two', 'C) three'], answer });
+  for (const answer of [1, '1', 'B', 'b)', 'two']) assert.deepEqual([mcq(answer).answer, mcq(answer).options[1]], [1, 'two'], String(answer));
+  assert.equal(mcq(3), null); assert.equal(mcq('four'), null); assert.equal(cleanQuestion({ type: 'tf', q: 'x', answer: 'False' }).answer, false); assert.equal(cleanQuestion({ type: 'tf', q: 'x', answer: 'maybe' }), null);
+  assert.ok(cleanQuestion({ type: 'fill', q: 'x', text: 'a = [[arr[0]]];' })); assert.equal(cleanQuestion({ type: 'fill', q: 'x', text: 'no blank' }), null);
+});
+test('an AI question with something empty in it is dropped or cleaned', () => {
+  assert.equal(cleanQuestion({ type: 'mcq', q: 'x', options: ['one', ' '], answer: 0 }), null);
+  assert.equal(cleanQuestion({ type: 'fill', q: 'x', text: 'It is [[ ]].' }), null); assert.equal(cleanQuestion({ type: 'fill', q: 'x', text: 'It is [[|b]].' }), null); assert.ok(cleanQuestion({ type: 'fill', q: 'x', text: 'It is [[a|b]].' }));
+  const match = cleanQuestion({ type: 'match', q: 'x', rows: [['a', '1'], ['b', ''], ['c', '3']], choices: ['1', '', '3'] }); assert.deepEqual([match.rows, match.choices], [[['a', '1'], ['c', '3']], ['1', '3']]);
+  assert.deepEqual(cleanQuestion({ type: 'short', q: 'x', model: 'm', points: ['', 'one'] }).points, ['one']);
 });
 test('a mark can never be above the maximum or below zero', () => {
   assert.equal(cleanGrade({ score: 99 }, 4).score, 4); assert.equal(cleanGrade({ score: -2 }, 4).score, 0); assert.equal(cleanGrade({ score: 'x' }, 4), null);

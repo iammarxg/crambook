@@ -46,19 +46,21 @@ export function arithmetic(source) {
 export function cleanQuestion(q) {
   if (!q || !TYPES.includes(q.type) || !text(q.q, 1).trim()) return null;
   const out = { type: q.type, q: text(q.q, 1500), why: text(q.why, 1200), topic: TOPICS.has(q.topic) ? q.topic : '' };
-  const list = (v, n, max) => (Array.isArray(v) ? v : []).slice(0, n).map(x => text(String(x ?? ''), max));
-  const index = v => Number.isInteger(v) && v >= 0 && v < out.options.length;
-  if (q.type === 'tf') { if (typeof q.answer !== 'boolean') return null; out.answer = q.answer; }
+  const list = (v, n, max) => (Array.isArray(v) ? v : []).slice(0, n).map(x => text(String(x ?? ''), max)), empty = s => !s.trim();
+  if (q.type === 'tf') { const answer = { true: true, false: false }[String(q.answer).toLowerCase()]; if (answer === undefined) return null; out.answer = answer; }
   if (q.type === 'mcq' || q.type === 'multi') {
     out.options = list(q.options, 6, 400);
-    if (out.options.length < 2 || new Set(out.options).size !== out.options.length) return null;
-    out.answer = q.type === 'mcq' ? Number(q.answer) : [...new Set(Array.isArray(q.answer) ? q.answer.map(Number) : [])];
-    if (q.type === 'mcq' ? !index(out.answer) : out.answer.length < 2 || !out.answer.every(index)) return null;
+    // some models write "A) …" in front of every option, or give the letter or the words of the right one instead of its number
+    if (out.options.every((o, i) => new RegExp(`^\\(?${'ABCDEF'[i]}[).:]\\s+\\S`).test(o))) out.options = out.options.map(o => o.replace(/^\(?[A-F][).:]\s+/, ''));
+    if (out.options.length < 2 || out.options.some(empty) || new Set(out.options).size !== out.options.length) return null;
+    const place = v => { const s = String(v ?? '').trim(), n = /^\d+$/.test(s) ? Number(s) : out.options.includes(s) ? out.options.indexOf(s) : /^[A-F]\)?$/i.test(s) ? 'ABCDEF'.indexOf(s[0].toUpperCase()) : -1; return n < out.options.length ? n : -1; };
+    out.answer = q.type === 'mcq' ? place(q.answer) : [...new Set(Array.isArray(q.answer) ? q.answer.map(place) : [])];
+    if (q.type === 'mcq' ? out.answer < 0 : out.answer.length < 2 || out.answer.includes(-1)) return null;
   }
-  if (q.type === 'fill') { out.text = text(q.text, 2000); if (!/\[\[[^\]]+\]\]/.test(out.text)) return null; }
+  if (q.type === 'fill') { out.text = text(q.text, 2000); if (!/\[\[(?:[^[\]]|\[[^[\]]*\])+\]\]/.test(out.text) || /\[\[\s*(?:\||\]\])/.test(out.text)) return null; }
   if (q.type === 'match') {
-    out.rows = (Array.isArray(q.rows) ? q.rows : []).slice(0, 6).filter(r => Array.isArray(r) && r.length > 1).map(r => list(r, 2, 400));
-    out.choices = [...new Set([...list(q.choices, 10, 200), ...out.rows.map(r => r[1])])];
+    out.rows = (Array.isArray(q.rows) ? q.rows : []).slice(0, 6).filter(r => Array.isArray(r) && r.length > 1).map(r => list(r, 2, 400)).filter(r => !r.some(empty));
+    out.choices = [...new Set([...list(q.choices, 10, 200), ...out.rows.map(r => r[1])])].filter(c => !empty(c));
     if (out.rows.length < 2) return null;
   }
   if (q.type === 'calc') {
@@ -66,7 +68,7 @@ export function cleanQuestion(q) {
     if (!out.parts.length || out.parts.some(p => p.answer === null || !p.label)) return null;
   }
   if (q.type === 'short') {
-    out.model = text(q.model, 3000); out.points = list(q.points, 8, 300); out.marks = Math.min(10, Math.max(1, Number(q.marks) || 2));
+    out.model = text(q.model, 3000); out.points = list(q.points, 8, 300).filter(p => !empty(p)); out.marks = Math.min(10, Math.max(1, Number(q.marks) || 2));
     if (!out.model.trim()) return null;
   }
   return out;

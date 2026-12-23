@@ -51,7 +51,8 @@ they don't wobble. Lines of text stay under about 75 characters.
 - **Heights:** button 42 (big 48, small 36), dropdown 42, menu row 40, option at least 50, topic row 52, icon button 40. On phones nothing to tap is under 32, and the main controls are 44.
 - **Widths:** page 1240, home 968, practice, papers and cram sheet 808, a topic 720 beside a 264 list with 64 between them.
 - **Space:** 8–14 between things that belong together, 28 between parts, 52 before a new section. Page padding 24, on phones 16.
-- **Steps in width:** 1180 (the AI panel lies over the page), 1000 (the topic list becomes a dropdown), 760 (phone: tab bar at the bottom), 370 (very small). A table with three or more columns becomes cards when its own space is under 520.
+- **Steps in width:** 73.75em, or 1180 (below it the AI panel lies over the page), 62.5em, or 1000 (the topic list becomes a dropdown), 47.5em, or 760 (phone: tab bar at the bottom), 23.125em, or 370 (very small). Always in `em`: a student who
+  made the text larger then gets the layout for a narrower screen. In code, ask `roomy()`, never `innerWidth`. A table with three or more columns becomes cards when its own space is under 520.
 - **Icons** are drawn lines: 24 box, 1.8 line, round ends, `icon('name', size)`. No emoji, no icon library.
 
 ## Motion
@@ -62,7 +63,7 @@ Two curves: `--ease: cubic-bezier(.2,.7,.2,1)` for everything that moves, and `-
 |---|---|
 | Dropdown arrow | turns 180° in .26s, `--turn`, both ways |
 | Menu | opens: fades .13s, slides 6px and grows from .985 in .18s, from the side of its button. Same way back |
-| Segmented control | the white pill slides and changes width, .26s |
+| Segmented control | the white pill slides and changes size, .26s, also down when large text puts the choices on two lines |
 | Line under the menu word | slides and changes width, .28s |
 | Tick | the box fills .16s while the check draws itself .24s |
 | Switch | thumb slides 16px in .22s, `--turn`; track fades .2s |
@@ -97,7 +98,13 @@ How to build them, and what never moves: [motion.md](motion.md).
 - **Every answer box lines up with the boxes above and below it**, on every page, on a computer and a phone, empty or answered: same left edge, same right edge. The `$` hangs before that line, the unit after it, and the right answer has its own column or goes under the box, so nothing moves a box. A list of boxes is one grid with `subgrid` (`.parts`), never a flex row each. In a table, `lineUp()` in `question.js` keeps room for signs and units in the whole column, and the last columns of two tables line up too. Only a blank inside a sentence stays where its word is missing. `look.py` checks this.
 - Marks and counts are on the right and line up. Empty places say what to do next.
 - Text wraps well: `balance` for titles and flashcards, `pretty` for short sentences.
-- The cram sheet prints cleanly, without menus.
+- The cram sheet and the topics print cleanly, without menus, and in light colours also from dark mode (`@media print` at the end of `style.css`). A new control goes on its list of things that are not printed.
+- With the high contrast of Windows, the system drops every background. What was only a background there has a line or the system's own highlight colour (`forced-colors` in `style.css`). Colour alone never says something: a wrong
+  word also has a line through it, a marked question says "Correct" or "Not quite", and the question numbers say "right" or "wrong" to a screen reader.
+- **Long words don't break the page.** Titles and flashcards may break a word that is wider than the screen, and flashcard words get smaller on very small phones.
+- **The focus goes along.** When what had the focus is replaced, it moves to what came instead (a result is a `div` with `tabindex: '-1'`). A panel that closes gives it back to its button. Pressing Enter twice counts once.
+- **Nothing a student started is lost:** a timed paper with its answers and clock, also after a reload, a practice set while they look at its topic, the place where they were reading after Back or a reload, and what is done in two open tabs.
+- **On a bad connection there is always a way on.** A page that did not arrive says so with "Load again" (the script in `index.html`), the site opens without waiting for a slow server, and the AI panel has "Try again".
 - "Reduce motion" turns all movement off.
 
 ## Words on buttons
@@ -132,7 +139,8 @@ When something new is really needed, copy this pattern:
 @starting-style { .pop.open { opacity: 0; transform: translateY(-6px); } }
 ```
 
-Then check: light and dark, phone and desktop, keyboard only, a very long label, nothing inside it, and on the iPhone list in [phones.md](phones.md). Add it to `check_motion.py`.
+Then check: light and dark, phone and desktop, keyboard only, a very long label, nothing inside it, and on the iPhone list in [phones.md](phones.md). Add it to `check_motion.py`, and to `check_use.py` what a hurried student could do with it:
+press it twice, leave in the middle, go back, reload, lose the connection.
 
 ## Never
 

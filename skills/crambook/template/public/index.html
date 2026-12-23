@@ -13,7 +13,21 @@
 <!-- /course -->
 <meta name="theme-color" content="#f6f7f4">
 <script>/* theme before first paint: the saved choice, else the system's */
-(function () { var t; try { t = localStorage.getItem('theme'); } catch (e) {} document.documentElement.dataset.theme = t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); })();</script>
+(function () { var t; try { t = localStorage.getItem('theme'); } catch (e) {} document.documentElement.dataset.theme = t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); })();
+/* a file that did not arrive leaves the page empty, so say what to do. "Load again" first gets a fresh copy of every file: after an update, old and new ones can be mixed */
+(function () {
+  function look() { setTimeout(function () {
+    var main = document.getElementById('main'); if (!main || main.firstChild) return;
+    main.innerHTML = '<div class="empty" role="alert"><p><b>The page did not load completely.</b></p><p>Check your connection, then load it again. If this keeps happening, update your browser.</p><button class="btn">Load again</button></div>';
+    ['top', 'tabbar'].forEach(function (id) { var bar = document.getElementById(id); if (!bar.firstChild) bar.hidden = true; });
+    main.querySelector('button').onclick = function () {
+      function again() { location.reload(); }
+      setTimeout(again, 4000);
+      Promise.all(performance.getEntriesByType('resource').map(function (r) { return fetch(r.name, { cache: 'reload' }).catch(function () {}); })).then(again);
+    };
+  }, 2000); }
+  addEventListener('error', function (e) { if (e.target === window || e.target.tagName === 'SCRIPT') look(); }, true); addEventListener('unhandledrejection', look);
+})();</script>
 <link rel="preload" href="app/fonts/next.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="app/style.css">
 <script type="module" src="app/main.js"></script>

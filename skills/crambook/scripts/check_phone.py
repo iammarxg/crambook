@@ -15,7 +15,8 @@ import stand_in
 
 BASE = (sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8787/').rstrip('/') + '/'
 SHOTS = Path(sys.argv[2]) if len(sys.argv) > 2 else None
-SIZES = [(320, 568), (375, 667), (393, 714), (430, 790), (466, 552), (669, 800), (820, 1100), (852, 393)]   # 466 is a folding iPhone when shut, 852 a phone on its side
+SIZES = [(280, 653), (320, 568), (375, 667), (393, 714), (430, 790), (466, 552), (669, 800), (820, 1100), (852, 393)]   # 280 is the first folding phone when shut, 466 a folding iPhone when shut, 852 a phone on its side
+LARGE = [(393, 714), (820, 1100), (1280, 800)]   # with the text of the browser set to 24 instead of 16
 # (name, layout height, visible height, how far Safari moved the visible part down)
 KEYBOARDS = [('iOS 27, page keeps its height', 552, 270, 29), ('iOS 27.3, page shrinks', 272, 174, 0), ('Android', 714, 380, 0)]
 FAKE = """(() => { const v = new EventTarget(); let s = null; for (const k of ['height', 'width', 'offsetTop', 'offsetLeft', 'scale', 'pageTop', 'pageLeft'])
@@ -25,6 +26,8 @@ FAKE = """(() => { const v = new EventTarget(); let s = null; for (const k of ['
 READY = "document.querySelector('#main')?.childElementCount > 0 && document.documentElement.dataset.ai"
 SMALL = """() => [...document.querySelectorAll('button, a[href], input, [role=option], [role=switch]')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.height && getComputedStyle(e).visibility !== 'hidden' && !e.closest('[inert], p, li > small, .progress, .skip, .topic-meta, .q-head, td') && e.type !== 'file' && (r.height < 32 || r.width < 32); })
   .map(e => e.tagName.toLowerCase() + '.' + (e.className.baseVal ?? e.className) + ' ' + Math.round(e.getBoundingClientRect().width) + 'x' + Math.round(e.getBoundingClientRect().height))"""
+LONGEST = """async () => { try { const { default: topics } = await import(new URL('course/topics.js', document.baseURI));
+  const b = document.querySelector('.flash-side b'); if (b) b.textContent = topics.flatMap(t => (t.terms || []).flat()).join(' ').replace(/<[^>]+>/g, ' ').split(/\\s+/).sort((x, y) => y.length - x.length)[0]; } catch { /* a single file: the card it shows is checked */ } }"""
 OUTSIDE = """([l, r]) => [...document.querySelectorAll('.bar *, main *, .tabbar *, .ai-open .ai *')].filter(e => { const b = e.getBoundingClientRect(); return b.width && b.height && !e.childElementCount && (e.textContent.trim() || e.matches('input, svg')) && getComputedStyle(e).visibility !== 'hidden' && !e.closest('.formula, pre, .menu, svg *') && (b.left < l - 1 || b.right > innerWidth - r + 1); }).slice(0, 3).map(e => e.tagName + '.' + (e.className.baseVal ?? e.className) + ' ' + e.textContent.trim().slice(0, 20))"""
 
 async def main():
@@ -49,6 +52,7 @@ async def main():
             p = await page(engine, w, h)
             for r in ('', 'learn', 'practice', 'practice/drills', 'practice/cards', 'papers', 'sheet'):
                 at = f'{name} {w}x{h} /{r}'; await go(p, r)
+                if r == 'practice/cards': await p.evaluate(LONGEST)   # the cards are shuffled, so put the longest word of the course on this one
                 test(await p.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth"), 'the page scrolls sideways', at)
                 if r == 'practice/drills' and await p.locator('.q-eqs').count(): await p.locator('.q-eqs .dis-btn').first.click(); await p.wait_for_timeout(400); test(await p.evaluate("[...document.querySelectorAll('.q-eqs *')].every(e => e.getBoundingClientRect().right <= innerWidth - 8)"), 'an equation in a question is too wide', at)
                 if r == 'practice/drills' and await p.locator('.first-btn').count(): await p.locator('.first-btn').first.click(); await p.wait_for_timeout(400); test(await p.evaluate("[...document.querySelectorAll('.first-tip *')].every(e => e.getBoundingClientRect().right <= innerWidth - 8)"), 'the calculate-first tip is too wide', at)
@@ -98,14 +102,16 @@ async def main():
             bar = await p.evaluate("(() => { const e = document.querySelector('.tabbar'), r = e.getBoundingClientRect(); return r.height ? r.top : 1e6; })()"); test(bar >= down + seen - 1, 'the tab bar takes up room above the keyboard', at); await shut()
             test(await p.evaluate("document.querySelector('.tabbar').getBoundingClientRect().bottom === innerHeight && document.querySelector('.tabbar').offsetHeight > 0"), 'the tab bar is not at the bottom after the keyboard closes', at); await p.context.close()
 
-        jobs = [fits(n, e, w, h) for n, e in engines for w, h in SIZES] + [edges(n, e) for n, e in engines] + [typing(n, e, k) for n, e in engines for k in KEYBOARDS]
-        jobs += [insets(393, 852, {'top': 59, 'bottom': 34, 'left': 0, 'right': 0}), insets(852, 393, {'top': 0, 'bottom': 21, 'left': 59, 'right': 59})]
+        big = await pw.chromium.launch(args=['--blink-settings=defaultFontSize=24'])
+        jobs = [(f'{n} {w}x{h}', fits(n, e, w, h)) for n, e in engines for w, h in SIZES] + [(f'large text {w}x{h}', fits('large text', big, w, h)) for w, h in LARGE] + [(f'{n}, edges', edges(n, e)) for n, e in engines] + [(f'{n}, {k[0]}', typing(n, e, k)) for n, e in engines for k in KEYBOARDS]
+        jobs += [('notch at the top', insets(393, 852, {'top': 59, 'bottom': 34, 'left': 0, 'right': 0})), ('notch at the side', insets(852, 393, {'top': 0, 'bottom': 21, 'left': 59, 'right': 59}))]
         gate = asyncio.Semaphore(6)
-        async def run(j):
-            async with gate: return await j
-        for r in await asyncio.gather(*map(run, jobs), return_exceptions=True):
-            if isinstance(r, Exception): test(False, 'the check itself stopped: ' + str(r)[:260].replace('\n', ' '), '')
-        for _, e in engines: await e.close()
+        async def run(name, job):
+            async with gate:
+                try: await job
+                except Exception as e: test(False, 'the check itself stopped: ' + str(e)[:260].replace('\n', ' '), name)
+        await asyncio.gather(*[run(*j) for j in jobs])
+        for e in [big, *(e for _, e in engines)]: await e.close()
         for what, places in bad.items(): print(f'  {what}\n      {"; ".join(places[:3])}' + (f' and {len(places) - 3} more' if len(places) > 3 else ''))
         for n in sorted(notes): print('Note:', n)
         print(f'{good} of {good + sum(map(len, bad.values()))} phone checks passed.'); sys.exit(bool(bad))

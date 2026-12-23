@@ -42,6 +42,8 @@ In Safari the keyboard does not make the page shorter. A box fixed to the bottom
 - On its side, a phone has a notch at the left or right. Use `var(--left)` and `var(--right)` for the sides of anything full width.
 - `:hover` goes inside `@media (hover: hover)`. On a phone it stays on after a tap and looks like a chosen answer.
 - Things to tap are at least 32px high, and 44px for the main controls. Extra padding with the same negative margin does it without moving anything.
+- **Small and large at once.** The narrowest phone is a folding one, 280 wide when shut, and many people make the text larger. So sizes are in `rem`, widths in `@media` in `em`, a row of buttons may wrap, and a long
+  word breaks instead of sticking out. An input is `max(16px, 1rem)`: it grows with the text and never gets under what Safari zooms in on.
 
 ## Scroll bars
 
@@ -57,7 +59,7 @@ In Safari the keyboard does not make the page shorter. A box fixed to the bottom
 With `npm run dev` running in the site folder. They can run at the same time:
 
 ```
-python <skill>/scripts/check_phone.py       # eight screen sizes, the pill, the keyboard, the notch, in Chrome's and Safari's engines
+python <skill>/scripts/check_phone.py       # nine screen sizes from 280 to 852 wide, large text, the pill, the keyboard, the notch, in Chrome's and Safari's engines
 python <skill>/scripts/check_scroll.py      # every page and pop-up, with scroll bars switched on (test browsers hide them)
 ```
 

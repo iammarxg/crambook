@@ -1,17 +1,21 @@
 // One question on screen, for every type. Used by topics, practice, papers and AI quizzes.
-import { h, icon, number, plain, inline, shuffle, md, photoData, $, $$ } from './util.js';
+import { h, icon, esc, number, plain, inline, shuffle, photoData, $, $$ } from './util.js';
 import { select, tick, toast, disclosure } from './ui.js';
 import { topicOf, paperOf, equationsFor, TYPE_NAMES, record, round } from './data.js';
 import { ai, gradeAnswer, askAbout } from './ai.js';
 import { enter, grow } from './motion.js';
 import { firstSteps } from './kit.js';
-import { checkBlank, readNumber, nearly } from './check.js';
+import { BLANK, answersOf, checkBlank, checkNumber } from './check.js';
 
+const BLANKS = new RegExp(BLANK, 'g');
+/** What is compared or shown as plain text: without the `marks` that an AI puts around code and names. */
+const bare = s => String(s ?? '').replace(/`([^`]+)`/g, '$1').replace(/^\*\*(.+)\*\*$/, '$1').trim() || s;
 /** Turns an AI-written question (plain text) into the same shape as a course question (safe HTML). */
 export function fromAI(q) {
   const t = s => inline(s || ''), out = { ...q, id: 'ai-' + Math.random().toString(36).slice(2, 10), ai: true, q: t(q.q), why: t(q.why) };
   if (q.options) out.options = q.options.map(t);
-  if (q.rows) out.rows = q.rows.map(([a, b]) => [t(a), b]);
+  if (q.text) { const keys = []; out.text = t(q.text.replace(BLANKS, (_, k) => `\u0001${keys.push(answersOf(k).map(bare).join('|')) - 1}\u0001`)).replace(/\u0001(\d+)\u0001/g, (_, n) => `[[${keys[n]}]]`); }
+  if (q.rows) { out.rows = q.rows.map(([a, b]) => [t(a), bare(b)]); out.choices = [...new Set(q.choices.map(bare))]; }
   if (q.model) { out.model = t(q.model).replace(/\n+/g, '<br>'); out.points = (q.points || []).map(t); }
   if (q.parts) { out.parts = q.parts.map(p => ({ ...p, label: t(p.label) })); out.steps = `<ol class="steps">${q.parts.map(p => `<li>${t(p.label)} = ${t(p.expr.replace(/\*/g, ' × ').replace(/\//g, ' ÷ '))} = <b>${t(p.pre)}${number(p.answer)}${p.unit ? ' ' + t(p.unit) : ''}</b></li>`).join('')}</ol>`; }
   return out;
@@ -30,11 +34,12 @@ const LETTERS = 'ABCDEFGH';
 
 /**
  * mode 'practice': feedback straight away. mode 'exam': nothing is shown until finish().
- * Returns { el, q, marks, answered(), finish(), score (null until known), focusFirst(), key(e) }.
+ * Returns { el, q, marks, answered(), finish(), score (null until known), focusFirst(), key(e), save(), load(value) }.
+ * save() gives what the student put in, or null; load() puts it back, so a paper survives a reload.
  */
 export function mount(q, { mode = 'practice', n = null, showTopic = true, equations = false, onequations, ondone } = {}) {
   const exam = mode === 'exam', marks = q.marks || 1, isCode = !!q.code;
-  const api = { q, marks, score: null, done: false, answered: () => false, focusFirst() {}, key() {} };
+  const api = { q, marks, score: null, done: false, answered: () => false, focusFirst() {}, key() {}, save: () => null, load() {} };
   const feedback = h('div.feedback', { 'aria-live': 'polite' });
   const answer = h('div.answer'), tip = h('div.first-tip', { tabindex: '-1' }), actions = h('div.row.q-actions');
   const topic = topicOf.get(q.topic);
@@ -62,7 +67,7 @@ export function mount(q, { mode = 'practice', n = null, showTopic = true, equati
     if (q.type === 'tf') return q.answer ? 'True' : 'False';
     if (q.type === 'mcq') return plain(q.options[q.answer]);
     if (q.type === 'multi') return q.answer.map(i => plain(q.options[i])).join(' and ');
-    if (q.type === 'fill') return plain(q.text).replace(/\[\[([^\]|]+)[^\]]*\]\]/g, '$1');
+    if (q.type === 'fill') return plain(q.text.replace(BLANKS, (_, key) => esc(answersOf(key)[0])));
     if (q.type === 'match') return q.rows.map(([a, b]) => `${plain(a)} = ${b}`).join('; ');
     if (q.type === 'calc') return q.parts.map(p => `${plain(p.label)} = ${p.pre || ''}${number(p.answer)}${p.unit ? ' ' + p.unit : ''}`).join('; ') + '. Working: ' + plain(q.steps);
     return plain(q.model);
@@ -82,10 +87,12 @@ export function mount(q, { mode = 'practice', n = null, showTopic = true, equati
     tf: () => choices(['True', 'False'], q.answer ? 0 : 1, 'pair'),
     mcq: () => choices(q.options, q.answer),
     multi() {
-      const on = new Set(), boxes = q.options.map((o, i) => h('button.option', { role: 'checkbox', 'aria-checked': 'false', onclick: () => { if (api.done) return; on.has(i) ? on.delete(i) : on.add(i); boxes[i].setAttribute('aria-checked', String(on.has(i))); if (go) go.disabled = !on.size; } }, tick(), h('span', { html: o, dir: 'auto' })));
+      const on = new Set(), boxes = q.options.map((o, i) => h('button.option', { role: 'checkbox', 'aria-checked': 'false', onclick: () => { if (!api.done) turn(i); } }, tick(), h('span', { html: o, dir: 'auto' })));
+      const turn = i => { on.has(i) ? on.delete(i) : on.add(i); boxes[i].setAttribute('aria-checked', String(on.has(i))); go.disabled = !on.size; };
       answer.append(h('div.options', { role: 'group' }, boxes));
       const go = checkButton(() => api.finish()); go.disabled = true;
       api.answered = () => on.size > 0; api.focusFirst = () => boxes[0].focus(); api.key = pressing(boxes);
+      api.save = () => (on.size ? [...on] : null); api.load = v => v.forEach(i => { if (boxes[i] && !on.has(i)) turn(i); });
       const paint = () => boxes.forEach((b, i) => { b.setAttribute('aria-disabled', 'true'); if (q.answer.includes(i)) b.classList.add('correct'); else if (on.has(i)) b.classList.add('mistake'); });
       fillButton(() => { paint(); q.answer.forEach(i => boxes[i].setAttribute('aria-checked', 'true')); });
       api.finish = () => {
@@ -96,17 +103,16 @@ export function mount(q, { mode = 'practice', n = null, showTopic = true, equati
       };
     },
     fill() {
-      const pieces = q.text.split(/\[\[([^\]]+)\]\]/), inputs = [];
+      const pieces = q.text.split(BLANK), inputs = [];
       const box = h(isCode ? 'div.blanks.code' : 'div.blanks', { dir: isCode ? 'ltr' : 'auto' });
       pieces.forEach((p, i) => {
         if (i % 2 === 0) { box.append(h('span', { html: p })); return; }
-        const all = p.split('|').map(a => a.length), size = Math.max(all[0], Math.min(12, Math.max(...all)));
-        const input = h('input.blank', { 'aria-label': `Blank ${inputs.length + 1}`, autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', style: `--w:${Math.min(28, Math.max(6, size + 3.5))}ch`, onkeydown: e => { if (e.key !== 'Enter' || exam) return; e.preventDefault(); e.stopPropagation(); const next = inputs[inputs.indexOf(input) + 1]; next && !next.value ? next.focus() : api.finish(); } });
+        const all = answersOf(p).map(a => a.length), size = Math.max(all[0], Math.min(12, Math.max(...all)));
+        const input = h('input.blank', { 'aria-label': `Blank ${inputs.length + 1}`, autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', style: `--w:${Math.min(28, Math.max(6, size + 3.5))}ch`, onkeydown: e => { if (e.key !== 'Enter' || e.isComposing || exam || api.done) return; e.preventDefault(); e.stopPropagation(); const next = inputs[inputs.indexOf(input) + 1]; next && !next.value ? next.focus() : api.finish(); } });
         inputs.push(input); box.append(input);
       });
       const keys = pieces.filter((_, i) => i % 2);
-      answer.append(box); checkButton(() => api.finish());
-      api.answered = () => inputs.some(i => i.value.trim()); api.focusFirst = () => inputs[0].focus();
+      answer.append(box); checkButton(() => api.finish()); typed(inputs);
       const caps = [], slips = [];
       const mark = (input, i) => {
         const r = checkBlank(input.value, keys[i], isCode); input.readOnly = true;
@@ -129,6 +135,7 @@ export function mount(q, { mode = 'practice', n = null, showTopic = true, equati
       const picks = q.rows.map(([prompt], i) => { const s = select({ label: `Answer ${i + 1}`, options: list, value: null, placeholder: 'Choose' }); return { s, row: h('div.match-row', h('div.match-prompt', { html: prompt, dir: 'auto' }), s) }; });
       answer.append(h('div.match', picks.map(p => p.row))); checkButton(() => api.finish());
       api.answered = () => picks.some(p => p.s.value !== null); api.focusFirst = () => $('button', picks[0].s).focus();
+      api.save = () => (api.answered() ? picks.map(p => p.s.value) : null); api.load = v => picks.forEach((p, i) => { if (q.choices.includes(v[i])) p.s.value = v[i]; });
       const mark = (p, i) => { const ok = p.s.value === q.rows[i][1]; p.s.disable(); p.row.classList.add(ok ? 'ok' : 'no'); if (!ok) p.row.append(h('span.fix', q.rows[i][1])); return ok; };
       fillButton(() => picks.forEach((p, i) => { if (p.s.value !== null) return mark(p, i); p.s.value = q.rows[i][1]; p.s.disable(); p.row.classList.add('given'); enter(p.s, { y: 6 }); }));
       api.finish = () => {
@@ -139,21 +146,21 @@ export function mount(q, { mode = 'practice', n = null, showTopic = true, equati
       };
     },
     calc() {
-      const inputs = q.parts.map((p, i) => h('input.num', { inputmode: 'text', 'aria-label': plain(p.label), autocomplete: 'off', placeholder: '?', onkeydown: e => { if (e.key !== 'Enter' || exam) return; e.preventDefault(); e.stopPropagation(); const next = inputs[i + 1]; next && !next.value ? next.focus() : api.finish(); } }));
+      const inputs = q.parts.map((p, i) => h('input.num', { inputmode: 'text', 'aria-label': plain(p.label), autocomplete: 'off', placeholder: '?', onkeydown: e => { if (e.key !== 'Enter' || e.isComposing || exam || api.done) return; e.preventDefault(); e.stopPropagation(); const next = inputs[i + 1]; next && !next.value ? next.focus() : api.finish(); } }));
       const needs = exam ? [] : equationsFor(q);        // open beside a drill on a topic page, one tap away everywhere else
       if (needs.length) answer.append(disclosure('Equations', h('ul', needs.map(([eq, caption]) => h('li', h('div', { html: eq }), caption ? h('small', { html: caption }) : null))), { open: equations, cls: 'q-eqs', ontoggle: onequations }));
       const wrap = (p, i) => h('span.num-box', { dir: 'ltr' }, p.pre ? h('span.pre', p.pre) : null, inputs[i], p.unit ? h('span.unit', p.unit) : null);
       const spots = q.parts.map((p, i) => wrap(p, i));
       if (q.layout) { const box = h('div.layout', { html: q.layout.replace(/\{\{(\d+)\}\}/g, '<span data-spot="$1"></span>') }); $$('[data-spot]', box).forEach(s => s.replaceWith(spots[+s.dataset.spot])); lineUp(box, q.parts, spots); answer.append(box); }
       else answer.append(h('div.parts', q.parts.map((p, i) => h('label.part', h('span', { html: p.label }), spots[i]))));
-      const mark = (p, i) => { const ok = nearly(readNumber(inputs[i].value), p); inputs[i].readOnly = true; spots[i].classList.add(ok ? 'ok' : 'no'); if (!ok) spots[i].after(h('span.fix', `${p.pre || ''}${number(p.answer)}${p.unit ? ' ' + p.unit : ''}`)); return ok; };
+      const mark = (p, i) => { const ok = checkNumber(inputs[i].value, p); inputs[i].readOnly = true; spots[i].classList.add(ok ? 'ok' : 'no'); if (!ok) spots[i].after(h('span.fix', `${p.pre || ''}${number(p.answer)}${p.unit ? ' ' + p.unit : ''}`)); return ok; };
       const work = h('div.working', { html: q.steps, dir: 'auto' });
       checkButton(() => api.finish());
       if (!exam) actions.append(h('button.btn.ghost', { onclick: () => { inputs.forEach(i => { i.readOnly = true; }); given = '(I looked at the solution)'; close(null, 0, { bodies: [work] }); } }, 'Show the steps'));
       fillButton(() => q.parts.forEach((p, i) => { const typed = inputs[i].value.trim(); if (typed) mark(p, i); else { const v = number(Math.abs(p.answer) >= 1e4 ? Math.round(p.answer) : p.answer); inputs[i].value = v; if (v.length > 7) inputs.filter(b => Math.abs(b.getBoundingClientRect().left - inputs[i].getBoundingClientRect().left) < 2).forEach(b => { b.style.minWidth = Math.max(v.length + 3, parseFloat(b.style.minWidth) || 0) + 'ch'; }); inputs[i].readOnly = true; spots[i].classList.add('given'); enter(spots[i], { y: 6 }); } }), () => [work]);
       const first = q.first && topicOf.get(q.first === true ? q.topic : q.first)?.first;       // a hidden step: how to find it, without the numbers
       if (first && !exam) actions.append(h('button.btn.ghost.first-btn', { onclick: e => { const b = e.currentTarget; grow(api.el, () => { b.remove(); tip.append(h('p', { html: first.spot }), h('div', { html: firstSteps(first) })); enter(tip, { y: 6 }); }); tip.focus({ preventScroll: true }); } }, 'What do I calculate first?'));
-      api.answered = () => inputs.some(i => i.value.trim()); api.focusFirst = () => inputs[0].focus();
+      typed(inputs);
       api.finish = () => {
         if (!exam && !api.answered()) { inputs[0].focus(); return toast('Type your result first.'); }
         given = q.parts.map((p, i) => `${plain(p.label)} = ${inputs[i].value || '(empty)'}`).join('; ');
@@ -163,14 +170,15 @@ export function mount(q, { mode = 'practice', n = null, showTopic = true, equati
       };
     },
     short() {
-      const area = h('textarea', { rows: exam ? 5 : 4, 'aria-label': 'Your answer', placeholder: 'Write your answer as you would in the exam', dir: 'auto', oninput: () => { area.style.height = 'auto'; area.style.height = Math.min(420, area.scrollHeight + 2) + 'px'; } });
+      const area = h('textarea', { rows: exam ? 5 : 4, 'aria-label': 'Your answer', placeholder: 'Write your answer as you would in the exam', dir: 'auto', oninput: () => fit() }), fit = () => { area.style.height = 'auto'; area.style.height = Math.min(420, area.scrollHeight + 2) + 'px'; };
       let photo = null;
       const file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async () => { if (!file.files[0]) return; try { photo = await photoData(file.files[0]); const picture = [h('img', { src: photo, alt: 'Your answer' }), h('button.link', { onclick: () => { photo = null; grow(api.el, () => shot.replaceChildren()); } }, 'Remove photo')]; await picture[0].decode?.().catch(() => {}); grow(api.el, () => shot.replaceChildren(...picture)); } catch { toast('That photo could not be opened.'); } file.value = ''; } });
       const shot = h('div.shot');
-      const model = () => h('div.model', h('b', 'Model answer'), h('div', { html: q.model, dir: 'auto' }), h('b', 'What earns the marks'), h('ul', q.points.map(p => h('li', { html: p, dir: 'auto' }))));
+      const model = () => h('div.model', h('b', 'Model answer'), h('div', { html: q.model, dir: 'auto' }), q.points.length ? [h('b', 'What earns the marks'), h('ul', q.points.map(p => h('li', { html: p, dir: 'auto' })))] : null);
       answer.append(area, shot, file);
       if (ai.on && ai.vision) answer.append(h('button.link.photo-btn', { onclick: () => file.click() }, icon('photo', 18), 'Add a photo of your paper answer'));
       api.answered = () => !!(area.value.trim() || photo); api.focusFirst = () => area.focus();
+      api.save = () => area.value || null; api.load = v => { area.value = v; requestAnimationFrame(fit); };
       const selfMark = () => h('div.selfmark', h('span', 'How did you do?'), ...[['Missed it', 0], ['Partly', 0.5], ['Got it', 1]].map(([label, share]) => h('button.btn.ghost.small', { onclick: e => { grow(api.el, () => e.target.parentNode.replaceWith(h('p.muted', `You gave yourself ${number(round(share * marks))} of ${number(marks)}.`))); settle(share); } }, label)));
       const settle = share => { api.score = round(share * marks); api.el.classList.remove('neutral'); api.el.classList.add(share >= 0.99 ? 'right' : 'wrong'); record(q, share >= 0.75); ondone?.(share, api); };
       const show = () => { area.readOnly = true; given = area.value.trim() || (photo ? '(a photo)' : ''); close(null, null, { bodies: [model(), selfMark()] }); };
@@ -181,6 +189,7 @@ export function mount(q, { mode = 'practice', n = null, showTopic = true, equati
         const host = $('.selfmark', feedback) || h('div'); grow(api.el, () => { if (!host.isConnected) feedback.replaceChildren(host); host.replaceChildren(h('span.thinking', 'Marking your answer')); });
         try {
           const g = await gradeAnswer({ q: plain(q.q), model: plain(q.model), points: q.points.map(plain), marks, answer: area.value, images: photo ? [photo] : [] });
+          if (api.score !== null) return true;             // the student marked it meanwhile
           grow(api.el, () => { if (!api.done) show();
           const result = h('div.grade', h('b.grade-score', `${number(g.score)} of ${number(g.max)}`), g.got.length ? h('ul.got', g.got.map(x => h('li', { dir: 'auto' }, icon('check', 16), x))) : null, g.missing.length ? h('ul.missing', g.missing.map(x => h('li', { dir: 'auto' }, icon('plus', 16), x))) : null, g.tip ? h('p', { dir: 'auto' }, g.tip) : null);
           $('.selfmark', feedback)?.replaceWith(result); }); settle(g.score / g.max);
@@ -193,16 +202,18 @@ export function mount(q, { mode = 'practice', n = null, showTopic = true, equati
       }
     }
   };
+  /** Boxes to type in: what they all share. */
+  function typed(inputs) { api.answered = () => inputs.some(i => i.value.trim()); api.focusFirst = () => inputs[0].focus(); api.save = () => (api.answered() ? inputs.map(i => i.value) : null); api.load = v => inputs.forEach((input, i) => { input.value = v[i] || ''; }); }
   function pressing(buttons) { return e => { const i = /^[1-9]$/.test(e.key) ? e.key - 1 : LETTERS.toLowerCase().indexOf(e.key.toLowerCase()); if (e.key.length === 1 && buttons[i]) { e.preventDefault(); buttons[i].click(); } }; }
   function choices(options, right, cls = '') {
     let picked = null;
     const buttons = options.map((o, i) => h('button.option', { 'aria-pressed': 'false', onclick: () => {
       if (api.done) return;
-      picked = i; buttons.forEach((b, k) => b.setAttribute('aria-pressed', String(k === i)));
-      if (!exam) api.finish();
+      pick(i); if (!exam) api.finish();
     } }, h('span.letter', cls ? options[i][0] : LETTERS[i]), h('span', { html: o, dir: 'auto' })));
+    const pick = i => { picked = i; buttons.forEach((b, k) => b.setAttribute('aria-pressed', String(k === i))); };
     answer.append(h('div.options', { class: cls }, buttons));
-    api.answered = () => picked !== null; api.focusFirst = () => buttons[0].focus();
+    api.answered = () => picked !== null; api.focusFirst = () => buttons[0].focus(); api.save = () => picked; api.load = v => { if (buttons[v]) pick(v); };
     api.key = cls ? e => { const i = { t: 0, f: 1, 1: 0, 2: 1 }[e.key.toLowerCase()]; if (i !== undefined) buttons[i].click(); } : pressing(buttons);
     api.finish = () => {
       given = picked === null ? '' : plain(options[picked]);
@@ -211,7 +222,7 @@ export function mount(q, { mode = 'practice', n = null, showTopic = true, equati
     };
   }
   kinds[q.type]();
-  // corrections and explanations make the card taller: let it grow
-  const finish = api.finish; if (!exam) api.finish = () => grow(api.el, finish);
+  // corrections and explanations make the card taller: let it grow. Once only: Enter or a click may come twice
+  const finish = api.finish; api.finish = () => { if (!api.done) exam ? finish() : grow(api.el, finish); };
   return api;
 }

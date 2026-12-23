@@ -51,9 +51,12 @@ export function show(el, on) {
   move.onfinish = () => { showing.delete(el); el.hidden = !on; };
 }
 
+let fade = null;
 export function together(change) {
   const root = document.documentElement;
   if (!document.startViewTransition || reduced()) return change();
   root.classList.add('at-once');                     // no separate colour fades underneath
-  document.startViewTransition(change).finished.finally(() => root.classList.remove('at-once'));
+  const now = fade = document.startViewTransition(change);
+  now.ready.catch(() => {});                         // a second click skips the first fade, which is fine
+  now.finished.finally(() => { if (fade === now) root.classList.remove('at-once'); });
 }

@@ -63,5 +63,6 @@ function topicPage(t) {
     t.drill ? h('section', h('h2', 'Practise with new numbers'), drillBox(drillOf.get(t.drill), true)) : null,
     mine.length ? h('section', h('h2', asked.length ? 'Exam questions on this' : 'Check yourself'), list, more) : null,
     h('footer.topic-foot', learnBtn, h('div.prevnext', prev ? h('a', { href: '#/learn/' + prev.id }, icon('back', 18), h('span', h('small', 'Previous'), prev.title)) : h('span'), next ? h('a.next', { href: '#/learn/' + next.id }, h('span', h('small', 'Next'), next.title), icon('next', 18)) : null)));
-  return { el, context: text, progress() { paintBtn(); inside.ticks(); }, key(e) { if (e.key === 'ArrowRight' && next) go('learn/' + next.id); if (e.key === 'ArrowLeft' && prev) go('learn/' + prev.id); } };
+  return { el, context: text, progress() { paintBtn(); inside.ticks(); }, key(e) { if (e.shiftKey || e.target.closest?.('pre, .formula, .tablewrap, .select')) return;       // selecting text, or moving along a wide line
+      if (e.key === 'ArrowRight' && next) go('learn/' + next.id); if (e.key === 'ArrowLeft' && prev) go('learn/' + prev.id); } };
 }

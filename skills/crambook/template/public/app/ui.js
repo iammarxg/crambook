@@ -26,7 +26,7 @@ export function select({ label, options, value, placeholder = 'Choose', onchange
   const id = 'sel' + ++uid;
   let open = false, active = 0, typed = '', typedAt = 0;
   const text = h('span.clip');
-  const button = h('button.select-btn', { 'aria-haspopup': 'listbox', 'aria-expanded': 'false', 'aria-controls': id, onclick: () => (open ? hide() : show()), onkeydown: key }, text, icon('chev', 16));
+  const button = h('button.select-btn', { role: 'combobox', 'aria-haspopup': 'listbox', 'aria-expanded': 'false', 'aria-controls': id, onclick: () => (open ? hide() : show()), onkeydown: key }, text, icon('chev', 16));
   const menu = h('ul.menu', { role: 'listbox', id, 'aria-label': label });
   const root = h('div.select', { class: compact ? 'compact' : '' }, button, menu);
   const away = outside(root, () => hide());
@@ -54,6 +54,7 @@ export function select({ label, options, value, placeholder = 'Choose', onchange
   function hide() { if (!open) return; open = false; root.classList.remove('open'); button.setAttribute('aria-expanded', 'false'); button.removeAttribute('aria-activedescendant'); away.off(); }
   function choose(i) { hide(); button.focus({ preventScroll: true }); if (!options[i] || options[i].value === value) return; value = options[i].value; paint(); onchange?.(value); }
   function key(e) {
+    if (e.key.length === 1 && (e.ctrlKey || e.metaKey || e.altKey)) return;             // Ctrl+R and the like are for the browser
     if (!open) { if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) { e.preventDefault(); e.stopPropagation(); show(); } return; }
     const last = options.length - 1;
     if (e.key === 'Tab') return hide();
@@ -85,16 +86,17 @@ export function menuButton(button, items, empty = 'Nothing here yet') {
   const hide = focus => { if (!root.classList.contains('open')) return; root.classList.remove('open'); button.setAttribute('aria-expanded', 'false'); away.off(); if (focus) button.focus(); };
   const show = () => {
     const list = items();
-    menu.replaceChildren(...(list.length ? list.map(it => h('li', { role: 'none', class: it.on ? 'now' : '' }, h('button.item', { role: 'menuitem', onclick: () => { hide(true); it.run(); } }, it.icon ? icon(it.icon, 18) : null, h('span', it.label, it.hint ? h('small', it.hint) : null)),
-      it.remove ? h('button.remove', { 'aria-label': `Delete ${it.label}`, onclick: () => { it.remove(); grow(menu, show); } }, icon('trash', 16)) : null)) : [h('li.none', empty)]));
+    menu.replaceChildren(...(list.length ? list.map((it, i) => h('li', { role: 'none', class: it.on ? 'now' : '' }, h('button.item', { role: 'menuitem', onclick: () => { hide(true); it.run(); } }, it.icon ? icon(it.icon, 18) : null, h('span', it.label, it.hint ? h('small', it.hint) : null)),
+      it.remove ? h('button.remove', { 'aria-label': `Delete ${it.label}`, onclick: () => { it.remove(); grow(menu, show); const left = $$('.item', menu); (left[i] || left.at(-1) || button).focus(); } }, icon('trash', 16)) : null)) : [h('li.none', empty)]));
     place(button, menu); root.classList.add('open'); button.setAttribute('aria-expanded', 'true'); away.on();
   };
   button.setAttribute('aria-haspopup', 'menu'); button.setAttribute('aria-expanded', 'false');
   button.addEventListener('click', () => (root.classList.contains('open') ? hide() : show()));
   root.addEventListener('keydown', e => {
     if (e.key === 'Escape' && root.classList.contains('open')) { e.stopPropagation(); hide(true); }
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!root.classList.contains('open')) show(); const all = $$('.item', menu), at = all.indexOf(document.activeElement); all[(at + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus(); }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!root.classList.contains('open')) show(); const all = $$('.item', menu), at = all.indexOf(document.activeElement); (e.key === 'ArrowDown' ? all[at + 1] || all[0] : all[at - 1] || all.at(-1))?.focus(); }
   });
+  root.addEventListener('focusout', e => { if (e.relatedTarget && !root.contains(e.relatedTarget)) hide(false); });          // Tab, past the last one
   return root;
 }
 
@@ -114,7 +116,7 @@ export function segmented({ label, options, value, onchange }) {
   const pill = h('span.pill');
   const buttons = options.map(o => h('button', { role: 'radio', 'data-value': o.value, onclick: () => set(o.value, true) }, o.label, o.count !== undefined ? h('span.count', String(o.count)) : null));
   const root = h('div.segmented', { role: 'radiogroup', 'aria-label': label }, pill, buttons);
-  const move = () => { const on = buttons.find(b => b.getAttribute('aria-checked') === 'true'); if (!on || !on.offsetWidth) return; pill.style.width = on.offsetWidth + 'px'; pill.style.transform = `translateX(${on.offsetLeft}px)`; };
+  const move = () => { const on = buttons.find(b => b.getAttribute('aria-checked') === 'true'); if (!on || !on.offsetWidth) return; pill.style.width = on.offsetWidth + 'px'; pill.style.height = on.offsetHeight + 'px'; pill.style.transform = `translate(${on.offsetLeft}px, ${on.offsetTop}px)`; };
   function set(v, tell) { const changed = v !== value; value = v; buttons.forEach(b => { const on = b.dataset.value === String(v); b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; }); move(); if (tell && changed) onchange?.(v); }
   root.addEventListener('keydown', e => {
     const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return;
@@ -151,6 +153,11 @@ export function toast(text) { const t = $('#toast'); t.textContent = text; t.cla
 
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-copy]'); if (!b) return;
-  try { await navigator.clipboard.writeText($('pre', b.closest('.code')).textContent); b.textContent = 'Copied'; } catch { b.textContent = 'Press Ctrl+C'; }
+  const pre = $('pre', b.closest('.code'));
+  try { await navigator.clipboard.writeText(pre.textContent); b.textContent = 'Copied'; }
+  catch {                                              // a site on plain http has no clipboard
+    getSelection().selectAllChildren(pre); const done = document.execCommand('copy');
+    b.textContent = done ? 'Copied' : 'Press Ctrl+C'; if (done) getSelection().removeAllRanges();
+  }
   setTimeout(() => { b.textContent = 'Copy'; }, 1600);
 });

@@ -29,7 +29,8 @@ FAULTS = r"""() => {
     for (const i of e.querySelectorAll('input.num, .select-btn')) { const td = i.closest('td'), r = i.getBoundingClientRect(); if (!r.width || !td && e.matches('.layout')) continue; (groups[!td || !td.nextElementSibling || getComputedStyle(td).display === 'grid' ? 'last' : tables.indexOf(td.closest('table')) + '.' + td.cellIndex] ??= []).push(r); }
     if (Object.values(groups).some(g => g.some(r => Math.abs(r.left - g[0].left) > 1 || Math.abs(r.right - g[0].right) > 1))) say('answer boxes not in line', e); }
   for (const s of main.querySelectorAll('figure svg')) { const v = s.viewBox.baseVal; for (const t of s.querySelectorAll('text')) { const b = t.getBBox(); if (b.x < -1 || b.y < -1 || b.x + b.width > v.width + 1 || b.y + b.height > v.height + 1) say('diagram label cut off', t); } }
-  for (const e of main.querySelectorAll('p, li, td')) if (/\bundefined\b|\bNaN\b|\[object/.test(e.textContent)) say('a missing value', e);
+  // "undefined" alone, or beside a number. In code, or in a sentence about it, it is a word like any other
+  for (const e of main.querySelectorAll('p, li, td, .formula > div, label')) { const c = e.cloneNode(true); c.querySelectorAll('code, pre').forEach(x => x.replaceWith(' ')); const t = c.textContent.trim(); if (/^(undefined|NaN)$|[\d=×÷+−$%]\s*(undefined|NaN)\b|\b(undefined|NaN)\s*[\d=×÷+−%]|\[object /.test(t)) say('a missing value', e); }
   return [...new Set(out)]; }"""
 WRONG = """() => document.querySelectorAll('#main .q:has(input.num)').forEach(q => { q.querySelectorAll('input.num').forEach(i => { i.value = '1'; }); [...q.querySelectorAll('button')].find(b => b.textContent === 'Check answer')?.click(); })"""
 

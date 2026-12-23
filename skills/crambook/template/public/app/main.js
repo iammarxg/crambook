@@ -1,6 +1,6 @@
-import { h, fill, icon, $, $$, plain, go, number } from './util.js';
+import { h, fill, icon, $, $$, plain, go, number, roomy } from './util.js';
 import { course, chapters, topics, ordered, chapterOf, isLearned, marksOf, learnedMarks, totalMarks, round, LEVELS } from './data.js';
-import { ai, setupAI, openAI, toggleAI, closeAI, setPage, askPlain, join } from './ai.js';
+import { ai, setupAI, toggleAI, closeAI, setPage, askPlain, joinLink } from './ai.js';
 import { home } from './home.js';
 import { enter, together } from './motion.js';
 import { learn } from './learn.js';
@@ -9,10 +9,11 @@ import { papers } from './papers.js';
 import { sheet } from './sheet.js';
 
 const VIEWS = { home: ['Home', home, 'home'], learn: ['Learn', learn, 'learn'], practice: ['Practice', practice, 'practice'], papers: ['Past papers', papers, 'papers'], sheet: ['Cram sheet', sheet, 'sheet'] };
-const main = $('#main');
+const main = $('#main'), mac = /Mac|iP/.test(navigator.platform);
 let current = null;                // { name, title, key(e), leave(), context() }
 
 /* ---------- header ---------- */
+$('.skip').addEventListener('click', e => { e.preventDefault(); main.focus(); });          // an address with # in it means another page here
 const themeBtn = h('button.icon-btn.theme', { onclick: () => {
   const to = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
   together(() => { document.documentElement.dataset.theme = to; paintTheme(); }); try { localStorage.setItem('theme', to); } catch { /* private window */ }
@@ -24,7 +25,7 @@ const marker = h('span.nav-mark'), tabMark = h('span.nav-mark'), links = Object.
 $('#top').append(h('div.bar',
   h('a.brand', { href: '#/home' }, h('b', course.code), h('span', course.exam)),
   h('nav.nav', { 'aria-label': 'Pages' }, marker, links),
-  h('button.search-btn', { onclick: () => finder() }, icon('search', 18), h('span', 'Search'), h('kbd', /Mac|iP/.test(navigator.platform) ? '⌘K' : 'Ctrl K')),
+  h('button.search-btn', { 'aria-label': 'Search', 'aria-keyshortcuts': mac ? 'Meta+K' : 'Control+K', onclick: () => finder() }, icon('search', 18), h('span', 'Search'), h('kbd', { 'aria-hidden': 'true', 'data-keys': mac ? '⌘K' : 'Ctrl K' })),
   themeBtn));
 // always at the bottom right: floating on a computer, the last button of the tab bar on a phone
 if (ai.mode !== 'off') $('#tabbar').after(h('button.btn.ask-btn', { 'data-ai-toggle': '', 'aria-expanded': 'false', 'aria-controls': 'ai', onclick: toggleAI }, icon('spark', 20), h('span', 'Ask AI')));
@@ -42,21 +43,31 @@ if (ai.mode !== 'off') $('#tabbar').append(h('button', { 'data-ai-toggle': '', '
 const moveMark = () => { for (const mark of [marker, tabMark]) { const a = $('[aria-current]', mark.parentNode); if (a?.offsetWidth) { mark.style.width = a.offsetWidth + 'px'; mark.style.transform = `translateX(${a.offsetLeft}px)`; } } };
 const resized = new ResizeObserver(moveMark); resized.observe($('.nav')); resized.observe($('#tabbar'));
 
+/* ---------- Back and Forward lead to where the student was reading, any other link to the top ---------- */
+let resting = 0, place = null;
+const notePlace = () => { clearTimeout(resting); try { history.replaceState({ y: Math.round(scrollY) }, ''); } catch { /* some browsers do not allow it in a page opened from a file */ } };
+history.scrollRestoration = 'manual';
+addEventListener('scroll', () => { clearTimeout(resting); resting = setTimeout(notePlace, 150); }, { passive: true });
+addEventListener('click', notePlace, true);
+addEventListener('popstate', e => { clearTimeout(resting); place = e.state?.y ?? null; });
+
 /* ---------- routing: #/view/part/part ---------- */
+const decode = part => { try { return decodeURIComponent(part); } catch { return part; } };
 function route(first) {
-  const [name = 'home', ...parts] = decodeURIComponent(location.hash.replace(/^#\/?/, '')).split('/').filter(Boolean);
-  const view = VIEWS[name] ? name : 'home';
+  const [name = 'home', ...parts] = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decode);
+  const view = Object.hasOwn(VIEWS, name) ? name : 'home';
+  if (!first) $$('dialog[open]').forEach(d => d.close());                 // a box that was left open belongs to the page before
   // The same page with something else on it: the page changes itself, so what stays on screen can move. 'top' means it reads from the top again.
-  const kept = current?.name === view && current.update?.(parts);
-  if (kept) { document.title = `${current.title}, ${course.code} ${course.exam}`; if (kept === 'top') toTop(); return; }
+  const kept = !first && current?.name === view && current.update?.(parts);
+  if (kept) { document.title = `${current.title}, ${course.code} ${course.exam}`; if (kept === 'top') land(); place = null; return; }
   current?.leave?.();
   $$('[data-view]').forEach(a => (a.dataset.view === view ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'))); moveMark();
   main.className = 'view-' + view; document.documentElement.dataset.page = view; main.replaceChildren();
   current = Object.assign(VIEWS[view][1](main, parts) || {}, { name: view }); current.title ||= VIEWS[view][0];
   document.title = `${current.title}, ${course.code} ${course.exam}`;
-  if (first) requestAnimationFrame(() => requestAnimationFrame(() => { document.documentElement.dataset.ready = ''; })); else { toTop(); enter(main, { y: 8 }); }
+  if (first) { if (place) scrollTo(0, place); place = null; requestAnimationFrame(() => requestAnimationFrame(() => { document.documentElement.dataset.ready = ''; })); } else { land(); enter(main, { y: 8 }); }
 }
-function toTop() { scrollTo(0, 0); main.focus({ preventScroll: true }); if (innerWidth < 1180) closeAI(); }
+function land() { scrollTo(0, place || 0); place = null; main.focus({ preventScroll: true }); if (!roomy()) closeAI(); }
 addEventListener('hashchange', () => route());
 addEventListener('progress', () => { paintProgress(); current?.progress?.(); });
 
@@ -67,9 +78,10 @@ setPage(() => {
 });
 
 /* ---------- search ---------- */
-const index = ordered.map(t => ({ t, title: t.title.toLowerCase(), terms: (t.terms || []).map(x => plain(x[0]).toLowerCase()).join(' | '), all: plain(`${t.sum} ${t.keys.join(' ')} ${t.body}`).toLowerCase() }));
+const simple = s => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[‐-–]/g, '-'); let index;          // typed quotes and dashes find the printed ones
 function find(q) {
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  index ||= ordered.map(t => ({ t, title: simple(t.title), terms: simple((t.terms || []).map(x => plain(x[0])).join(' | ')), all: simple(plain(`${t.sum} ${t.keys.join(' ')} ${t.body}`)) }));
+  const words = simple(q).split(/\s+/).filter(Boolean);
   return index.map(x => ({ t: x.t, score: words.reduce((s, w) => { const v = x.title.startsWith(w) ? 9 : x.title.includes(w) ? 7 : x.terms.includes(w) ? 5 : x.all.includes(w) ? 1 : -99; return s + v; }, 0) })).filter(x => x.score > 0).sort((a, b) => b.score - a.score).slice(0, 7).map(x => x.t);
 }
 function finder() {
@@ -81,13 +93,13 @@ function finder() {
     const q = input.value.trim(), hits = q ? find(q) : ordered.filter(t => t.level === 'must').slice(0, 7);
     rows = hits.map(t => ({ run: () => go('learn/' + t.id), el: h('li', { role: 'option' }, h('span', t.title, h('small', chapterOf(t).title)), h('em', LEVELS[t.level])) }));
     if (q && ai.on) rows.push({ run: () => askPlain(q), el: h('li.ask', { role: 'option' }, icon('spark', 18), h('span', `Ask AI: ${q}`)) });
-    rows.forEach((r, i) => { r.el.addEventListener('click', () => pick(i)); r.el.addEventListener('pointermove', () => mark(i)); });
+    rows.forEach((r, i) => { r.el.id = `found-${i}`; r.el.addEventListener('click', () => pick(i)); r.el.addEventListener('pointermove', () => { if (at !== i) mark(i); }); });
     list.replaceChildren(...(rows.length ? rows.map(r => r.el) : [h('li.none', 'Nothing matches. Try another word.')])); mark(0);
   };
-  const mark = i => { at = i; rows.forEach((r, k) => r.el.setAttribute('aria-selected', String(k === i))); rows[i]?.el.scrollIntoView({ block: 'nearest' }); };
+  const mark = i => { at = i; rows.forEach((r, k) => r.el.setAttribute('aria-selected', String(k === i))); rows[i]?.el.scrollIntoView({ block: 'nearest' }); rows[i] ? input.setAttribute('aria-activedescendant', `found-${i}`) : input.removeAttribute('aria-activedescendant'); };
   const pick = i => { box.close(); rows[i]?.run(); };
   input.addEventListener('input', paint);
-  input.addEventListener('keydown', e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (rows.length) mark((at + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length); } if (e.key === 'Enter') { e.preventDefault(); pick(at); } });
+  input.addEventListener('keydown', e => { if (e.isComposing) return; if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (rows.length) mark((at + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length); } if (e.key === 'Enter') { e.preventDefault(); pick(at); } });
   document.body.append(box); box.showModal(); paint();
 }
 document.addEventListener('keydown', e => {
@@ -100,4 +112,12 @@ document.addEventListener('keydown', e => {
 /* ---------- start ---------- */
 const shared = new URLSearchParams(location.search).get('chat');
 if (shared) history.replaceState(null, '', location.pathname + location.hash);
-setupAI().finally(() => { document.documentElement.dataset.ai = ai.on ? 'on' : 'off'; route(true); if (shared && ai.mode === 'shared') ai.rooms ? join(shared) : openAI(); });
+place = history.state?.y ?? null;                    // after a reload
+let used = false; for (const type of ['pointerdown', 'keydown', 'wheel', 'touchmove']) addEventListener(type, () => { used = true; }, { once: true, passive: true, capture: true });
+const known = setupAI().finally(() => { if (shared && ai.mode === 'shared') joinLink(shared); });
+// The page asks the server whether the AI is on, and waits a moment for the answer. On a slow connection it opens without it,
+// and is drawn once more when the answer comes, unless the student is already busy with it.
+Promise.race([known, new Promise(done => setTimeout(done, 1200))]).then(() => {
+  const late = !document.documentElement.dataset.ai; route(true);
+  if (late) known.then(() => { if (ai.on && !used && !current.leave) { place = scrollY; route(true); } });          // leave: a paper is running
+});

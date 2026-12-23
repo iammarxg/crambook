@@ -9,7 +9,8 @@ How to fill the fields well, with examples: [writing.md](writing.md).
 
 Files in `public/course/` are public. Files in `knowledge/` are only read by the AI on the server, except when each student uses their own key (`"ai": "own"`): then they are public too.
 
-All text fields are HTML strings (escape `<` and `&` in code). Shared helpers come from `../app/kit.js`:
+All text fields are HTML strings (escape `<` and `&` in code). **Plain text**, shown exactly as you write it: every `title`, `label` of a paper and `blurb`, `ask`, `credit`, the choices of a `match`,
+the answers in a blank, `pre` and `unit`. Write `<` there, not `&lt;`, and no tags. Shared helpers come from `../app/kit.js`:
 
 | Helper | Gives |
 |---|---|
@@ -55,7 +56,7 @@ export default [{
   hook: 'A memory trick: a picture, a phrase, a contrast.',
   eqs: ['RE = P × C', ['C = parts × cost', 'a caption']],   // optional, see below
   first: { … },                     // optional, see “Hidden steps”
-  terms: [['Risk exposure', 'Probability × cost']],   // become flashcards; 1–6 per topic, optional
+  terms: [['Risk exposure', 'Probability × cost']],   // become flashcards; 1–6 per topic, each name once; optional
   src: 'Ch 35, slides 14–16',
   drill: 'risk-exposure'            // optional, a drill id: "practise with new numbers"
 }];
@@ -106,17 +107,23 @@ Questions from a past paper also have `paper: '2023'`, `n: 'Q8.4'`, `marks: 0.5`
 | type | Extra fields |
 |---|---|
 | `tf` | `answer: true` |
-| `mcq` | `options: ['…', '…']`, `answer: 2` (index from 0) |
+| `mcq` | `options: ['…', '…']`, at most 8, `answer: 2` (index from 0). An option that is a tag is written `&lt;p&gt;`, or nothing shows |
 | `multi` | `options`, `answer: [0, 2]` |
-| `fill` | `text: 'EV is also called [[BCWP]].'` Each `[[answer]]` is a blank; other accepted answers after a bar: `[[ACWP\|AC]]`. Add `code: 'js'` when the text is code (line breaks are kept) |
+| `fill` | `text: 'EV is also called [[BCWP]].'` Each `[[answer]]` is a blank; other accepted answers after a bar: `[[ACWP\|AC]]`. Add `code: 'js'` when the text is code (line breaks are kept). See “Blanks” below |
 | `match` | `rows: [['prompt', 'answer'], …]`, `choices: ['…', …]` (every answer, plus distractors if wanted) |
-| `calc` | `parts: [{ label: 'Risk exposure', answer: 20160, pre: '$', unit: '' }]`, `steps: steps([...])`. Optional `layout`: HTML with `{{0}}`, `{{1}}`… where the input boxes go (for "fill the table" questions). Make it with `table()`, one box in a cell and nothing beside it: `$` goes in `pre`, a unit in `unit` or in the row's name, and the site lines the boxes up. Optional `tol` on a part: how far off is still right (default: 0.5%, at least 0.01). Optional `first`, see “Hidden steps”. Ask only for what the exam asks for: a box labelled “Components to build” tells the student the step they had to find |
+| `calc` | `parts: [{ label: 'Risk exposure', answer: 20160, pre: '$', unit: '' }]`, `steps: steps([...])`. Optional `layout`: HTML with `{{0}}`, `{{1}}`… where the input boxes go (for "fill the table" questions). Make it with `table()`, one box in a cell and nothing beside it: `$` goes in `pre`, a unit in `unit` or in the row's name, and the site lines the boxes up. Optional `tol` on a part: how far off is still right (default: 0.5%, at least 0.01; 5% for an answer under 0.05). It must be smaller than the answer, or 0 counts as right. Very small or very large: put the power of ten in the unit, `answer: 1.6, unit: '× 10⁻¹⁹ C'`. Optional `first`, see “Hidden steps”. Ask only for what the exam asks for: a box labelled “Components to build” tells the student the step they had to find |
 | `short` | `model: 'model answer'`, `points: ['what earns a mark', …]`, `marks` |
 
 Plurals (`defect` for `defects`), British and American spelling, the ways to write a number, and one wrong letter in a word of six letters or
 more are accepted by themselves; after a spelling mistake the site shows the correct word. Code must be exact. Everything else a fair marker
 would accept has to be listed after a bar: other forms of the word (`[[identify|identification|identifying]]`), synonyms from the slides
 (`[[probability|likelihood]]`), and the full name beside the abbreviation, unless the question asks for the abbreviation.
+
+**Numbers** may be typed the way people write them: `1,250.5`, `1250,5`, `$3.5k`, `1.2 million`, `3/4`, `40 / 50 = 0.8`, `2.5e-3`, `2.5 × 10^-3`, `(500)` for −500, Arabic digits, with or without the unit. `80 %` is right
+where 0.8 is asked, and the other way round. Don't add these after a bar, and don't put "round to…" in a question only because of the checking.
+
+**Blanks** hold what the student types, as plain text: `[[<p>]]`, not `[[&lt;p&gt;]]`. Don't put a tag around one, as in `<b>[[EV]]</b>`. An answer may have one pair of brackets of its own (`[[arr[0]]]`), and `||` in it is the
+operator, not two bars. Never open with three brackets: write `arr[ [[0]] ]`, not `arr[[[0]]]`.
 
 Fill-in answers ignore capitals. If the letters are right but the capitals differ, the site accepts the answer
 and then tells the student the correct capitals. Write each answer with the capitals the student should learn.

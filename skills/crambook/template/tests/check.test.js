@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkBlank, readNumber, nearly } from '../public/app/check.js';
+import { BLANK, answersOf, checkBlank, checkNumber, readNumber, nearly } from '../public/app/check.js';
 
 test('capitals never make a blank wrong, but the student is told', () => {
   assert.deepEqual(checkBlank('bcwp', 'BCWP'), { ok: true, expected: 'BCWP', caps: true });
@@ -26,7 +26,23 @@ test('but a different word is still wrong', () => {
 });
 test('numbers the way people type them', () => {
   for (const [typed, value] of [['$20,160', 20160], ['-5', -5], ['(5)', -5], ['−$3.5k', -3500], ['80 %', 80], ['.8', 0.8], ['٢٠', 20], ['20 160', 20160]]) assert.equal(readNumber(typed), value, typed);
-  assert.ok(Number.isNaN(readNumber('')) && Number.isNaN(readNumber('abc')));
+  for (const [typed, value] of [['1,234.5', 1234.5], ['12,5', 12.5], ['0,125', .125], ['1.250,5', 1250.5], ['1.250.000', 1250000], ['1,23,456', 123456], ["1'234'567", 1234567], ['5.', 5], ['3/4', .75], ['-3/4', -.75], ['40/50 = 0.8', .8], ['x = 12', 12], ['12 =', 12], ['- 5', -5],
+    ['2.5e3', 2500], ['2.5E-3', .0025], ['2.5 x 10^-3', .0025], ['2.5*10**3', 2500], ['2.5 × 10⁻³', .0025], ['10^3', 1000], ['2^10', 1024], ['1.2 million', 1.2e6], ['3 thousand', 3000], ['3 bn', 3e9], ['5 months', 5], ['12 km', 12], ['SAR 1,500', 1500], ['1500 SAR', 1500], ['about 7.5 days', 7.5], ['۱۲٫۵', 12.5]]) assert.ok(Math.abs(readNumber(typed) - value) < 1e-9, `${typed}: ${readNumber(typed)}`);
+  for (const nothing of ['', 'abc', '-', '.', ',', '%', '=']) assert.ok(Number.isNaN(readNumber(nothing)), nothing);
+});
+test('a box knows what it counts in', () => {
+  const thousands = { answer: 429, label: 'Cost (SAR k)' }, share = { answer: .8 }, small = { answer: .0375 }, tiny = { answer: 1.6, unit: '× 10⁻¹⁹ C' };
+  for (const [typed, part, right = true] of [['5 m', { answer: 5, unit: 'm' }], ['5m', { answer: 5e6 }], ['300 K', { answer: 300, unit: 'K' }], ['12 person-months', { answer: 12, unit: 'person-months' }], ['5m^2', { answer: 5, unit: 'm²' }], ['1.2 million', { answer: 1.2, unit: 'million' }],
+    ['429', thousands], ['$429k', thousands], ['429,000', thousands], ['5000', { answer: 5, unit: 'km' }, false], ['300 g', { answer: .3, unit: 'kg' }, false],
+    ['80%', share], ['0.8', share], ['80', share, false], ['0.8', { answer: 80, unit: '%' }], ['80%', { answer: 80, label: 'Done (%)' }],
+    ['0.0375', small], ['0.038', small], ['0.04', small], ['0.03', small, false], ['0', small, false], ['-0.0375', small, false], ['0', { answer: 2.8e-14 }],
+    ['1.6', tiny], ['1.6 × 10^-19', tiny], ['1.6×10⁻¹⁹ C', tiny], ['1.6e-19', tiny], ['1.7', tiny, false], ['', { answer: 0 }, false], ['abc', { answer: 0 }, false], ['(3,500)', { answer: -3500 }]]) assert.equal(checkNumber(typed, part), right, `${typed} for ${JSON.stringify(part)}`);
+});
+test('blanks in code may have brackets and bars of their own', () => {
+  assert.deepEqual('x = [[arr[0]]]; [[a|b]]'.split(BLANK), ['x = ', 'arr[0]', '; ', 'a|b', '']);
+  assert.deepEqual(answersOf('a || b|b || a'), ['a || b', 'b || a']);
+  for (const [typed, answer] of [['arr[ 0 ]', 'arr[0]'], ['||', '||'], ['a||b', 'a || b'], [';', ';'], [':', ':']]) assert.ok(checkBlank(typed, answer, true).ok, answer);
+  for (const [typed, answer] of [['', ';'], ['', ':'], ['.', ':'], ['&&', '||']]) assert.equal(checkBlank(typed, answer, true).ok, false, `"${typed}" for ${answer}`);
 });
 test('rounding is fine, wrong is wrong', () => {
   assert.ok(nearly(0.83, { answer: 0.8333 }));

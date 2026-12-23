@@ -37,6 +37,7 @@ And in `style.css`:
 - Arrows turn with `var(--turn)`, back as well as forward. Selected states fade (`background-color`, `color`).
 - A transition belongs on the element's normal rule, not only on the rule for its "on" state. Otherwise it only
   works in one direction.
+- Two quick clicks end in the last state, without an error or a stuck class. `show()`, `grow()` and `together()` do this already. With `element.animate()` of your own, cancel the old one first.
 - Do not remove a control to turn it off. Dim it and set `inert`, so its neighbours stay where they are.
 
 ## What not to do

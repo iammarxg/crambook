@@ -62,8 +62,8 @@ export default {
     const p = provider(env);
     if (route === 'config') return json(200, { ai: !p.problem, vision: !!p.vision, rooms: !!env.ROOM, problem: p.problem || '' });
     // Only this site's own pages may use the API.
-    const origin = request.headers.get('origin');
-    if (!origin || new URL(origin).host !== url.host) return json(403, { error: 'This only works from the study site.' });
+    let from = ''; try { from = new URL(request.headers.get('origin')).host; } catch { /* none, or "null" from a page in a sandbox */ }
+    if (from !== url.host) return json(403, { error: 'This only works from the study site.' });
     if (p.problem) return json(503, { error: p.problem });
     const who = await browser(request, env);
     let res;

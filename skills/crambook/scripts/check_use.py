@@ -1,0 +1,176 @@
+"""Uses the site like a student who is not careful, and checks that nothing is lost and nothing breaks: a paper that is left and
+opened again, a reload, Back, two tabs, a slow connection, the keyboard, Enter pressed twice, a new chat while an answer arrives.
+It also fills in every answer the site shows and types it back: each one must be accepted.
+
+    pip install playwright && playwright install chromium webkit
+    npm run dev                                         # in the site folder, in another terminal
+    python check_use.py [http://127.0.0.1:8787/]        # or the path of a site that is one HTML file: dist/course.html
+
+Works with any course and any settings.json. The AI is a stand-in. Exits with 1 when something fails.
+"""
+import asyncio, re, sys
+from pathlib import Path
+from playwright.async_api import async_playwright
+import stand_in
+
+BASE = sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8787/'
+BASE = Path(BASE).resolve().as_uri() if BASE.endswith('.html') and '://' not in BASE else BASE.rstrip('/') + '/'
+READY = "document.querySelector('#main')?.childElementCount > 0 && document.documentElement.dataset.ai"
+SAVED = "end => localStorage.getItem(Object.keys(localStorage).find(k => k.endsWith('.' + end)) || '')"
+FILL = """() => [...document.querySelectorAll('.q')].filter(q => !q.closest('.drill')).map(q => { q.querySelector('.fill-btn')?.click(); return /fill|calc/.test(q.dataset.type) ? [...q.querySelectorAll('input.blank, input.num')].map(i => i.value) : null; })"""
+TYPE = """all => [...document.querySelectorAll('.q')].filter(q => !q.closest('.drill')).map((q, n) => { if (!all[n]) return null; [...q.querySelectorAll('input.blank, input.num')].forEach((e, i) => { e.value = all[n][i]; }); [...q.querySelectorAll('.q-actions .btn')].find(b => b.textContent === 'Check answer').click(); return q.classList.contains('right') ? null : q.querySelector('.q-text').textContent.slice(0, 50) + ': ' + all[n].join(', '); }).filter(Boolean)"""
+
+async def main():
+    async with async_playwright() as pw:
+        good, bad, notes = 0, {}, set(); engines = [('chromium', await pw.chromium.launch())]
+        try: engines.append(('webkit', await pw.webkit.launch()))
+        except Exception: notes.add('WebKit is not installed, so only Chromium was used: playwright install webkit')
+        def test(ok, what, where):
+            nonlocal good
+            if ok: good += 1
+            else: bad.setdefault(what, []).append(str(where))
+        async def context(engine, name, w=1280, h=800):
+            c = await engine.new_context(viewport={'width': w, 'height': h}, reduced_motion='reduce'); c.set_default_timeout(7000); await stand_in.ai(c)
+            c.on('weberror', lambda e: test(False, f'error in the browser: {str(e.error)[:140]}', name)); return c
+        async def go(p, r, wait=250): await p.goto(BASE + '#/' + r); await stand_in.until(p, READY); await p.wait_for_timeout(wait)
+        async def nap(p, ms=250): await p.wait_for_timeout(ms)
+        focus = "s => !!document.activeElement?.matches(s)"
+
+        # what is on this site
+        c = await context(engines[0][1], 'start'); p = await c.new_page(); await go(p, ''); has_ai = await p.evaluate("document.documentElement.dataset.ai === 'on'")
+        topics = await p.evaluate("[...new Set([...document.querySelectorAll('.topics a')].map(a => a.getAttribute('href').slice(2)))]"); await go(p, topics[-1]); title = await p.inner_text('h1')
+        await go(p, 'practice'); tabs = await p.evaluate("[...document.querySelectorAll('.segmented [data-value]')].map(b => b.dataset.value)"); await go(p, 'papers'); papers = await p.evaluate("[...new Set([...document.querySelectorAll('.paper a[href$=timed]')].map(a => a.getAttribute('href').slice(2)))]"); await c.close()
+        if not has_ai: notes.add('This site has no AI, so it was not checked')
+
+        async def moving(name, engine):
+            c = await context(engine, name, h=520); p = await c.new_page(); await go(p, 'learn'); here = await p.evaluate('location.hash')
+            await p.evaluate("document.querySelector('.skip').focus()"); await p.keyboard.press('Enter'); await nap(p); test(await p.evaluate("document.documentElement.dataset.page") == 'learn' and await p.evaluate(focus, '#main'), '"Skip to content" leaves the page', name)
+            await p.keyboard.press('Shift+ArrowRight'); await nap(p); test(await p.evaluate('location.hash') == here, 'Shift and an arrow key, for selecting text, opens another topic', name)
+            if len(topics) > 1:
+                await go(p, topics[0]); await p.keyboard.press('ArrowRight'); await nap(p); test(await p.evaluate('location.hash') == '#/' + topics[1], 'the right arrow key does not open the next topic', name)
+                # reading in the middle of a page, away and Back
+                await go(p, topics[0]); await p.evaluate('scrollTo(0, 420)'); await nap(p, 300); y = await p.evaluate('scrollY'); await p.evaluate("document.querySelector('.prevnext .next').click()"); await nap(p, 350); test(await p.evaluate('scrollY') < 5, 'a new topic does not start at the top', name)
+                await p.go_back(); await nap(p, 400); back = await p.evaluate('scrollY'); test(abs(back - y) < 60, 'Back does not lead to where the student was reading', f'{name}: {y} became {back}')
+                await p.reload(); await stand_in.until(p, READY); await nap(p, 300); back = await p.evaluate('scrollY'); test(abs(back - y) < 60, 'a reload does not lead to where the student was reading', f'{name}: {y} became {back}')
+            for odd in ('%E0%A4%A', 'constructor', 'learn/nothing', 'learn/%', 'papers/nothing/timed', 'practice/nothing'):
+                await p.evaluate("x => { location.hash = '#/' + x; }", odd); await nap(p, 150); test(await p.evaluate("document.querySelector('#main').childElementCount > 0"), 'an address that does not exist shows an empty page', f'{name}: #/{odd}')
+                await p.reload(); await nap(p, 100); await stand_in.until(p, READY)
+            await go(p, 'learn'); dark = await p.evaluate("document.documentElement.dataset.theme"); await p.evaluate("{ const b = document.querySelector('.theme'); b.click(); setTimeout(() => b.click(), 40); }"); await nap(p, 700); test(await p.evaluate("document.documentElement.dataset.theme") == dark, 'two quick clicks on the light and dark button', name)
+            await p.keyboard.press('Control+k'); await p.keyboard.type(title); await nap(p, 100); await p.keyboard.press('Enter'); await nap(p, 350); test(await p.evaluate('location.hash') == '#/' + topics[-1], 'search does not find a topic by its title', f'{name}: {title}')
+            await p.keyboard.press('Control+k'); await p.keyboard.type('zzzqqq'); await nap(p, 100); test(await p.locator('.finder li').count() == 1, 'a search without results shows nothing', name); await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await nap(p, 350)
+            await go(p, 'practice'); await p.locator('.setup .select-btn').first.click(); test(not await p.evaluate("(() => { const e = new KeyboardEvent('keydown', { key: 'r', ctrlKey: true, bubbles: true, cancelable: true }); document.activeElement.dispatchEvent(e); return e.defaultPrevented; })()"), 'an open dropdown swallows Ctrl and R', name); await c.close()
+
+        async def answers(name, engine, part):
+            """Every answer the site fills in must be right when a student types it."""
+            c = await context(engine, name); p = await c.new_page()
+            for r in part:
+                await go(p, r, 60); more = "document.querySelector('.topic > section > .btn.ghost:not([hidden])')"
+                for _ in range(9):
+                    if not await p.evaluate(f"(() => {{ const b = {more}; b?.click(); return !!b; }})()"): break
+                given = await p.evaluate(FILL); test(await p.evaluate("![...document.querySelectorAll('.q .fix')].some(e => !e.closest('.drill'))"), 'an answer that was filled in is marked wrong', f'{name} {r}')
+                await p.reload(); await stand_in.until(p, READY); await nap(p, 60)
+                for _ in range(9):
+                    if not await p.evaluate(f"(() => {{ const b = {more}; b?.click(); return !!b; }})()"): break
+                for w in await p.evaluate(TYPE, given): test(False, 'an answer the site shows is not accepted when it is typed', f'{r}: {w}')
+                test(True, '', '')
+            await c.close()
+
+        async def twice(name, engine):
+            c = await context(engine, name); p = await c.new_page()
+            if 'drills' in tabs:
+                await go(p, 'practice/drills'); boxes = p.locator('.drill input.num'); n = await boxes.count()
+                for i in range(n): await boxes.nth(i).fill('123456789')
+                await boxes.nth(n - 1).focus(); await p.keyboard.press('Enter'); await nap(p); one = await p.locator('.drill .fix').count(); await boxes.nth(n - 1).focus(); await p.keyboard.press('Enter'); await nap(p); test(one > 0 and one == await p.locator('.drill .fix').count(), 'Enter pressed twice marks a calculation twice', name)
+            if 'cards' in tabs:
+                await go(p, 'practice/cards'); t = "document.querySelector('.flash b').textContent"; first = await p.evaluate(t); await p.focus('.flash'); await p.keyboard.press('Space'); await nap(p, 350); test(await p.locator('.flash.open').count() == 1, 'the space bar does not turn a flashcard', name)
+                await p.locator('.rate .btn').last.focus(); await p.keyboard.press('Space'); await nap(p, 350); test(await p.evaluate(t) != first and not await p.locator('.flash.open').count(), 'the space bar on "I knew it" does not go to the next card', name)
+            await c.close()
+
+        async def practice(name, engine):
+            c = await context(engine, name); p = await c.new_page(); await go(p, 'practice'); kinds = p.locator('.setup .field').nth(2); await kinds.locator('.select-btn').click(); quick = kinds.locator('[role=option]').filter(has_text=re.compile('^(True or false|Multiple choice)$')).first
+            if not await quick.count(): notes.add('No true or false and no multiple choice questions, so a practice set was not checked'); await c.close(); return
+            await quick.click(); await p.click('.setup-go .btn'); await nap(p, 350); n = await p.locator('.dots button').count()
+            for i in range(n):                                                                     # always the first option, so some are wrong
+                await p.keyboard.press('1'); await nap(p, 120)
+                if i == 0 and await p.locator('.stage .q-meta a').count():
+                    await p.locator('.stage .q-meta a').click(); await nap(p, 300); await p.go_back(); await nap(p, 350); test(await p.locator('.dots button').count() == n and await p.locator('.stage .q.done').count() == 1, 'opening the topic of a question and going back loses the practice set', name)
+                await p.locator('.stage-foot .btn').click(); await nap(p, 120)
+            test(await p.evaluate(focus, '.result'), 'the result of a practice set does not get the focus', name); before = await p.evaluate(SAVED, 'answers'); await p.keyboard.press('1'); await p.keyboard.press('t'); await nap(p, 100); test(before == await p.evaluate(SAVED, 'answers'), 'a key on the result page answers a question that is gone', name)
+            redo = p.locator('.result .btn:has-text("Redo")')
+            if await redo.count(): await redo.click(); await nap(p, 300); await p.keyboard.press('1'); await nap(p, 200); test(await p.locator('.stage .q.done').count() == 1, 'the keyboard does not work after "Redo the wrong ones"', name)
+            await c.close()
+
+        async def paper(name, engine, r):
+            c = await context(engine, name); p = await c.new_page(); p.on('dialog', lambda d: asyncio.ensure_future(d.accept())); await go(p, r); await p.click('.btn.big'); await nap(p)
+            first = p.locator('.q .option, .q input, .q textarea').first
+            if await first.evaluate("e => e.matches('.option')"): await first.click()
+            else: await first.fill('my answer')
+            await nap(p, 1200); count = "document.querySelector('.exam-bar span')?.textContent || ''"; was = await p.evaluate(count); test(was.startswith('1 '), 'an answer on a timed paper is not counted', f'{name} {r}: {was}')
+            await p.click('.nav a[data-view=learn]'); await nap(p, 300); await p.go_back(); await nap(p, 350); test(await p.evaluate(count) == was, 'leaving a timed paper loses the answers', f'{name} {r}')
+            await p.reload(); await stand_in.until(p, READY); await nap(p, 350); test(await p.evaluate(count) == was, 'a reload loses the answers of a timed paper', f'{name} {r}')
+            written = p.locator('.q textarea'); n = await written.count()
+            for i in range(n): await written.nth(i).fill('my answer')
+            await p.click('.exam-bar .btn'); await nap(p, 300)
+            if await p.locator('dialog[open] .btn:not(.ghost)').count(): await p.click('dialog[open] .btn:not(.ghost)')
+            await nap(p, 400); test(await p.evaluate(focus, '.result'), 'the result of a paper does not get the focus', f'{name} {r}')
+            if has_ai and n:
+                if await p.locator('.result .btn:has-text("Mark my")').count(): await p.click('.result .btn:has-text("Mark my")')
+                if await p.locator('.key-form').count(): await stand_in.put_in_key(p); await p.evaluate("document.querySelector('.ai-head [aria-label=Close]').click()"); await nap(p, 300); await p.click('.result .btn:has-text("Mark my")')
+                try: await stand_in.until(p, f"document.querySelectorAll('.q .grade').length === {n}"); test(True, '', '')
+                except TimeoutError: test(False, 'the AI does not mark every written answer of a paper', f"{name} {r}: {await p.locator('.q .grade').count()} of {n}")
+            score = await p.inner_text('.result h2'); await p.click('.nav a[data-view=learn]'); await nap(p, 300); await p.go_back(); await nap(p, 350); test(await p.locator('.result h2').count() and await p.inner_text('.result h2') == score, 'going back to a marked paper loses its result', f'{name} {r}'); await c.close()
+
+        async def two_tabs(name, engine):
+            c = await context(engine, name); a, b = await c.new_page(), await c.new_page()
+            for p in (a, b): await go(p, '')
+            await a.locator('.topics .tickbox').nth(0).click(); await b.locator('.topics .tickbox').nth(1).click(); await nap(b); await b.reload(); await stand_in.until(b, READY); n = await b.locator('.topics .tickbox[aria-checked=true]').count(); test(n == 2, 'progress made in two open tabs is lost', f'{name}: {n} of 2 kept'); await c.close()
+
+        async def helper(name, engine):
+            c = await context(engine, name); p = await c.new_page(); slow = [0]
+            async def late(route): await asyncio.sleep(slow[0]); await route.fallback()
+            for u in ('**/api/chat', '**/chat/completions', '**/v1/messages'): await c.route(u, late)
+            await go(p, 'learn'); await p.focus('.ask-btn'); await p.keyboard.press('Enter'); await nap(p, 350); await stand_in.put_in_key(p); await p.keyboard.press('Escape'); await nap(p, 350); test(await p.evaluate(focus, '[data-ai-toggle]'), 'closing the AI panel loses the focus', name)
+            await p.click('.ask-btn'); await nap(p, 300); box, sent, typing = p.locator('.ai textarea'), "document.querySelectorAll('.ai-log .msg').length", "document.querySelector('.msg.assistant') && !document.querySelector('.msg.typing')"
+            slow[0] = 1; await box.fill('First question'); await p.click('.send'); await nap(p, 250); await p.click('.ai-head [aria-label="New chat"]'); await nap(p, 1300); test(await p.evaluate(sent) == 0, 'an answer arrives in another chat than its question', name)
+            slow[0] = 0; await box.fill('Second question'); await p.click('.send'); await stand_in.until(p, typing); await nap(p, 100); chats = await p.evaluate(f"JSON.parse(({SAVED})('chats') || '[]')"); test(len(chats) == 1 and [m['role'] for m in chats[0]['items']] == ['user', 'assistant'], 'a chat is not saved as it was', f'{name}: {[[m["role"] for m in x["items"]] for x in chats]}')
+            await c.route('**/api/chat', lambda r: r.abort()); await c.route('**/chat/completions', lambda r: r.abort()); await c.route('**/v1/messages', lambda r: r.abort()); await box.fill('Third question'); await p.click('.send'); await nap(p, 900); test(await p.locator('.msg-error').count() == 1 and not await p.locator('.msg.typing').count(), 'no message when the connection to the AI fails', name)
+            if 'questions' in tabs:
+                await p.click('.ai-head [aria-label=Close]'); await go(p, 'practice'); await p.click('.setup .switch')
+                await c.unroute('**/chat/completions'); await c.unroute('**/v1/messages'); await stand_in.ai(c); await p.click('.setup-go .btn'); await stand_in.until(p, "document.querySelector('.stage .by-ai')"); n = await p.locator('.dots button').count(); test(n == len(stand_in.QUESTIONS['questions']), 'questions from the AI are missing', f'{name}: {n}')
+                for i in range(n):
+                    await p.locator('.dots button').nth(i).click(); await nap(p, 100); test(not await p.evaluate("!!document.querySelector('.stage .q img') || window.taken === 1"), 'HTML in a question from the AI is run', name)
+                    await p.evaluate("(document.querySelector('.stage .fill-btn') || document.querySelector('.stage .option') || [...document.querySelectorAll('.stage .q-actions .btn')].at(-1)).click()"); await nap(p, 100); test(await p.locator('.stage .q.done').count() == 1, 'a question from the AI cannot be answered', f'{name}: {i + 1}')
+            await c.close()
+
+        async def slow_start(name, engine):
+            c = await context(engine, name); p = await c.new_page()
+            async def wait(route): await asyncio.sleep(5); await route.fallback()
+            await c.route('**/api/config', wait); await p.goto(BASE, wait_until='commit'); await nap(p, 3000); test(await p.evaluate("document.querySelector('#main')?.childElementCount > 0"), 'the page stays empty while the server is slow', name); await c.close()
+
+        async def bad_line(name, engine):
+            """A file or an answer that never arrives: the page says so and offers a way on."""
+            c = await context(engine, name); p = await c.new_page(); await go(p, '')
+            if await p.locator('script[type=module][src]').count():                                     # not on a site that is one file
+                lose = lambda r: r.abort()
+                await c.route('**/app/practice.js', lose); await p.goto('about:blank'); await p.goto(BASE); await nap(p, 2600); test(await p.locator('#main .btn').count() == 1, 'the page stays empty without a word when a file does not arrive', name)
+                await c.unroute('**/app/practice.js')
+                if await p.locator('#main .btn').count(): await p.click('#main .btn'); await nap(p, 600); await stand_in.until(p, READY); test(await p.locator('.topics').count() > 0, '"Load again" does not bring the page back', name)
+                if await p.evaluate("document.querySelector('meta[name=ai]').content === 'shared'"):
+                    await c.route('**/api/config', lose); await p.reload(); await stand_in.until(p, READY); await p.click('.ask-btn'); await nap(p, 400); await c.unroute('**/api/config'); again = p.locator('.ai-empty .btn'); test(await again.count() == 1, 'no way to try again when the AI could not be reached at the start', name)
+                    if await again.count(): await again.click(); await nap(p, 400); test(await p.evaluate("document.documentElement.dataset.ai === 'on' && !document.querySelector('.ai textarea').disabled"), 'the AI stays off after a bad connection', name)
+            await c.close()
+
+        jobs = []
+        for name, e in engines:
+            jobs += [moving(name, e), twice(name, e), two_tabs(name, e), slow_start(name, e), bad_line(name, e)] + ([practice(name, e)] if 'questions' in tabs else []) + [paper(name, e, r) for r in papers[:2]] + ([helper(name, e)] if has_ai else [])
+        part = -(-len(topics) // 4); jobs += [answers('chromium', engines[0][1], topics[i:i + part]) for i in range(0, len(topics), part)]
+        gate = asyncio.Semaphore(6)
+        async def run(j):
+            async with gate: return await j
+        for r in await asyncio.gather(*map(run, jobs), return_exceptions=True):
+            if isinstance(r, Exception): test(False, 'the check itself stopped: ' + str(r)[:300].replace('\n', ' '), '')
+        for _, e in engines: await e.close()
+        for what, places in bad.items(): print(f'  {what}\n      {"; ".join(places[:4])}' + (f' and {len(places) - 4} more' if len(places) > 4 else ''))
+        for n in sorted(notes): print('Note:', n)
+        print(f'{good} of {good + sum(map(len, bad.values()))} checks of everyday use passed.'); sys.exit(bool(bad))
+asyncio.run(main())

@@ -1,7 +1,7 @@
 ---
 name: crambook
 description: Build a study-guide website for a university course exam from its slides, handouts and past papers, with an optional AI helper that knows the material. It can go on Cloudflare, any website host or server, or be one HTML file. Use when the user wants a study site, revision site or exam prep site for any course, gives a folder of course material to study from, says "Crambook", or wants to change, update or redeploy a site made this way.
-compatibility: Any coding agent that can run commands. Needs Node.js 20 or newer. Python 3 reads PDF, Word and PowerPoint files. Old .ppt files need PowerPoint on Windows. Made for coding agents such as Claude Code, Codex and Antigravity, not for web chats that cannot run commands.
+compatibility: Any coding agent that can run commands. Needs Node.js 20.12 or newer. Python 3 reads PDF, Word and PowerPoint files. Old .ppt files need PowerPoint on Windows. Made for coding agents such as Claude Code, Codex and Antigravity, not for web chats that cannot run commands.
 ---
 
 # Crambook
@@ -47,7 +47,7 @@ follow the steps in order and don't go on until "Done when" is true.
 [ ] 3 Made plan.md: past-paper questions, topics, equations
 [ ] 4 Wrote knowledge/, course.js, then chapter by chapter: topics + questions + drills
 [ ] 5 Wrote exams.js and solved every paper again
-[ ] 6 build --strict, npm test, look, phone, scroll and motion checks all pass; looked at the pictures
+[ ] 6 build --strict, npm test, look, use, phone, scroll and motion checks all pass; looked at the pictures
 [ ] 7 Told the user what repeats, what was guessed, and how to put it online
 ```
 
@@ -183,7 +183,8 @@ node build.mjs --strict     # the format, the arithmetic in every solution, 200 
 npm test                    # the same, plus answer checking, the AI's limits and the protection of the key
 npm run dev                 # shows the site on this computer, whatever its host. Leave it running, and in another terminal:
 python <skill>/scripts/look.py http://127.0.0.1:8787/ <scratch>/look     # pictures of every page and topic; text or labels that don't fit
-python <skill>/scripts/check_phone.py       # iPhone and Android: the floating address pill, the keyboard, the notch, small screens
+python <skill>/scripts/check_use.py         # uses the site like a hurried student: types in every answer, leaves and comes back, reloads, two tabs, a bad connection
+python <skill>/scripts/check_phone.py       # iPhone and Android: the floating address pill, the keyboard, the notch, small screens, large text
 python <skill>/scripts/check_scroll.py      # ugly or unneeded scroll bars
 python <skill>/scripts/check_motion.py      # uses every control and lists anything that jumps instead of moving. Run it on its own
 ```
@@ -192,12 +193,12 @@ The Python checks need `pip install playwright` and `playwright install chromium
 automatic checks were not run.
 
 - **Open the pictures** from `look.py` beside [references/pictures/](references/pictures/) and go through the list it prints. The two sets should look like the same website.
-- Finish the build and `npm test` first: they rewrite files, so the local site reloads in the middle of a check. After that, look, phone and scroll can run at the same time.
-- The scripts use port 8787 unless you give another address as the first argument. If a check fails, find the cause. Never reorder or reword the content only to make it pass.
+- Finish the build and `npm test` first: they rewrite files, so the local site reloads in the middle of a check. After that, look, use, phone and scroll can run at the same time.
+- The scripts use port 8787 unless you give another address as the first argument. If a check fails, find the cause. "An answer the site shows is not accepted" is about that question: its blank or number is written in a way nobody can type. Never reorder or reword the content only to make it pass.
 - A fault in one topic (a table that is too wide, a label cut off): fix the content. A fault on every page: the engine was changed, so run `site.mjs update <folder>`.
 - **Use it like a student** for five minutes: one topic, one question of each type answered wrong on purpose, one drill, one flashcard, the cram sheet with "Equations only", dark mode.
 - The checks use a stand-in for the AI, so they need no key and cost nothing. The real AI you can only test with `shared`, and only if the user put a key in `.env`: ask it one question. Otherwise say that it was not tried with a real key.
-- With `--host file`, `npm run dev` shows the finished file. Also open `dist/<course>.html` itself once, by its path.
+- With `--host file`, `npm run dev` shows the finished file. Also test the file itself, the way students open it: `python <skill>/scripts/check_use.py dist/<course>.html`.
 - **Most students use an iPhone.** Its floating pill and keyboard can't be seen on a computer, so ask the user to try the list at the end of phones.md on theirs.
 
 **Done when** all commands pass and the pictures match. Nothing less counts as finished.

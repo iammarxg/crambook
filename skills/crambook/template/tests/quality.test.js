@@ -3,16 +3,20 @@ import assert from 'node:assert/strict';
 import { quality, wrongSums } from '../quality.mjs';
 
 test('finds sums that do not add up', () => {
-  for (const s of ['C = 22 × 200 × 12 = $52,900', '40% × 100,000 = 4,000', 'SV = 40 − 50 = 10', '<span class="frac"><span>134</span><span>12.1</span></span> = 12.07', 'FP = 200 × (0.65 + 0.01 × 45) = 200 × 1.10 = 230']) assert.equal(wrongSums(s).length, 1, s);
+  for (const s of ['C = 22 × 200 × 12 = $52,900', '40% × 100,000 = 4,000', 'SV = 40 − 50 = 10', '<span class="frac"><span>134</span><span>12.1</span></span> = 12.07', 'FP = 200 × (0.65 + 0.01 × 45) = 200 × 1.10 = 230', '2 × 10<sup>3</sup> = 200', '300 × 400 = 1.3 × 10⁵']) assert.equal(wrongSums(s).length, 1, s);
 });
 test('and leaves right ones and plain text alone', () => {
-  for (const s of ['C = 22 × 200 × 12 = <b>$52,800</b>', '0.30 × 380 + 0.70 × 450 = 114 + 315 = $429k', '220 ÷ 9 = 24.44 person-months', '24.44… × 11,000 = $268,889', '(80,000 − 50,000) ÷ 50,000 × 100% = 60%', 'Week 3 = the start. 5 + 5 = 10 days', 'P1 × 5 = 3', 'SV = 40 − 50 = −10 (behind)', '10 ÷ 3 = 3.33, then × 2', 'EV = 40 and PV = 50', '<code>x = 5 - 3 = y</code>']) assert.deepEqual(wrongSums(s), [], s);
+  for (const s of ['C = 22 × 200 × 12 = <b>$52,800</b>', '0.30 × 380 + 0.70 × 450 = 114 + 315 = $429k', '220 ÷ 9 = 24.44 person-months', '24.44… × 11,000 = $268,889', '(80,000 − 50,000) ÷ 50,000 × 100% = 60%', 'Week 3 = the start. 5 + 5 = 10 days', 'P1 × 5 = 3', 'SV = 40 − 50 = −10 (behind)', '10 ÷ 3 = 3.33, then × 2', 'EV = 40 and PV = 50', '<code>x = 5 - 3 = y</code>', '2 × 10<sup>3</sup> = 2,000', '300 × 400 = 1.2 × 10⁵', '3.2 × 10⁻¹⁹ ÷ 2 = 1.6 × 10⁻¹⁹', '2<sup>10</sup> = 1,024', '<span class="frac"><span>8</span><span><span class="frac"><span>4</span><span>2</span></span></span></span> = 4']) assert.deepEqual(wrongSums(s), [], s);
 });
 
 const topic = { id: 'a', ch: 'c', level: 'must', title: 'Average speed', sum: 'Distance divided by time.', src: 'Slide 1', hook: 'Cover the letter you want in the triangle.', keys: ['Speed = distance ÷ time.', 'Stops count as time.'], terms: [['Speed', 'Distance ÷ time']], body: `<p>${'A car covers a distance in some time, for example on a road. '.repeat(7)}</p><ul><li>One</li></ul>` };
 const question = { id: 'q', type: 'mcq', topic: 'a', q: 'What is speed?', options: ['Distance ÷ time', 'Time ÷ distance', 'Distance × time'], answer: 0, why: 'Speed says how much distance fits in one hour.' };
 const run = (t = {}, q = {}, extra = {}) => quality({ course: { chapters: [{ id: 'c', title: 'C', blurb: 'One.' }], ask: ['a', 'b', 'c'], similarity: 'some' }, topics: [{ ...topic, ...t }], questions: [{ ...question, ...q }], exams: [], drills: [], knowledge: ['slides.md'], random: () => ({}), ...extra }).fix;
 test('a well written topic and question pass', () => assert.deepEqual(run(), []));
+test('words that only look like a left-over are fine', () => {
+  assert.deepEqual(run({ body: topic.body + '<p>A todo list uses the placeholder attribute.</p>' }), []);
+  for (const left of ['TODO: add an example', 'Placeholder', 'Your answer here']) assert.ok(run({ body: `${topic.body}<p>${left}</p>`, sum: left }).some(f => f.includes('placeholder text')), left);
+});
 test('the usual mistakes of a hurried writer are caught', () => {
   const calc = { type: 'calc', options: undefined, answer: undefined, parts: [{ label: 'Speed', answer: 50 }] };
   for (const [what, t, q] of [

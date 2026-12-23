@@ -19,7 +19,7 @@ if (action === 'seal') {
   await writeFile(path.join(template, 'engine.json'), JSON.stringify(marks, null, 1) + '\n'); console.log(`Sealed ${Object.keys(marks).length} engine files. Now update each site: node site.mjs update <folder>`); process.exit(0);
 }
 if (!['new', 'update'].includes(action) || !folder) { console.error('Use: node site.mjs new <folder> --name <name> --host <where> --ai <kind>   or   node site.mjs update <folder>'); process.exit(1); }
-const to = path.resolve(folder), skip = src => !/[\\/](node_modules|\.wrangler)([\\/]|$)|[\\/]\.(dev\.vars|env)$|[\\/]dist([\\/]|$)/.test(src);
+const to = path.resolve(folder), skip = src => !/(^|[\\/])(node_modules|\.wrangler|dist)([\\/]|$)|(^|[\\/])\.(dev\.vars|env)$/.test(path.relative(template, src));   // relative: the skill itself may lie in such a folder
 
 if (action === 'new') {
   if (existsSync(to) && (await readdir(to)).length) { console.error(`${to} is not empty. Choose a new folder, or use "update".`); process.exit(1); }
@@ -29,6 +29,10 @@ if (action === 'new') {
   if (!['off', 'shared', 'own'].includes(ai)) stop('Say if the site has an AI helper. Ask the user, don\'t guess:\n  --ai off      no AI\n  --ai shared   one API key for everyone, kept on the server and paid by its owner\n  --ai own      each student puts in their own API key');
   if (ai === 'shared' && ['static', 'file'].includes(host)) stop(`One shared key cannot be protected with --host ${host}: visitors can read everything there. Ask the user which they prefer: --ai own, --ai off, or --host cloudflare or server.`);
   if (ai !== 'off' && !providers.length) stop('Say which AI, such as --providers deepseek. Ask the user. With --ai own there can be several: --providers gemini,deepseek');
+  if (ai === 'off') providers.length = 0;
+  const { PRESETS } = await import(new URL('../template/worker/ai.js', import.meta.url)), unknown = providers.filter(p => !Object.hasOwn(PRESETS, p));
+  if (unknown.length) stop(`Unknown provider: ${unknown.join(', ')}. Use: ${Object.keys(PRESETS).join(', ')}. "custom" is any other API that works like OpenAI's (see DEPLOY.md).`);
+  if (ai === 'shared' && providers.length > 1) stop('With one shared key there is one provider. Ask the user which. Several are for --ai own.');
   const name = (flag('name') || path.basename(to)).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
   await mkdir(to, { recursive: true });
   await cp(template, to, { recursive: true, filter: skip });

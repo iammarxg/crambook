@@ -202,7 +202,8 @@ ${note('This course ignores the time of the TLB itself. If a question gives it, 
   sum: 'When two threads change the same data at once, the result depends on luck. A lock lets one in at a time.',
   body: `<p><code>count++</code> looks like one step, but the CPU does three: read, add, write. Two threads can both read 5 and both write 6. One of the two additions is lost.</p>
 ${code(`pthread_mutex_lock(&lock);
-count++;                        // critical section
+// the critical section
+count++;
 pthread_mutex_unlock(&lock);`, 'c')}
 <p>The code between lock and unlock is the <b>critical section</b>. While one thread is inside, the others wait.</p>
 ${trap('Every thread that uses <code>count</code> must take the <b>same</b> lock. One that does not breaks the protection for all.')}`,

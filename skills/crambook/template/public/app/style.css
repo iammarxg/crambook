@@ -287,6 +287,12 @@ input.blank.ok, .num-box.ok input { border-color: var(--good); background: var(-
 .q-eqs { margin-bottom: 16px; border-radius: 10px; background: var(--pen-soft); } .q-eqs > .dis-btn { min-height: 44px; padding: 8px 14px; font-weight: 700; line-height: 1.3; } .q-eqs ul { display: grid; gap: 8px; padding: 2px 14px 14px; list-style: none; font-variant-numeric: tabular-nums; } .q-eqs li > div { font-weight: 600; } .q-eqs small { display: block; font-size: .9375rem; color: var(--muted); }
 .layout .tablewrap + .tablewrap { margin-top: 26px; } .num-box.given input, input.blank.given, .match-row.given .select-btn { border-color: var(--pen); background: var(--pen-soft); font-weight: 600; }
 .num-box { display: inline-flex; align-items: center; gap: 7px; font-variant-numeric: tabular-nums; } .num-box > span { color: var(--muted); } input.num { width: 9.5em; min-height: 40px; } .layout input.num { width: 5.6em; } .layout td { vertical-align: middle; }
+/* Boxes in a table: the sign hangs before the box and the unit after it, in room kept free in the whole column, and the right answer goes under it. Nothing moves a box.
+   A last column of boxes is as narrow as they are, so it also lines up with the table above or below */
+.layout table:where(:has(td:last-child .num-box)) :is(th, td):last-child { width: 1px; padding-inline-end: 0; }
+.layout td .num-box { display: flex; width: fit-content; position: relative; } .layout td .num-box > span { position: absolute; white-space: nowrap; } .layout td .pre { right: calc(100% + 7px); } .layout td .unit { left: calc(100% + 7px); }
+.layout table .has-pre.has-pre.has-pre { padding-inline-start: calc(var(--pre) * .62em + 7px); } .layout table .has-unit.has-unit.has-unit { padding-inline-end: calc(var(--unit) * .62em + 7px); }
+.layout td .fix { display: block; width: 0; min-width: 100%; margin: 3px 0 0; }
 .feedback:not(:empty) { margin-top: 18px; display: grid; gap: 12px; } .verdict { display: flex; align-items: center; gap: 7px; color: var(--good); } .q.wrong .verdict { color: var(--bad); }
 .help { gap: 4px 20px; } .shot:not(:empty) { margin-top: 10px; display: flex; gap: 14px; align-items: flex-end; } .shot img { max-width: 200px; max-height: 200px; border-radius: 10px; } .photo-btn { margin-top: 8px; }
 .model { padding: 16px 18px; border-radius: 12px; background: var(--well); display: grid; gap: 6px; } .model b:nth-of-type(2) { margin-top: 8px; } .model .tablewrap { margin: 6px 0; }
@@ -380,7 +386,9 @@ dialog.box[open], dialog.box[open]::backdrop { opacity: 1; } dialog.box[open] { 
   table:not(.heat):has(tr > :nth-child(3)), table:not(.heat):has(tr > :nth-child(3)) :is(tbody, tr, td) { display: block; } table:not(.heat):has(tr > :nth-child(3)) thead { display: none; }
   table:not(.heat):has(tr > :nth-child(3)) tr { padding: 10px 0; border-bottom: 1px solid var(--line); } table:not(.heat):has(tr > :nth-child(3)) td { border: 0; padding: 2px 0; } table:not(.heat):has(tr > :nth-child(3)) td:empty { display: none; }
   table:not(.heat):has(tr > :nth-child(3)) td:not(:first-child)[data-label]:not([data-label=''])::before { content: attr(data-label); display: block; font-size: .9375rem; color: var(--muted); margin-top: 4px; }
-  .layout table:has(tr > :nth-child(3)) td { display: flex !important; justify-content: space-between; align-items: center; } .layout table:has(tr > :nth-child(3)) td::before { margin: 0 !important; } th.n, td.n { width: 5em; }
+  .layout table:has(tr > :nth-child(3)) td { display: flex !important; justify-content: space-between; align-items: center; } .layout table:has(tr > :nth-child(3)) td::before { margin: 0 !important; } .layout table:has(tr > :nth-child(3)) td:empty { display: none !important; } th.n, td.n { width: 5em; }
+  .layout table:has(tr > :nth-child(3)) td { width: auto !important; padding-inline: 0 !important; } .layout table:has(tr > :nth-child(3)) td:has(.num-box) { display: grid !important; grid-template-columns: minmax(0, 1fr) auto; } .layout td > :is(.num-box, .fix) { grid-column: 2; }
+  .layout.units table:has(tr > :nth-child(3)) .num-box { margin-inline-end: calc(var(--unit) * .62em + 7px); }
 }
 @media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } *, ::before, ::after { transition-duration: .01ms !important; animation-duration: .01ms !important; } }
 @media print { .top, .tabbar, .ask-btn, .ai, .scrim, .sheet-tools, .selbar, .toast, .lead { display: none !important; } body { padding: 0 !important; font-size: 10.5pt; background: #fff; } main { max-width: none !important; padding: 0; } .sheet section > h2 { margin-top: 16px; } .sheet-topic { padding: 6px 0; } }

@@ -24,10 +24,14 @@ FAULTS = r"""() => {
     if (r.right > box.right + 1 || r.left < box.left - 1) say('goes past the edge', e);
     if (e.scrollWidth > e.clientWidth + 6 && e.clientWidth && !e.closest('.clip, .clip2') && getComputedStyle(e).display !== 'inline') say('text wider than its box', e);
   }
-  for (const e of main.querySelectorAll('.parts')) { const b = [...e.querySelectorAll('input')].map(i => i.getBoundingClientRect()).filter(r => r.width); if (b.some(r => Math.abs(r.left - b[0].left) > 1 || Math.abs(r.right - b[0].right) > 1)) say('answer boxes not in line', e); }
+  // boxes under each other have the same left and right edge: in a list, in a table column, and in the last columns of two tables
+  for (const e of main.querySelectorAll('.parts, .match, .layout')) { const groups = {}, tables = [...e.querySelectorAll('table')];
+    for (const i of e.querySelectorAll('input.num, .select-btn')) { const td = i.closest('td'), r = i.getBoundingClientRect(); if (!r.width || !td && e.matches('.layout')) continue; (groups[!td || !td.nextElementSibling || getComputedStyle(td).display === 'grid' ? 'last' : tables.indexOf(td.closest('table')) + '.' + td.cellIndex] ??= []).push(r); }
+    if (Object.values(groups).some(g => g.some(r => Math.abs(r.left - g[0].left) > 1 || Math.abs(r.right - g[0].right) > 1))) say('answer boxes not in line', e); }
   for (const s of main.querySelectorAll('figure svg')) { const v = s.viewBox.baseVal; for (const t of s.querySelectorAll('text')) { const b = t.getBBox(); if (b.x < -1 || b.y < -1 || b.x + b.width > v.width + 1 || b.y + b.height > v.height + 1) say('diagram label cut off', t); } }
   for (const e of main.querySelectorAll('p, li, td')) if (/\bundefined\b|\bNaN\b|\[object/.test(e.textContent)) say('a missing value', e);
   return [...new Set(out)]; }"""
+WRONG = """() => document.querySelectorAll('#main .q:has(input.num)').forEach(q => { q.querySelectorAll('input.num').forEach(i => { i.value = '1'; }); [...q.querySelectorAll('button')].find(b => b.textContent === 'Check answer')?.click(); })"""
 
 async def main():
     async with async_playwright() as pw:
@@ -56,7 +60,10 @@ async def main():
                 await visit(p, r, r); await p.add_style_tag(content='.tabbar, .top { visibility: hidden }'); el = p.locator('#main'); topic_shots[r] = await el.screenshot(type='jpeg', quality=72)
                 await p.set_viewport_size({'width': 1280, 'height': 800}); await p.wait_for_timeout(60)
                 for f in await p.evaluate(FAULTS): faults.setdefault(f, r + ', desktop')
-                await p.set_viewport_size({'width': 390, 'height': 800})
+                await p.evaluate(WRONG)                                                     # then the right answers stand beside or under the boxes
+                for width, name in ((1280, 'desktop'), (390, 'phone')):
+                    await p.set_viewport_size({'width': width, 'height': 800}); await p.wait_for_timeout(60)
+                    for f in await p.evaluate(FAULTS): faults.setdefault(f, f'{r}, {name}, after a wrong answer')
             await p.context.close()
         cut = (len(topics) + 3) // 4 or 1
         await asyncio.gather(mains(1280, 800, False, 'desktop, light'), mains(1280, 800, True, 'desktop, dark'), mains(390, 800, False, 'phone, light'), mains(390, 800, True, 'phone, dark'), *[all_topics(topics[i:i + cut]) for i in range(0, len(topics), cut)])

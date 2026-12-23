@@ -24,6 +24,12 @@ test('but a different word is still wrong', () => {
   for (const [typed, answer] of [['BCW', 'BCWS'], ['BCWP', 'BCWS'], ['threat', 'treat'], ['transfer', 'tolerate'], ['indirect', 'direct'], ['predictable', 'unpredictable'], ['external', 'internal'], ['reactive', 'proactive'], ['atypical', 'typical'], ['cos', 'cost'], ['5', '4'], ['0.1', '0.01'], ['level 2', 'level 3'], ['', 'defects'], ['.', 'defects'], ['C', 'RE']]) assert.equal(checkBlank(typed, answer).ok, false, `${typed} for ${answer}`);
   assert.equal(checkBlank('getElementById', 'getElementsById', true).ok, false);      // code must be exact
 });
+test('Arabic answers, however they are typed', () => {
+  for (const [typed, answer] of [['فعلية', 'فعليّة'], ['اسميـــة', 'اسمية'], ['اسمية', 'الاسمية'], ['جملة اسمية', 'الجملة الاسمية'], ['فعلية؟', 'فعلية']]) assert.deepEqual(checkBlank(typed, answer), { ok: true, expected: answer, caps: false }, typed);
+  for (const [typed, answer] of [['فعليه', 'فعلية'], ['الإسمية', 'الاسمية'], ['مبني', 'مبنى'], ['إلتزام', 'التزام'], ['التزام', 'إلتزام']]) assert.deepEqual(checkBlank(typed, answer), { ok: true, expected: answer, caps: false, spelling: true }, typed);
+  for (const [typed, answer] of [['الرسمية', 'الاسمية'], ['المبتدأ', 'الفاعل'], ['ال', 'الاسم']]) assert.equal(checkBlank(typed, answer).ok, false, typed);
+  for (const typed of ['٣٫١٤', '٣،١٤', '3,14']) assert.ok(checkNumber(typed, { answer: 3.14 }), typed);
+});
 test('numbers the way people type them', () => {
   for (const [typed, value] of [['$20,160', 20160], ['-5', -5], ['(5)', -5], ['−$3.5k', -3500], ['80 %', 80], ['.8', 0.8], ['٢٠', 20], ['20 160', 20160]]) assert.equal(readNumber(typed), value, typed);
   for (const [typed, value] of [['1,234.5', 1234.5], ['12,5', 12.5], ['0,125', .125], ['1.250,5', 1250.5], ['1.250.000', 1250000], ['1,23,456', 123456], ["1'234'567", 1234567], ['5.', 5], ['3/4', .75], ['-3/4', -.75], ['40/50 = 0.8', .8], ['x = 12', 12], ['12 =', 12], ['- 5', -5],

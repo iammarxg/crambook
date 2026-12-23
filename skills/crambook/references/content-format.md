@@ -120,7 +120,8 @@ Questions from a past paper also have `paper: '2023'`, `n: 'Q8.4'`, `marks: 0.5`
 | `short` | `model: 'model answer'`, `points: ['what earns a mark', …]`, `marks` |
 
 Plurals (`defect` for `defects`), British and American spelling, the ways to write a number, and one wrong letter in a word of six letters or
-more are accepted by themselves; after a spelling mistake the site shows the correct word. Code must be exact. Everything else a fair marker
+more are accepted by themselves; after a spelling mistake the site shows the correct word. In Arabic answers, vowel signs and
+ال never matter, and a wrong hamza, ة or ى counts as a spelling mistake. Code must be exact. Everything else a fair marker
 would accept has to be listed after a bar: other forms of the word (`[[identify|identification|identifying]]`), synonyms from the slides
 (`[[probability|likelihood]]`), and the full name beside the abbreviation, unless the question asks for the abbreviation.
 

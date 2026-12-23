@@ -3,6 +3,9 @@ const tidy = s => s.replace(/[‘’`]/g, "'").replace(/[“”]/g, '"').replace
 // "defect" and "defects", "optimising" and "optimizing": the same word. Abbreviations are left alone: BCWS is not a plural.
 const base = w => (w.length < 4 ? w : w.replace(/ies$/, 'y').replace(/(ss|x|ch|sh|z)es$/, '$1').replace(/([^siu])s$/, '$1').replace(/is(e|ed|ing|ation)$/, 'iz$1').replace(/our$/, 'or'));
 const same = s => s.split(' ').map(base).join(' ');
+// Arabic is typed in many ways. Vowel signs, the stretching line and ال never matter; hamza, ة and ى are spelling.
+const unsigned = s => s.replace(/[\u0640\u064B-\u065F\u0670]/g, ''), noArticle = s => s.replace(/(^| )\u0627\u0644(?=[\u0621-\u064A]{2})/g, '$1');
+const arabic = s => noArticle(s.replace(/[\u0622\u0623\u0625\u0671]/g, '\u0627').replace(/\u0624/g, '\u0648').replace(/[\u0626\u0649]/g, '\u064A').replace(/\u0629/g, '\u0647'));
 const plainNumber = s => (/^[-−–]?[$€£]?[\d.,٠-٩٫]+ ?(%|percent)?$/i.test(s) ? readNumber(s) : NaN);
 /** A blank in a text: [[answer]] or [[answer|also right]]. The answer may have brackets of its own, like [[arr[0]]]. */
 export const BLANK = /\[\[((?:[^[\]]|\[[^[\]]*\])+)\]\]/;
@@ -21,11 +24,13 @@ export function checkBlank(typed, answer, isCode) {
   const accepted = answersOf(answer).map(tidy);
   if (!tidy(typed)) return { ok: false, expected: accepted[0] };
   // when nothing is left, the sign itself was the answer: ";" or ":"
-  const loose = s => { s = tidy(s).toLowerCase(); return (isCode ? s.replace(/\s*([(){}[\];,=<>+*/.:|&!?%-])\s*/g, '$1').replace(/;$/, '') : s.replace(/[.,;:!]+$/, '').replace(/^(the|an?) /, '').replace(/-/g, ' ')) || s; };
+  const loose = s => { s = unsigned(tidy(s).toLowerCase()); return (isCode ? s.replace(/\s*([(){}[\];,=<>+*/.:|&!?%-])\s*/g, '$1').replace(/;$/, '') : noArticle(s.replace(/[.,;:!\u060C\u061B\u061F]+$/, '').replace(/^(the|an?) /, '').replace(/-/g, ' '))) || s; };
   const hit = accepted.find(a => loose(a) === loose(typed));
   if (!hit && !isCode && loose(typed)) {
     const words = accepted.filter(a => /[a-z]{3}/.test(a)), form = words.find(a => same(loose(a)) === same(loose(typed)));
     if (form) return { ok: true, expected: form, caps: false };
+    const written = accepted.find(a => arabic(loose(a)) === arabic(loose(typed)));
+    if (written) return { ok: true, expected: written, caps: false, spelling: true };
     const number = accepted.find(a => plainNumber(a) === plainNumber(tidy(typed)));
     if (number) return { ok: true, expected: number, caps: false };
     // the first letter must be right, so "typical" is never "atypical"; short words are too easy to mix up
@@ -33,7 +38,7 @@ export function checkBlank(typed, answer, isCode) {
     if (slip) return { ok: true, expected: slip, caps: false, spelling: true };
   }
   if (!hit) return { ok: false, expected: accepted[0] };
-  const strip = s => tidy(s).replace(isCode ? /[\s;]/g : /[.,;:!\s-]|^(the|an?) /gi, ''), a = strip(hit), b = strip(typed);
+  const strip = s => (isCode ? tidy(s).replace(/[\s;]/g, '') : noArticle(unsigned(tidy(s))).replace(/[.,;:!\u060C\u061B\u061F\s-]|^(the|an?) /gi, '')), a = strip(hit), b = strip(typed);
   // In a sentence, a capital first letter is normal ("Critical path"), so only code and names are strict about it.
   const lettersOff = a !== b && !(!isCode && a.slice(1) === b.slice(1) && a[0] === a[0].toLowerCase());
   return { ok: true, expected: hit, caps: lettersOff };
@@ -55,7 +60,7 @@ function digits(t) {
 /** The numbers that something typed can mean, the likeliest first. part is the box it was typed in. */
 function readings(typed, part = {}) {
   const unit = unitOf(part);
-  let s = String(typed).trim().replace(/[٠-٩]/g, d => d.charCodeAt(0) - 0x660).replace(/[۰-۹]/g, d => d.charCodeAt(0) - 0x6f0).replace(/٫/g, '.').replace(/٬/g, ',').replace(/[−–]/g, '-');
+  let s = String(typed).trim().replace(/[٠-٩]/g, d => d.charCodeAt(0) - 0x660).replace(/[۰-۹]/g, d => d.charCodeAt(0) - 0x6f0).replace(/٫/g, '.').replace(/[٬،]/g, ',').replace(/[−–]/g, '-');
   const result = s.slice(s.lastIndexOf('=') + 1); if (/\d/.test(result)) s = result;       // "40 / 50 = 0.8"
   if (unit) s = s.replace(new RegExp(`(^|[^a-z])${unit.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![a-z])`, 'i'), '$1 ');
   s = raised(s).trim();

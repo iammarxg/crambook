@@ -1,5 +1,5 @@
 // Controls: dropdown, menu, disclosure, segmented control, switch, dialog, toast.
-import { h, icon, $, $$ } from './util.js';
+import { h, icon, rtl, way, $, $$ } from './util.js';
 import { grow } from './motion.js';
 import { floor } from './keyboard.js';
 
@@ -31,12 +31,12 @@ export function select({ label, options, value, placeholder = 'Choose', onchange
   const root = h('div.select', { class: compact ? 'compact' : '' }, button, menu);
   const away = outside(root, () => hide());
   const items = options.map((o, i) => h('li', { role: 'option', id: `${id}-${i}`, onpointermove: () => { if (active !== i) mark(i, false); }, onclick: () => { choose(i); } },
-    h('span', o.label, o.hint ? h('small', o.hint) : null), icon('check', 16)));
+    h('span', { dir: rtl(o.label) }, o.label, o.hint ? h('small', o.hint) : null), icon('check', 16)));
   let group = null;
-  options.forEach((o, i) => { if (o.group && o.group !== group) { group = o.group; menu.append(h('li.group', { role: 'presentation' }, group)); } menu.append(items[i]); });
+  options.forEach((o, i) => { if (o.group && o.group !== group) { group = o.group; menu.append(h('li.group', { role: 'presentation' }, h('bdi', group))); } menu.append(items[i]); });
   function paint() {
     const now = options.find(o => o.value === value);
-    text.textContent = now ? now.label : placeholder;
+    text.textContent = now ? now.label : placeholder; text.dir = way(text.textContent);
     button.classList.toggle('unset', !now);
     button.setAttribute('aria-label', `${label}: ${now ? now.label : placeholder}`);
     items.forEach((li, i) => li.setAttribute('aria-selected', String(options[i].value === value)));
@@ -86,7 +86,7 @@ export function menuButton(button, items, empty = 'Nothing here yet') {
   const hide = focus => { if (!root.classList.contains('open')) return; root.classList.remove('open'); button.setAttribute('aria-expanded', 'false'); away.off(); if (focus) button.focus(); };
   const show = () => {
     const list = items();
-    menu.replaceChildren(...(list.length ? list.map((it, i) => h('li', { role: 'none', class: it.on ? 'now' : '' }, h('button.item', { role: 'menuitem', onclick: () => { hide(true); it.run(); } }, it.icon ? icon(it.icon, 18) : null, h('span', it.label, it.hint ? h('small', it.hint) : null)),
+    menu.replaceChildren(...(list.length ? list.map((it, i) => h('li', { role: 'none', class: it.on ? 'now' : '' }, h('button.item', { role: 'menuitem', onclick: () => { hide(true); it.run(); } }, it.icon ? icon(it.icon, 18) : null, h('span', { dir: rtl(it.label) }, it.label, it.hint ? h('small', it.hint) : null)),
       it.remove ? h('button.remove', { 'aria-label': `Delete ${it.label}`, onclick: () => { it.remove(); grow(menu, show); const left = $$('.item', menu); (left[i] || left.at(-1) || button).focus(); } }, icon('trash', 16)) : null)) : [h('li.none', empty)]));
     place(button, menu); root.classList.add('open'); button.setAttribute('aria-expanded', 'true'); away.on();
   };

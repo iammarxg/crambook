@@ -17,6 +17,11 @@ test('words that only look like a left-over are fine', () => {
   assert.deepEqual(run({ body: topic.body + '<p>A todo list uses the placeholder attribute.</p>' }), []);
   for (const left of ['TODO: add an example', 'Placeholder', 'Your answer here']) assert.ok(run({ body: `${topic.body}<p>${left}</p>`, sum: left }).some(f => f.includes('placeholder text')), left);
 });
+test('a calculation inside a sentence in Arabic', () => {
+  const body = s => ({ body: `${topic.body}<p>${s}</p>` }), found = s => run(body(s)).some(f => f.includes('turned round'));
+  for (const s of ['الناتج 10 ÷ 5 = 2.', 'اقسم <b>10 ÷ 5</b> أولاً.', 'السرعة = 100 ÷ 5']) assert.ok(found(s), s);
+  for (const s of ['الناتج <bdi>10 ÷ 5 = 2</bdi>.', 'من القانون V = 5 × 10 = 50 V.', 'بين 2020-2024، أي 5 سنوات.', 'السرعة = المسافة ÷ الزمن', 'It is 10 ÷ 5 = 2, in Arabic اثنان.']) assert.ok(!found(s), s);
+});
 test('powers, code and blanks that are written well pass', () => {
   assert.deepEqual(run({ body: topic.body + '<p>About 2 × 10<sup>8</sup> m/s. In C, <code>a^b</code> is XOR.</p>', eqs: ['Hosts = 2<sup>32 − n</sup> − 2'] }), []);
   assert.deepEqual(run({}, { type: 'fill', options: undefined, text: 'First [[SYN]], then the [[transmission]] delay. [[Delay]] adds up, as in SYN-ACK.' }), []);

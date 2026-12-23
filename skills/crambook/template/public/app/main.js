@@ -1,4 +1,4 @@
-import { h, fill, icon, $, $$, plain, go, number, roomy } from './util.js';
+import { h, fill, icon, $, $$, plain, go, number, turn, roomy } from './util.js';
 import { course, chapters, topics, ordered, chapterOf, isLearned, marksOf, learnedMarks, totalMarks, round, LEVELS } from './data.js';
 import { ai, setupAI, toggleAI, closeAI, setPage, askPlain, joinLink } from './ai.js';
 import { home } from './home.js';
@@ -86,13 +86,13 @@ function find(q) {
 }
 function finder() {
   if ($('dialog.finder[open]')) return;
-  const list = h('ul', { role: 'listbox', id: 'found' }), input = h('input', { type: 'search', placeholder: 'Find a topic or a term', 'aria-label': 'Search', role: 'combobox', 'aria-expanded': 'true', 'aria-controls': 'found', autocomplete: 'off', spellcheck: 'false' });
+  const list = h('ul', { role: 'listbox', id: 'found' }), input = h('input', { type: 'search', dir: 'auto', placeholder: 'Find a topic or a term', 'aria-label': 'Search', role: 'combobox', 'aria-expanded': 'true', 'aria-controls': 'found', autocomplete: 'off', spellcheck: 'false' });
   const box = h('dialog.box.finder', { 'aria-label': 'Search', onclick: e => { if (e.target === box) box.close(); }, onclose: () => setTimeout(() => box.remove(), 260) }, h('div.finder-top', icon('search'), input), list);
   let at = 0, rows = [];
   const paint = () => {
     const q = input.value.trim(), must = ordered.filter(t => t.level === 'must'), hits = q ? find(q) : (must.length ? must : ordered).slice(0, 7);
-    rows = hits.map(t => ({ run: () => go('learn/' + t.id), el: h('li', { role: 'option' }, h('span', t.title, h('small', chapterOf(t).title)), h('em', LEVELS[t.level])) }));
-    if (q && ai.on) rows.push({ run: () => askPlain(q), el: h('li.ask', { role: 'option' }, icon('spark', 18), h('span', `Ask AI: ${q}`)) });
+    rows = hits.map(t => ({ run: () => go('learn/' + t.id), el: turn(h('li', { role: 'option' }, h('span', t.title, h('small', chapterOf(t).title)), h('em', LEVELS[t.level])), t.title) }));
+    if (q && ai.on) rows.push({ run: () => askPlain(q), el: h('li.ask', { role: 'option' }, icon('spark', 18), h('span', 'Ask AI: ', h('bdi', q))) });
     rows.forEach((r, i) => { r.el.id = `found-${i}`; r.el.addEventListener('click', () => pick(i)); r.el.addEventListener('pointermove', () => { if (at !== i) mark(i); }); });
     list.replaceChildren(...(rows.length ? rows.map(r => r.el) : [h('li.none', 'Nothing matches. Try another word.')])); mark(0);
   };

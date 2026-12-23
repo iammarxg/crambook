@@ -1,6 +1,6 @@
 """Uses the site like a student who is not careful, and checks that nothing is lost and nothing breaks: a paper that is left and
 opened again, a reload, Back, two tabs, a slow connection, the keyboard, Enter pressed twice, a new chat while an answer arrives.
-It also fills in every answer the site shows and types it back: each one must be accepted.
+It also fills in every answer the site shows and types it back: each one must be accepted. And text in Arabic or Hebrew must run from the right.
 
     pip install playwright && playwright install chromium webkit
     npm run dev                                         # in the site folder, in another terminal
@@ -19,6 +19,12 @@ READY = "document.querySelector('#main')?.childElementCount > 0 && document.docu
 SAVED = "end => localStorage.getItem(Object.keys(localStorage).find(k => k.endsWith('.' + end)) || '')"
 FILL = """() => [...document.querySelectorAll('.q')].filter(q => !q.closest('.drill')).map(q => { q.querySelector('.fill-btn')?.click(); return /fill|calc/.test(q.dataset.type) ? [...q.querySelectorAll('input.blank, input.num')].map(i => i.value) : null; })"""
 TYPE = """all => [...document.querySelectorAll('.q')].filter(q => !q.closest('.drill')).map((q, n) => { if (!all[n]) return null; [...q.querySelectorAll('input.blank, input.num')].forEach((e, i) => { e.value = all[n][i]; }); [...q.querySelectorAll('.q-actions .btn')].find(b => b.textContent === 'Check answer').click(); return q.classList.contains('right') ? null : q.querySelector('.q-text').textContent.slice(0, 50) + ': ' + all[n].join(', '); }).filter(Boolean)"""
+
+# Arabic, Hebrew: such text must run from the right, and a line in Latin letters inside it must keep its full stop and its numbers in place
+SIDES = r"""() => { const R = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/g, n = (s, r) => (s.match(r) || []).length, out = [];
+  for (const e of document.querySelectorAll('main *, dialog[open] *, .ai-log *')) { const own = [...e.childNodes].filter(c => c.nodeType === 3).map(c => c.data).join(' ').trim(); if (!own || !e.offsetWidth || e.closest('svg, pre, .code')) continue;
+    const s = getComputedStyle(e), all = e.textContent.trim(); if (n(own, R) > 1.5 * n(own, /[a-z\u00c0-\u024f]/gi) && s.direction !== 'rtl') out.push('from the left: ' + all.slice(0, 40));
+    if (s.direction === 'rtl' && s.unicodeBidi !== 'plaintext' && !n(all, R) && /[a-z]/i.test(all) && /[.?!:)]$|^[\d($]/.test(all)) out.push('from the right: ' + all.slice(0, 40)); } return [...new Set(out)]; }"""
 
 async def main():
     async with async_playwright() as pw:
@@ -47,7 +53,7 @@ async def main():
             await p.evaluate("document.querySelector('.skip').focus()"); await p.keyboard.press('Enter'); await nap(p); test(await p.evaluate("document.documentElement.dataset.page") == 'learn' and await p.evaluate(focus, '#main'), '"Skip to content" leaves the page', name)
             await p.keyboard.press('Shift+ArrowRight'); await nap(p); test(await p.evaluate('location.hash') == here, 'Shift and an arrow key, for selecting text, opens another topic', name)
             if len(topics) > 1:
-                await go(p, topics[0]); await p.keyboard.press('ArrowRight'); await nap(p); test(await p.evaluate('location.hash') == '#/' + topics[1], 'the right arrow key does not open the next topic', name)
+                await go(p, topics[0]); await p.keyboard.press(await p.evaluate("document.querySelector('.topic').dir === 'rtl' ? 'ArrowLeft' : 'ArrowRight'")); await nap(p); test(await p.evaluate('location.hash') == '#/' + topics[1], 'the arrow key does not open the next topic', name)
                 # reading in the middle of a page, away and Back
                 await go(p, topics[0]); await p.evaluate('scrollTo(0, 420)'); await nap(p, 300); y = await p.evaluate('scrollY'); await p.evaluate("document.querySelector('.prevnext .next').click()"); await nap(p, 350); test(await p.evaluate('scrollY') < 5, 'a new topic does not start at the top', name)
                 await p.go_back(); await nap(p, 400); back = await p.evaluate('scrollY'); test(abs(back - y) < 60, 'Back does not lead to where the student was reading', f'{name}: {y} became {back}')
@@ -68,11 +74,20 @@ async def main():
                 for _ in range(9):
                     if not await p.evaluate(f"(() => {{ const b = {more}; b?.click(); return !!b; }})()"): break
                 given = await p.evaluate(FILL); test(await p.evaluate("![...document.querySelectorAll('.q .fix')].some(e => !e.closest('.drill'))"), 'an answer that was filled in is marked wrong', f'{name} {r}')
+                wrong = await p.evaluate(SIDES); test(not wrong, 'text reads from the wrong side', f"{r}: {'; '.join(wrong[:3])}")
                 await p.reload(); await stand_in.until(p, READY); await nap(p, 60)
                 for _ in range(9):
                     if not await p.evaluate(f"(() => {{ const b = {more}; b?.click(); return !!b; }})()"): break
                 for w in await p.evaluate(TYPE, given): test(False, 'an answer the site shows is not accepted when it is typed', f'{r}: {w}')
                 test(True, '', '')
+            await c.close()
+
+        async def sides(name, engine):
+            c = await context(engine, name); p = await c.new_page()
+            for r in ['home', 'sheet', 'papers', *[x.replace('/timed', '') for x in papers], *['practice/' + t for t in tabs], 'search']:
+                if r == 'search': await p.keyboard.press('Control+k'); await nap(p, 100)
+                else: await go(p, r, 100)
+                wrong = await p.evaluate(SIDES); test(not wrong, 'text reads from the wrong side', f"{r}: {'; '.join(wrong[:3])}")
             await c.close()
 
         async def twice(name, engine):
@@ -163,7 +178,7 @@ async def main():
         jobs = []
         for name, e in engines:
             jobs += [moving(name, e), twice(name, e), two_tabs(name, e), slow_start(name, e), bad_line(name, e)] + ([practice(name, e)] if 'questions' in tabs else []) + [paper(name, e, r) for r in papers[:2]] + ([helper(name, e)] if has_ai else [])
-        part = -(-len(topics) // 4); jobs += [answers('chromium', engines[0][1], topics[i:i + part]) for i in range(0, len(topics), part)]
+        jobs.append(sides('chromium', engines[0][1])); part = -(-len(topics) // 4); jobs += [answers('chromium', engines[0][1], topics[i:i + part]) for i in range(0, len(topics), part)]
         gate = asyncio.Semaphore(6)
         async def run(j):
             async with gate: return await j

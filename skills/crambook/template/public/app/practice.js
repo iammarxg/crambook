@@ -1,5 +1,5 @@
 // Practice: questions one at a time, calculations with new numbers, flashcards, and your mistakes.
-import { h, fill, icon, shuffle, store, plural, number, random, plain, go, $, reduced } from './util.js';
+import { h, fill, icon, shuffle, store, plural, number, random, plain, go, turn, rtl, way, $, reduced } from './util.js';
 import { select, field, segmented, toggle, toast } from './ui.js';
 import { course, chapters, topics, questions, drills, drillOf, exams, cards, cardBox, isDue, rateCard, mistakeList, weakTopics, topicOf, lastAnswer, marksOf, TYPE_NAMES, paperOf } from './data.js';
 import { mount, fromAI } from './question.js';
@@ -40,7 +40,7 @@ export function session(host, list, { again, title } = {}) {
     const done = runs.filter(r => r?.done && r.score !== null), right = done.filter(r => r.score >= r.marks * 0.99).length, wrong = done.filter(r => r.score < r.marks * 0.99);
     const looked = runs.some(r => r?.done), byTopic = [...new Set(wrong.map(r => r.q.topic).filter(t => topicOf.has(t)))];
     const result = h('div.result', { tabindex: '-1' }, h('h2', done.length ? `${right} of ${done.length} right` : looked ? 'Nothing was marked' : 'You skipped every question'),
-      byTopic.length ? [h('p', 'Go back to these before you try again:'), h('ul.links', byTopic.map(t => h('li', h('span.links-icon', icon('learn', 18)), h('a', { href: '#/learn/' + t }, topicOf.get(t).title))))]
+      byTopic.length ? [h('p', 'Go back to these before you try again:'), h('ul.links', byTopic.map(t => turn(h('li', h('span.links-icon', icon('learn', 18)), h('a', { href: '#/learn/' + t }, topicOf.get(t).title)), topicOf.get(t).title)))]
         : done.length && !wrong.length ? h('p', 'Nothing to fix in this set.') : looked && !done.length ? h('p', 'Next time, say how you did under the model answer.') : null,
       h('div.row', again ? h('button.btn', { onclick: again }, 'New set') : null, wrong.length ? h('button.btn.ghost', { onclick: () => { redo = session(host, wrong.map(r => r.q), { again }); } }, 'Redo the wrong ones') : null,
         ai.on && wrong.length ? h('button.btn.ghost', { onclick: () => askPlain(`I just practised and got these wrong:\n${wrong.slice(0, 8).map(r => '- ' + plain(r.q.q).slice(0, 180)).join('\n')}\nWhat am I mixing up, and what should I revise first?`) }, icon('spark', 18), 'What am I mixing up?') : null));
@@ -111,7 +111,7 @@ export function drillBox(drill, learn = false) {
 function drillView(root) {
   let id = store.get('drill', drills[0].id); if (!drillOf.has(id)) id = drills[0].id;
   const stage = h('div.drill-stage'), blurb = h('p.muted');
-  const paint = () => { const d = drillOf.get(id); blurb.replaceChildren(d.blurb + '. ', h('a', { href: '#/learn/' + d.topic }, 'Read the topic')); const box = drillBox(d); grow(stage, () => stage.replaceChildren(box)); enter(box, { y: 8 }); };
+  const paint = () => { const d = drillOf.get(id); blurb.replaceChildren(d.blurb + '. ', h('a', { href: '#/learn/' + d.topic }, 'Read the topic')); turn(blurb, d.blurb); const box = drillBox(d); grow(stage, () => stage.replaceChildren(box)); enter(box, { y: 8 }); };
   root.append(h('div.setup', field('Calculation', select({ label: 'Calculation', value: id, options: drills.map(d => ({ value: d.id, label: d.title })), onchange: v => { id = v; store.set('drill', v); paint(); } })), blurb), stage);
   paint(); return { context: () => stage.innerText };
 }
@@ -125,9 +125,9 @@ function cardView(root) {
     open = false; const all = inDeck(), known = all.filter(c => cardBox(c.id) > 0).length; count.textContent = `${known} of ${all.length} known`;
     const c = deck[0];
     if (!c) { fill(stage, h('div.empty', h('p', 'No cards are due. The ones you know come back later today.'), h('button.btn.ghost', { onclick: () => { deck = shuffle(inDeck()); next(); } }, 'Go through them again'))); enter(stage.firstChild, { y: 8 }); return; }
-    const card = h('button.flash', { onclick: () => flip() }, h('span.flash-in', h('span.flash-side', h('b', { html: c.term, dir: 'auto' }), h('small', 'Say it out loud, then turn the card')), h('span.flash-side.back', { 'aria-hidden': 'true' }, h('span', { html: c.meaning, dir: 'auto' }))));
+    const card = h('button.flash', { onclick: () => flip() }, h('span.flash-in', h('span.flash-side', h('b', { html: c.term, dir: way(c.term) }), h('small', 'Say it out loud, then turn the card')), h('span.flash-side.back', { 'aria-hidden': 'true' }, h('span', { html: c.meaning, dir: way(c.meaning) }))));
     const rateRow = h('div.row.rate', h('button.btn.ghost', { onclick: () => rate(false) }, 'Not yet'), h('button.btn', { onclick: () => rate(true) }, 'I knew it'));
-    const extra = h('div.row.help', h('a.link', { href: '#/learn/' + c.topic }, topicOf.get(c.topic).title), ai.on ? h('button.link', { onclick: () => askAbout('Give me one short, vivid way to remember this.', `${plain(c.term)}: ${plain(c.meaning)}`, plain(c.term)) }, icon('spark', 16), 'Help me remember it') : null);
+    const extra = h('div.row.help', h('a.link', { href: '#/learn/' + c.topic, dir: rtl(topicOf.get(c.topic).title) }, topicOf.get(c.topic).title), ai.on ? h('button.link', { onclick: () => askAbout('Give me one short, vivid way to remember this.', `${plain(c.term)}: ${plain(c.meaning)}`, plain(c.term)) }, icon('spark', 16), 'Help me remember it') : null);
     const rated = !!stage.flip; rateRow.inert = true; fill(stage, card, rateRow, extra); if (rated) { enter(card, { x: 24 }); enter(extra); if (!reduced()) rateRow.animate([{ opacity: 1 }, {}], 200); }
     const flip = () => { open = !open; card.classList.toggle('open', open); $('.back', card).setAttribute('aria-hidden', String(!open)); $('.flash-side', card).setAttribute('aria-hidden', String(open)); rateRow.inert = !open; };
     stage.flip = flip;
@@ -141,7 +141,7 @@ function mistakeView(root) {
   let view = {}; const list = mistakeList();
   if (!list.length) { root.append(h('div.empty', h('p', 'Questions you get wrong are kept here until you get them right.'), h('a.btn', { href: '#/practice/questions' }, 'Practise questions'))); return; }
   const weak = weakTopics().slice(0, 4), stage = h('div');
-  root.append(weak.length ? h('p.muted', 'Weakest so far: ', weak.map((w, i) => [i ? ', ' : '', h('a', { href: '#/learn/' + w.topic.id }, w.topic.title)]), '.') : '',
+  root.append(weak.length ? h('p.muted', 'Weakest so far: ', weak.map((w, i) => [i ? ', ' : '', h('a', { href: '#/learn/' + w.topic.id, dir: rtl(w.topic.title) }, w.topic.title)]), '.') : '',
     ai.on ? h('div.row', h('button.btn.ghost', { onclick: e => fromAIInto(stage, { count: Math.min(8, list.length + 2), topics: [...new Set(list.map(q => q.topic).filter(Boolean))], missed: list.map(q => plain(q.q)) }, s => { view = s; }, null, e.currentTarget) }, icon('spark', 18), 'Write new questions on my mistakes')) : '', stage);
   view = session(stage, shuffle(list).slice(0, 20));
   return { key: e => view.key?.(e), context: () => view.context?.() };

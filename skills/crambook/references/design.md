@@ -139,6 +139,9 @@ When something new is really needed, copy this pattern:
 @starting-style { .pop.open { opacity: 0; transform: translateY(-6px); } }
 ```
 
+Say which side with `margin-inline-start`, `padding-inline-end` or `inset-inline-start`, never with left and right, and put course text on the page through `turn()` (a block) or
+`rtl()` (a small piece) from util.js. Then it also works for a course in Arabic.
+
 Then check: light and dark, phone and desktop, keyboard only, a very long label, nothing inside it, and on the iPhone list in [phones.md](phones.md). Add it to `check_motion.py`, and to `check_use.py` what a hurried student could do with it:
 press it twice, leave in the middle, go back, reload, lose the connection.
 

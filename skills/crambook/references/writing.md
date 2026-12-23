@@ -213,7 +213,7 @@ Labels have one to three words. The caption says what to notice, not what the pi
   `short` for "write a function". Run every piece of code before it goes on the site.
 - **Theory with lists and definitions:** the exact definition, a table against its neighbour, and a hook for every list that is asked in order. More `match` and `fill`.
 - **Mathematics and physics:** the formula with each letter and its unit, when to use it, when not to, one full example. A drill for every formula.
-- **Not in English:** write in the language of the exam.
+- **Not in English:** write in the language of the exam. The menus and buttons stay in English. Arabic and Hebrew: see “Powers” in [content-format.md](content-format.md) and the paragraph after it.
 - **Law, medicine, safety:** quote the source exactly and give the slide. No simplifying that changes the meaning.
 
 ## Before going to the next chapter

@@ -15,6 +15,10 @@ the answers in a blank, `pre` and `unit`. Write `<` there, not `&lt;`, and no ta
 **Powers** are `10<sup>8</sup>` and small letters below `x<sub>1</sub>`, never `10^8`. In plain text use the signs themselves: `10⁸`, `m/s²`. In a past paper that came as a text file, set the signs right too
 (`×` for `x`, `10<sup>8</sup>` for `10^8`): that is how it was printed, so the wording stays the original.
 
+**Arabic, Hebrew and other languages that read from right to left** need no setting. The site sees it by the letters and turns text, tables, lists and
+steps round; code, equations and drawings stay as they are, and the menus stay in English. Only a calculation inside such a sentence needs help: write
+`الناتج <bdi>10 ÷ 5 = 2</bdi>`, because without `<bdi>` it is shown turned round. The build tells you where.
+
 Shared helpers come from `../app/kit.js`:
 
 | Helper | Gives |

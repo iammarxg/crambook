@@ -2,6 +2,14 @@
 
 export const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
+/** Arabic, Hebrew and the like. */
+export const RTL = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
+/** Which way a text reads: 'rtl' when most of its letters are from there. Tags, code and drawings do not count. */
+export function way(...texts) {
+  const s = texts.join(' ').replace(/<(svg|pre|code)\b[\s\S]*?<\/\1>|<[^>]*>|&#?\w+;/g, ' '), count = kind => (s.match(kind) || []).length;
+  return count(new RegExp(RTL, 'g')) > count(/[a-z\u00c0-\u024f\u0370-\u052f]/gi) ? 'rtl' : 'ltr';
+}
+
 export const frac = (a, b) => `<span class="frac"><span>${a}</span><span>${b}</span></span>`;
 
 export const formula = (html, caption) => `<div class="formula"><div>${html}</div>${caption ? `<small>${caption}</small>` : ''}</div>`;

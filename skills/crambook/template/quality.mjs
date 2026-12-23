@@ -3,6 +3,7 @@
 //   note   look at it and decide
 // The reasons, with good and bad examples, are in references/writing.md of the skill.
 import { BLANK, answersOf, nearly, raised } from './public/app/check.js';
+import { way } from './public/app/kit.js';
 
 const IN = '((?:(?!</?span)[\\s\\S])*)', FRAC = new RegExp(`<span class="frac"><span>${IN}</span><span>${IN}</span></span>`, 'g'), SLOT = new RegExp(`<span class="slot">${IN}</span>`, 'g');
 /** Fractions and powers as text, also one fraction inside another: (a) ÷ (b), 10^3, 10^(−3). */
@@ -73,6 +74,11 @@ export function quality({ course, topics, questions, exams, drills, knowledge = 
     if (PLACEHOLDER.test(t) || TODO.test(t)) must(at, 'still has placeholder text');
     if (/\d\s?\*\s?\d|\d\s+x\s+\d/.test(t)) must(at, 'writes × as * or x. If it is code, put it in <code>');
     const power = noSvg.replace(/<code>[\s\S]*?<\/code>/g, ' ').match(/[\p{L}\p{N}.)]*[\p{L}\p{N})]\^(?:\([^)<]{1,20}\)|[−–-]?[\p{L}\p{N}]+)/u); if (power) must(at, `writes a power with ^ ("${power[0]}"). Write 10<sup>8</sup>, or 10⁸ in plain text such as a unit or a choice. If it is code, put it in <code>`);
+    // "10 ÷ 5" in a sentence in Arabic is shown as "5 ÷ 10", unless Latin letters stand before it
+    for (const l of bare(noSvg.replace(/<bdi>[\s\S]*?<\/bdi>/g, ' ')).split('\n')) {
+      const sum = way(l) === 'rtl' && [...l.matchAll(/[$€£]?\d[\d.,]*\s*(?:[×÷=+−*<>≤≥≈]|\s[/-]\s)\s*[^\s\u0590-\u08ff][^\u0590-\u08ff]*/g)].find(m => !/[a-z]/i.test(l.slice(0, m.index).match(/\p{L}(?!.*\p{L})/u)?.[0] || ''));
+      if (sum) { const it = sum[0].trim().replace(/[.,:;]+$/, ''); must(at, `has "${it}" inside a sentence that reads from right to left, so it is shown turned round. Write <bdi>${it}</bdi>`); break; }
+    }
     if (/\d\s-\s\d/.test(t)) must(at, 'writes minus as a hyphen between numbers. Use − (or an en dash without spaces for a range, 3–5). If it is code, put it in <code>');
     for (const w of wrongSums(s)) must(at, `the calculation is wrong: ${w}`);
     if (original) return;

@@ -85,7 +85,7 @@ that pair, explain it in one sentence and ask which of the two they want to chan
 5. **Which AI?** (not with `off`) DeepSeek (cheap), OpenAI, Claude, Gemini, or another: OpenRouter, Groq, Mistral, xAI, any address in the OpenAI format. With `own` they
    may allow several, and each student picks one → `--providers gemini,deepseek`. If they have no preference with `shared`, use `deepseek`.
 6. **Help in another language?** (not with `off`) "Should the AI also explain things in your own language?" Offer the language you think they speak, and "No, only the language of the exam". It adds
-   "Explain it in …" buttons (`explainIn` in course.js). The site itself is written in the language of the exam.
+   "Explain it in …" buttons (`explainIn` in course.js). The site's content is written in the language of the exam, also in Arabic or Hebrew; its menus and buttons stay in English.
 7. **A certain address?** (not with `file`) The host's own address, or a domain they have. If they don't mind, use `<course>-final`.
 
 **The API key.** Never ask for it in chat, never use one you find in their files, and never write one into a file yourself. If they paste one in the chat, don't use it and

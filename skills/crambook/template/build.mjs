@@ -40,7 +40,7 @@ function html(where, s, made) {
 }
 /** What a browser silently turns into something else: a tag that was meant to be read, and "&copy" or "&section", which become © and §. */
 function shown(where, s) {
-  const t = s.replace(/<div class="code"[\s\S]*?<\/pre><\/div>/g, ' '), tag = t.match(/<(input|button|form|select|option|textarea|label|fieldset|iframe|meta|link|title|head|body|html|style|base|hr)\b[^>]*>/i) || t.match(/<(img)\b(?![^>]*\ssrc=)[^>]*>/i);
+  const t = s.replace(/<div class="code"[\s\S]*?<\/pre><\/div>/g, ' '), page = t.replace(/<svg\b[\s\S]*?<\/svg>/g, ' '), tag = page.match(/<(input|button|form|select|option|textarea|label|fieldset|iframe|meta|link|title|head|body|html|style|base|hr)\b[^>]*>/i) || page.match(/<(img)\b(?![^>]*\ssrc=)[^>]*>/i);
   if (tag) bad(where, `makes a real <${tag[1].toLowerCase()}> on the page. To show the tag itself, write &lt;${tag[1].toLowerCase()}&gt;`);
   const sign = t.match(/&(?:copy|reg|not|sect|para|times|deg|micro|yen|cent|pound|curren|divide|middot|plusmn|uml|shy|macr|lt|gt|amp|quot)(?![a-z0-9]*;)\w*/i);
   if (sign) bad(where, `has "${sign[0]}", which a browser shows as a special sign. Write &amp; for the &`);

@@ -1,6 +1,6 @@
 import course from '../course/course.js';
-import { esc, highlight } from './kit.js';
-export { esc };
+import { esc, highlight, way, RTL } from './kit.js';
+export { esc, way };
 
 export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -37,6 +37,24 @@ const PATHS = {
 };
 export const icon = (name, size = 20) => { const t = document.createElement('template'); t.innerHTML = `<svg class="i i-${name}" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${PATHS[name]}"/></svg>`; return t.content.firstChild; };
 
+/* ---------- courses in Arabic, Hebrew and the like: what reads from right to left ---------- */
+/** The direction of a small piece: 'rtl', or nothing, so that it follows what is around it. */
+export const rtl = html => (way(html) === 'rtl' ? 'rtl' : null);
+/** A block of its own, like a topic, a question or a list, reads the way these texts do. */
+export const turn = (el, ...texts) => { el.dir = way(...texts); return latin(el); };
+/** What has no such letters keeps its own order in there: "5 ms", "2 marks", an equation. Call it again after adding something. */
+export function latin(el) {
+  const facing = x => x.closest('[dir]')?.getAttribute('dir');
+  if (facing(el) === 'rtl') for (const x of $$('*', el)) {
+    if (x.closest('svg') || facing(x) !== 'rtl') continue;
+    const equation = x.matches('.formula'), text = ((equation && x.firstElementChild) || x).textContent;
+    if (RTL.test(text) || !/[\p{L}\d]/u.test(text)) continue;
+    if (equation) $$('small', x).forEach(s => { s.dir = way(s.textContent); });
+    if (equation || x.matches('.frac, .btn, .link, .chip')) x.dir = 'ltr'; else x.classList.add('latin');
+  }
+  return el;
+}
+
 /* ---------- saved in this browser, per course ---------- */
 export const store = {
   get(key, fallback) { try { const v = localStorage.getItem(`${course.id}.${key}`); return v === null ? fallback : JSON.parse(v); } catch { return fallback; } },
@@ -67,7 +85,7 @@ export function inline(s) {
 }
 export function md(source) {
   const out = document.createDocumentFragment();
-  const block = (tag, html) => { const el = document.createElement(tag); el.dir = 'auto'; el.innerHTML = html; return el; };
+  const block = (tag, html) => { const el = document.createElement(tag); if (rtl(html)) el.dir = 'rtl'; el.innerHTML = html; return el; };
   const cells = line => line.trim().replace(/^\||\|$/g, '').split('|').map(c => inline(c.trim()));
   String(source || '').split(/```/).forEach((part, i) => {
     if (i % 2) {
@@ -84,7 +102,7 @@ export function md(source) {
         const row = cells(line);
         if (!body) {
           head = row; body = document.createElement('tbody');
-          out.append(h('div.tablewrap', h('table', { dir: 'auto' }, block('thead', `<tr>${row.map(c => `<th>${c}</th>`).join('')}</tr>`), body)));
+          out.append(h('div.tablewrap', h('table', { dir: rtl(line) }, block('thead', `<tr>${row.map(c => `<th>${c}</th>`).join('')}</tr>`), body)));
         } else body.append(block('tr', row.map((c, k) => `<td data-label="${(head[k] || '').replace(/<[^>]+>/g, '').replace(/"/g, '&quot;')}">${c}</td>`).join('')));
         continue;
       }
@@ -92,7 +110,7 @@ export function md(source) {
       const li = line.match(/^\s*(?:[-*•]|(\d+)[.)])\s+(.*)$/);
       if (li) {
         const tag = li[1] ? 'OL' : 'UL';
-        if (list?.tagName !== tag) { list = document.createElement(tag); list.dir = 'auto'; if (li[1] > 1) list.start = li[1]; out.append(list); }
+        if (list?.tagName !== tag) { list = document.createElement(tag); if (rtl(li[2])) list.dir = 'rtl'; if (li[1] > 1) list.start = li[1]; out.append(list); }
         list.append(block('li', inline(li[2])));
         continue;
       }

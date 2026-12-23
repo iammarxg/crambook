@@ -1,5 +1,5 @@
 // The cram sheet: every topic in a few lines. Read it the night before, or cover the points and test yourself.
-import { h, icon, store, plain, $, $$ } from './util.js';
+import { h, icon, store, plain, turn, $, $$ } from './util.js';
 import { segmented, toggle } from './ui.js';
 import { chapters, topics, equationsOf } from './data.js';
 import { marksTag } from './home.js';
@@ -24,6 +24,7 @@ export function sheet(root) {
     body.replaceChildren(...chapters.map(c => ({ c, list: c.topics.filter(keep) })).filter(x => x.list.length).map(({ c, list }) => h('section', h('h2', c.title), list.map(t => h('div.sheet-topic', h('div.sheet-head', h('h3', h('a', { href: '#/learn/' + t.id }, t.title)), marksTag(t)), h('ul', only ? [equationsOf(t).map(equation), t.first ? hidden(t.first) : null] : t.keys.map(k => h('li', { html: k }))), only ? null : h('p.sheet-hook', { html: t.hook }))))));
     if (!body.childElementCount) body.append(h('p.muted', only ? 'There are no equations in these topics. Choose more topics above.' : 'There are no topics of this kind. Choose more above.'));
     else if (only && topics.some(t => t.first)) body.prepend(h('p.note', h('b', 'A letter has no number in the question?'), ' Find the equation that starts with that letter. Do it first, then put the result in.'));
+    turn(body, ...topics.map(t => t.title));
   };
   // covered points: say each one from memory, then tap it to check
   let covered = false;

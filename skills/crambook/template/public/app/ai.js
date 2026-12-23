@@ -1,5 +1,5 @@
 // Everything that talks to the AI, and the chat panel.
-import { h, icon, md, inline, store, plain, touch, roomy, photoData, plural, $, $$ } from './util.js';
+import { h, icon, md, inline, store, plain, touch, roomy, photoData, plural, turn, rtl, $, $$ } from './util.js';
 import { floor } from './keyboard.js';
 import { menuButton, dialog, toast, confirmBox, select, field, toggle } from './ui.js';
 import { course, exams, mine } from './data.js';
@@ -128,9 +128,9 @@ function empty() {
     sendBtn.disabled = input.disabled = true; return;
   }
   sendBtn.disabled = input.disabled = false;
-  log.replaceChildren(h('div.ai-empty', h('p', `It has read the ${course.code} ${exams.length ? 'slides, handouts and past papers' : 'slides and handouts'}, and it can see the page you are on.`), course.ask.map(q => h('button.suggest', { onclick: () => submit(q) }, q)), ai.vision ? h('p.muted', 'You can also select any text on the page, or send a photo of a question or your working.') : h('p.muted', 'You can also select any text on the page and ask about it.')));
+  log.replaceChildren(h('div.ai-empty', h('p', `It has read the ${course.code} ${exams.length ? 'slides, handouts and past papers' : 'slides and handouts'}, and it can see the page you are on.`), course.ask.map(q => h('button.suggest', { dir: rtl(q), onclick: () => submit(q) }, q)), ai.vision ? h('p.muted', 'You can also select any text on the page, or send a photo of a question or your working.') : h('p.muted', 'You can also select any text on the page and ask about it.')));
 }
-function setPicked(p) { picked = p; show(quote, !!p); if (p) quote.replaceChildren(h('span.clip2', p.label), h('button', { type: 'button', 'aria-label': 'Remove', onclick: () => setPicked(null) }, icon('x', 16))); }
+function setPicked(p) { picked = p; show(quote, !!p); if (p) quote.replaceChildren(h('span.clip2', { dir: rtl(p.label) }, p.label), h('button', { type: 'button', 'aria-label': 'Remove', onclick: () => setPicked(null) }, icon('x', 16))); }
 function paintPhotos() { thumbs.replaceChildren(...photos.map((u, i) => h('div.thumb', h('img', { src: u, alt: '' }), h('button', { type: 'button', 'aria-label': 'Remove photo', onclick: () => { photos.splice(i, 1); paintPhotos(); } }, icon('x', 14))))); }
 async function addPhotos(files) { for (const f of files) { if (photos.length >= 4) { toast('Four photos at most.'); break; } if (f.type.startsWith('image/')) try { photos.push(await photoData(f)); } catch { toast('That photo could not be opened.'); } } paintPhotos(); }
 file.addEventListener('change', () => { addPhotos([...file.files]); file.value = ''; });
@@ -145,11 +145,13 @@ const toEnd = () => { log.scrollTop = log.scrollHeight; };
 let readAt = 0, atEnd = true;
 log.addEventListener('scroll', () => { if (log.clientHeight) { readAt = log.scrollTop; atEnd = nearEnd(); } }, { passive: true });
 new ResizeObserver(() => { if (document.activeElement?.matches('.key-in')) document.activeElement.scrollIntoView({ block: 'center' }); if (!log.clientHeight || $('.ai-empty', log)) return; if (atEnd) toEnd(); else log.scrollTop = readAt; }).observe(log);
+/** Shows a message, and lets it read the way most of it is written, also when a line starts with a word in English. Code does not count. */
+const write = (body, text) => turn((body.replaceChildren(md(text)), body), text.replace(/```[\s\S]*?(```|$)|`[^`]*`/g, ''));
 function bubble(m, still) {
   const mine = m.role === 'user', other = mine && m.by && room && m.by !== room.you;
-  const body = h('div.msg-body', { dir: 'auto' });
-  const el = h('div.msg', { class: `${m.role}${other ? ' other' : ''}` }, other ? h('small', 'A friend') : null, m.selection ? h('small.msg-about', m.label || `About: ${m.selection}`) : null, m.images?.length ? h('div.msg-photos', m.images.map(u => h('img', { src: u, alt: 'Photo you sent' }))) : null, body);
-  if (mine) body.textContent = m.content; else body.replaceChildren(md(m.content));
+  const body = h('div.msg-body');
+  const el = h('div.msg', { class: `${m.role}${other ? ' other' : ''}` }, other ? h('small', 'A friend') : null, m.selection ? h('small.msg-about', { dir: rtl(m.label || m.selection) }, m.label || `About: ${m.selection}`) : null, m.images?.length ? h('div.msg-photos', m.images.map(u => h('img', { src: u, alt: 'Photo you sent' }))) : null, body);
+  if (mine) { body.textContent = m.content; turn(body, m.content); } else write(body, m.content);
   if (mine && !m.content) body.hidden = true;
   $('.ai-empty', log)?.remove(); log.append(el); m.el = el; m.body = body; toEnd(); if (still !== true) enter(el, { y: 8 });
   return m;
@@ -159,7 +161,7 @@ function setBusy(b) { busy = b; panel.classList.toggle('busy', !!b); sendBtn.set
 /** Writes an answer into a bubble as it streams, at most once a frame. */
 function writer() {
   const m = bubble({ role: 'assistant', content: '' }); m.el.classList.add('typing'); let frame = 0;
-  const draw = () => { frame = 0; const stick = nearEnd(); m.body.replaceChildren(md(m.content)); if (stick) toEnd(); };
+  const draw = () => { frame = 0; const stick = nearEnd(); write(m.body, m.content); if (stick) toEnd(); };
   return { m, add(t) { m.content += t; frame ||= requestAnimationFrame(draw); }, end(error) { cancelAnimationFrame(frame); draw(); m.el.classList.remove('typing'); if (error) { m.el.append(h('p.msg-error', error)); toEnd(); } } };
 }
 async function submit(textArg) {
@@ -275,7 +277,7 @@ function connect(code, fresh) {
 const bar = h('div.selbar');
 let sel = null;
 const acts = [['Explain', 'Explain this in its place, simply.'], ['Example', 'Give me a short, concrete example of this.'], ...(mine ? [mine.here] : [])];
-bar.append(...acts.map(([label, q]) => h('button', { onpointerdown: e => e.preventDefault(), onclick: () => { const s = sel; hideBar(); getSelection().removeAllRanges(); openAI(false); if (busy) return toast('Wait for the answer to finish.'); setPicked({ ...s, label: s.text }); submit(q); } }, label)),
+bar.append(...acts.map(([label, q]) => h('button', { dir: rtl(label), onpointerdown: e => e.preventDefault(), onclick: () => { const s = sel; hideBar(); getSelection().removeAllRanges(); openAI(false); if (busy) return toast('Wait for the answer to finish.'); setPicked({ ...s, label: s.text }); submit(q); } }, label)),
   h('button', { onpointerdown: e => e.preventDefault(), onclick: () => { const s = sel; hideBar(); getSelection().removeAllRanges(); startAsk(s.text, s.around); } }, icon('spark', 16), 'Ask'));
 document.body.append(bar);
 const hideBar = () => { bar.classList.remove('on'); };

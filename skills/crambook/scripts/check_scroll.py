@@ -28,7 +28,7 @@ FIND = r"""() => {
     if (down <= 0 && across <= 0 && c.overflowY !== 'scroll' && c.overflowX !== 'scroll') continue;
     out.push(['scrolls', name(e), '']);
     const list = c.scrollbarWidth === 'none' && e.matches('.side, .toc');            // as long as its topics, no bar, faded edges: a few pixels are fine
-    if (!page && !list && Math.max(down, across) > 0 && Math.max(down, across) < 14) out.push(['unneeded', name(e), `scrolls by only ${Math.max(down, across)}px`]);
+    if (!page && !list && Math.max(down, across) > 0 && Math.max(down, across) < 14) out.push(['unneeded', name(e), `scrolls by only ${Math.max(down, across)}px` + (e.matches('.code pre') ? `. The longest line of code is too long by ${Math.ceil(across / parseFloat(c.fontSize) / .6)} or so characters: break it, or put its comment on the line above. Don't leave code out for this` : '')]);
     if (c.scrollbarWidth === 'none') continue;
     const bar = getComputedStyle(e, '::-webkit-scrollbar'), own = c.scrollbarWidth === 'auto' && c.scrollbarColor === 'auto' && parseFloat(bar.width) <= 12 && parseFloat(bar.height) <= 12;
     if (!own) out.push(['system bar', name(e), `scrollbar-width: ${c.scrollbarWidth}`]);

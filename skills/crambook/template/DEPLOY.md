@@ -18,7 +18,7 @@ npm test            checks the course and everything else
 |---|---|
 | `off` | No AI, and no button for it. Everything else works |
 | `shared` | One key for everyone. The site's owner pays. The key stays on the server and is never sent to a student |
-| `own` | Each student puts in their own key and pays for their own use. It goes straight from their browser to the AI provider |
+| `own` | Each student puts in their own key and pays for their own use. It goes straight from their browser to the AI provider. Anyone who opens the site can then also read the texts in `knowledge/` |
 
 To change your mind later, change `settings.json`, build, and put the site online again.
 

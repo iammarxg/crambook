@@ -36,7 +36,15 @@ function html(where, s, made) {
   if (/\[object |>\s*(undefined|NaN)\s*</.test(words) || (made && /undefined|NaN/.test(words))) bad(where, 'contains "undefined", "NaN" or "[object": a value is missing');
   else if (/\b(undefined|NaN)\b/.test(words)) warn(where, 'says "undefined" or "NaN". Is a value missing there? If it is code, put it in <code>');
   if (/<script/i.test(s)) bad(where, 'contains a <script>');
-  tags(where, s);
+  shown(where, s); tags(where, s);
+}
+/** What a browser silently turns into something else: a tag that was meant to be read, and "&copy" or "&section", which become © and §. */
+function shown(where, s) {
+  const t = s.replace(/<div class="code"[\s\S]*?<\/pre><\/div>/g, ' '), tag = t.match(/<(input|button|form|select|option|textarea|label|fieldset|iframe|meta|link|title|head|body|html|style|base|hr)\b[^>]*>/i) || t.match(/<(img)\b(?![^>]*\ssrc=)[^>]*>/i);
+  if (tag) bad(where, `makes a real <${tag[1].toLowerCase()}> on the page. To show the tag itself, write &lt;${tag[1].toLowerCase()}&gt;`);
+  const sign = t.match(/&(?:copy|reg|not|sect|para|times|deg|micro|yen|cent|pound|curren|divide|middot|plusmn|uml|shy|macr|lt|gt|amp|quot)(?![a-z0-9]*;)\w*/i);
+  if (sign) bad(where, `has "${sign[0]}", which a browser shows as a special sign. Write &amp; for the &`);
+  if (/[\p{L}\p{N}] <br> ?[\p{L}\p{N}?,)]/u.test(t)) warn(where, 'has <br> in the middle of a sentence. To show the tag itself, write &lt;br&gt;');
 }
 function tags(where, s) {
   const stack = [];
@@ -84,8 +92,8 @@ for (const t of topics) {
     const f = t.first, into = [].concat(f.into || '');
     if (!f.missing) bad(at, 'first needs missing: the part the question does not give, such as "C"'); else html(at + ' first missing', f.missing);
     html(at + ' first spot', f.spot); if (f.from) html(at + ' first from', f.from); into.forEach(x => html(at + ' first into', x));
-    if (!into[0].includes('class="slot"')) bad(at, 'first into must mark the calculated part with slot()');
-    if (!Array.isArray(f.steps) || !f.steps.length) bad(at, 'first needs steps'); else { f.steps.flat().forEach((s, i) => html(`${at} first step text ${i + 1}`, s)); if (!f.steps.some(s => [].concat(s)[0].includes('class="slot"'))) bad(at, 'a step in first must mark its result with slot()'); }
+    if (!into[0].includes('class="slot"')) bad(at, "first into must mark the part that was worked out with slot(), such as into: [`RE = P × ${slot('C')}`, '0.40 × 52,800 = $21,120']");
+    if (!Array.isArray(f.steps) || !f.steps.length) bad(at, 'first needs steps'); else { f.steps.flat().forEach((s, i) => html(`${at} first step text ${i + 1}`, s)); if (!f.steps.some(s => [].concat(s)[0].includes('class="slot"'))) bad(at, "the step in first that gives the missing part must mark it with slot(), such as steps: [[`${slot('C')} = parts × cost each`, '22 × 2,400 = $52,800']]"); }
   }
   if (t.terms !== undefined && !Array.isArray(t.terms)) bad(at, "terms must be a list of ['name', 'meaning']");
   else (t.terms || []).forEach((x, i, all) => { if (!Array.isArray(x) || x.length < 2) return bad(at, `term ${i + 1} must be ['name', 'meaning']`); html(`${at} term ${i + 1}`, x[0]); html(`${at} meaning of term ${i + 1}`, x[1]); if (all.findIndex(y => y?.[0] === x[0]) !== i) bad(at, `has the term "${x[0]}" twice, so its flashcards would get mixed up`); });
@@ -114,9 +122,9 @@ for (const q of questions) {
   if (q.type === 'fill') {
     const pieces = String(q.text || '').split(BLANK); if (pieces.length < 2) bad(at, 'text has no [[blank]]');
     pieces.forEach((p, i) => {
-      if (i % 2 === 0) { tags(`${at} text, ${i ? 'after' : 'before'} blank ${i / 2 || 1}`, p); if (p.includes('[[')) warn(at, `has "[[" that is not a blank: ${p.slice(p.indexOf('[[')).slice(0, 30)}`); return; }
+      if (i % 2 === 0) { const where = `${at} text, ${i ? 'after' : 'before'} blank ${i / 2 || 1}`, raw = q.code && p.match(/<\/?[a-z][^>\n]*>?/i); if (raw) bad(where, `is code, so write < as &lt;, or "${raw[0]}" is not shown`); else { shown(where, p); tags(where, p); } if (p.includes('[[')) warn(at, `has "[[" that is not a blank: ${p.slice(p.indexOf('[[')).slice(0, 30)}`); return; }
       if (answersOf(p).some(a => !a)) bad(at, `the blank [[${p}]] has an empty answer`);
-      if (/&(lt|gt|amp|quot|nbsp);|<(b|i|code|sup|sub|mark)>[^<]*<\//.test(p)) bad(at, `the blank [[${p}]] is what the student types, so write it as plain text, without HTML`);
+      if (!q.code && /&(lt|gt|amp|quot|nbsp);|<(b|i|code|sup|sub|mark)>[^<]*<\//.test(p)) bad(at, `the blank [[${p}]] is what the student types, so write it as plain text, without HTML. If the HTML itself is the answer, add code: 'html' to the question`);
     });
     if ((q.text || '').includes('[[[')) bad(at, 'has [[[. Put a space between a bracket and a blank: arr[ [[0]] ]');
   }
@@ -192,6 +200,7 @@ if (sealed) for (const [file, mark] of Object.entries(sealed)) {
 const sources0 = (await readdir(path.join(root, 'knowledge')).catch(() => [])).filter(f => /\.(md|txt)$/.test(f));
 const written = course.id === 'sample' || problems.length ? { fix: [], note: [] } : quality({ course, topics, questions, exams, drills, knowledge: sources0, random });
 warnings.push(...written.note);
+for (const f of sources0) { const key = (await readFile(path.join(root, 'knowledge', f), 'utf8')).match(/^\W*((?:answer key|answers|solutions)\b[^?\n]{0,60}?)[\s\-–—=*#:]*$/im); if (key) warn(`knowledge/${f}`, `has answers in it ("${key[1].trim()}"). The AI believes what is written there: correct the wrong ones, or leave them out. The answers on the site reach the AI by themselves`); }
 
 for (const w of warnings) console.log('  note   ' + w);
 for (const w of written.fix) console.log('  FIX    ' + w);

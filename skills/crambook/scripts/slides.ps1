@@ -2,6 +2,8 @@
 #   pwsh slides.ps1 <folder with slides> <output folder>
 # Writes text\<name>.txt with "## Slide 4" headings, and a picture of every slide in pages\<name>\04.png
 param([Parameter(Mandatory)][string]$Source, [Parameter(Mandatory)][string]$Output)
+$decks = @(Get-ChildItem $Source -File -Recurse | Where-Object { $_.Extension -in '.ppt', '.pptx' -and $_.Name -notlike '~$*' })
+if (-not $decks) { "No .ppt or .pptx files in $Source, so there is nothing to do here."; exit }
 $Output = (New-Item -ItemType Directory -Force $Output).FullName
 New-Item -ItemType Directory -Force "$Output\text", "$Output\pages" | Out-Null
 $powerpoint = New-Object -ComObject PowerPoint.Application
@@ -11,7 +13,7 @@ function Get-ShapeText($shape) {
   elseif ($shape.HasTextFrame -and $shape.TextFrame.HasText) { $shape.TextFrame.TextRange.Text -replace "`r", "`n" }
   elseif ($shape.Type -in 13, 7) { '[picture: look at the page image]' }
 }
-Get-ChildItem $Source -File -Recurse | Where-Object { $_.Extension -in '.ppt', '.pptx' -and $_.Name -notlike '~$*' } | ForEach-Object {
+$decks | ForEach-Object {
   $name = $_.BaseName -replace '[^\w-]+', '_'
   $deck = $powerpoint.Presentations.Open($_.FullName, -1, 0, 0)      # read-only, no window
   New-Item -ItemType Directory -Force "$Output\pages\$name" | Out-Null

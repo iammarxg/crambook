@@ -81,7 +81,7 @@ export function quizOptions(body) {
   const lines = (v, n) => (Array.isArray(v) ? v : []).filter(x => typeof x === 'string').slice(-n).map(x => '- ' + x.slice(0, 200)).join('\n');
   const ask = [`Write ${count} question${count > 1 ? 's' : ''}.`,
     body.custom ? `Topic asked for by the student: ${text(body.custom, 200)}` : topics.length ? `Cover: ${topics.map(t => `${TOPICS.get(t)} (${t})`).join('; ')}` : 'Cover what the exam is most likely to ask.',
-    types.length ? `Use only these types: ${types.join(', ')}.` : 'Mix the types the way the past papers do.',
+    types.length ? `Use only these types: ${types.join(', ')}.` : COURSE.similarity === 'none' ? 'Mix the types.' : 'Mix the types the way the past papers do.',
     body.like ? `Write new versions of this past-paper section: same skills, same style and difficulty, new numbers or details:\n${text(body.like, 6000)}` : '',
     lines(body.missed, 12) && `The student got these wrong. Test the same ideas in a new way:\n${lines(body.missed, 12)}`,
     lines(body.seen, 40) && `Already seen:\n${lines(body.seen, 40)}`, 'Reply with the JSON object only.'].filter(Boolean).join('\n\n');

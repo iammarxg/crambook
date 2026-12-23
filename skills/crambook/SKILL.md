@@ -107,7 +107,8 @@ powershell -ExecutionPolicy Bypass -File <skill>/scripts/slides.ps1 "<course fol
 - Open the page pictures for slides whose meaning is in a diagram, for scanned pages, and for **every past-paper page**, because tables and
   marks are often lost in the text (a paper that only exists as plain text has no picture: use the text). If you can't open pictures, tell the user which pages you could not see and ask what is on them.
 - Unpack archives (`.zip`, `.rar`) into the scratch folder and compare: they often hold the same files plus one or two extra.
-- Check answer keys. They are often written by students. Recalculate every number and compare each claim with the slides.
+- Check answer keys. They are often written by students. Recalculate every number and compare each claim with the slides. Leave its wrong
+  answers out of the site and out of `knowledge/` (the AI would believe them), and say in the paper's `note` which ones you corrected.
 
 **Done when** every file in the folder is either read or on a list of files you could not read, which the user gets.
 
@@ -117,6 +118,7 @@ Write `<scratch>/plan.md` with three tables. Writing topics without it leads to 
 
 1. **Past-paper questions:** paper, number, marks, type, short text, your own answer, the slide that answers it, topic id. Every question is in it. The marks add up to the paper's total.
 2. **Topics:** id, chapter, title, level, past-paper marks, which slides, the shape (table, steps, list, diagram, code), drill or not. 25 to 45 rows for a normal course, 3 to 8 chapters.
+   A short course has fewer: never add a topic to reach a number.
    `must` = asked on a paper or singled out by the instructor. `likely` = the same shape as something asked, or a definition or list an exam would ask for. `extra` = read once. No topic for history, motivation or an introduction.
 3. **Equations:** each equation, which paper question or drill needs it, keep or leave out. And for each calculation: does the question give every number in the formula? If not, what is worked out first?
 
@@ -152,13 +154,15 @@ What makes it good:
 - **`<mark>` only for text that was asked on a past paper.** With `similarity: 'none'`, use none.
 - **Every equation is on the cram sheet.** Its "Equations only" switch must show everything needed to solve the calculations (`eqs` in
   content-format.md).
-- **Only equations the exam uses.** With past papers, leave out an equation that no paper asks the student to use, even when a paper mentions
+- **Only equations the exam uses.** With `'high'`, leave out an equation that no paper asks the student to use, even when a paper mentions
   its name: teach the name in words. Keep one that is risky to drop: the instructor singled it out (a highlights page, a practice sheet, a
-  lab), or another equation needs it. Tell the user which ones you left out and which you kept, and list the first in a short file in
-  `knowledge/` so the AI doesn't quiz on them. Without past papers, keep them all.
+  lab), or another equation needs it. With `'some'`, the exam brings new questions, so also keep every equation the material works out an
+  example with, and give it a question of its own. With `'none'`, keep them all. Tell the user which ones you left out and which you kept,
+  and list the first in `knowledge/not-on-past-papers.md` so the AI doesn't quiz on them.
 - **Show what to calculate first.** For every calculation ask: does the question give each number in the formula, or must one be worked
   out first? Where one is missing, add `first` to the topic (“Hidden steps” in content-format.md). The answer boxes must not give the step
-  away. With three or more of these in a course, add one topic that lists them all and a mixed drill that only asks for the last answer.
+  away. With three or more of these in a course, add one topic that lists them all and a mixed drill that only asks for the last answer
+  (its result has `first: 'the-topic-with-that-step'`).
 - **Calculations get a drill**, and worked steps that show every line a marker looks for.
 - **Practice beyond the papers:** at least two questions for every `must` and `likely` topic, in the paper's own style,
   with wrong options that are real confusions. With `'high'`, write near-copies of past questions with changed
@@ -194,7 +198,7 @@ automatic checks were not run.
 
 - **Open the pictures** from `look.py` beside [references/pictures/](references/pictures/) and go through the list it prints. The two sets should look like the same website.
 - Finish the build and `npm test` first: they rewrite files, so the local site reloads in the middle of a check. After that, look, use, phone and scroll can run at the same time.
-- The scripts use port 8787 unless you give another address as the first argument. If a check fails, find the cause. "An answer the site shows is not accepted" is about that question: its blank or number is written in a way nobody can type. Never reorder or reword the content only to make it pass.
+- The scripts use port 8787 unless you give another address as the first argument. If a check fails, find the cause. "An answer the site shows is not accepted" is about that question: its blank or number is written in a way nobody can type. Never reorder, shorten or reword the content only to make it pass. If you are sure that the content is right and the check is wrong, leave the content as it is and tell the user which check it was.
 - A fault in one topic (a table that is too wide, a label cut off): fix the content. A fault on every page: the engine was changed, so run `site.mjs update <folder>`.
 - **Use it like a student** for five minutes: one topic, one question of each type answered wrong on purpose, one drill, one flashcard, the cram sheet with "Equations only", dark mode.
 - The checks use a stand-in for the AI, so they need no key and cost nothing. The real AI you can only test with `shared`, and only if the user put a key in `.env`: ask it one question. Otherwise say that it was not tried with a real key.

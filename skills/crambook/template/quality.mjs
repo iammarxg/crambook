@@ -2,7 +2,7 @@
 //   fix    must be changed before the site is handed over (node build.mjs --strict and npm test stop on them)
 //   note   look at it and decide
 // The reasons, with good and bad examples, are in references/writing.md of the skill.
-import { nearly, raised } from './public/app/check.js';
+import { BLANK, answersOf, nearly, raised } from './public/app/check.js';
 
 const IN = '((?:(?!</?span)[\\s\\S])*)', FRAC = new RegExp(`<span class="frac"><span>${IN}</span><span>${IN}</span></span>`, 'g'), SLOT = new RegExp(`<span class="slot">${IN}</span>`, 'g');
 /** Fractions and powers as text, also one fraction inside another: (a) ÷ (b), 10^3, 10^(−3). */
@@ -64,14 +64,16 @@ export function quality({ course, topics, questions, exams, drills, knowledge = 
     if (!s) return; const t = bare(s), noSvg = String(s).replace(/<svg[\s\S]*?<\/svg>/g, ' ').replace(/<div class="code"[\s\S]*?<\/pre><\/div>/g, ' ');
     if (/\*\*[^*\n]+\*\*|(^|\n)\s*#{1,4} |(^|\n)\s*[-*] \p{L}|`[^`\n]+`/u.test(t)) must(at, 'has Markdown (**bold**, # or - lists, backticks). These fields are HTML: <b>, <ul><li>, <code>');
     if (/\\(frac|times|sum|div|text|left|cdot)\b|\$\$|\\\(|\\\[/.test(t)) must(at, 'has LaTeX. Use frac(), formula() and the signs × ÷ − Σ');
-    if (/\sstyle="|<font|<center|#[0-9a-f]{6}\b/i.test(noSvg)) must(at, 'has its own style or colour. The look comes from the engine: use the helpers in kit.js');
-    for (const m of noSvg.matchAll(/class="([^"]+)"/g)) for (const c of m[1].split(' ')) if (!CLASSES.has(c)) must(at, `uses the class "${c}", which is not one of the helpers in kit.js`);
+    // only real tags: a web course shows &lt;p style="…"&gt;, class="box" and #ff0000 as text
+    if (/<[a-z][^>]*\s(style|color|bgcolor|background)\s*=|<(font|center)\b/i.test(noSvg)) must(at, 'has its own style or colour. The look comes from the engine: use the helpers in kit.js');
+    for (const m of noSvg.matchAll(/<[a-z][^>]*\sclass="([^"]+)"/gi)) for (const c of m[1].split(' ')) if (!CLASSES.has(c)) must(at, `uses the class "${c}", which is not one of the helpers in kit.js`);
     if (/<h[12][\s>]/.test(noSvg)) must(at, 'has an <h1> or <h2>. The page already has its headings; inside a topic use <h3> or a bold line');
     if (/(<br\s*\/?>\s*){2}/.test(s)) must(at, 'uses <br><br> for space. Use separate <p>');
     if (/\p{Extended_Pictographic}/u.test(t.replace(/[©®™↔↕↩↪▶◀]/g, ''))) must(at, 'has an emoji');
     if (PLACEHOLDER.test(t) || TODO.test(t)) must(at, 'still has placeholder text');
-    if (/\d\s?\*\s?\d|\d\s+x\s+\d/.test(t)) must(at, 'writes × as * or x');
-    if (/\d\s-\s\d/.test(t)) must(at, 'writes minus as a hyphen between numbers. Use − (or an en dash without spaces for a range, 3–5)');
+    if (/\d\s?\*\s?\d|\d\s+x\s+\d/.test(t)) must(at, 'writes × as * or x. If it is code, put it in <code>');
+    const power = noSvg.replace(/<code>[\s\S]*?<\/code>/g, ' ').match(/[\p{L}\p{N}.)]*[\p{L}\p{N})]\^(?:\([^)<]{1,20}\)|[−–-]?[\p{L}\p{N}]+)/u); if (power) must(at, `writes a power with ^ ("${power[0]}"). Write 10<sup>8</sup>, or 10⁸ in plain text such as a unit or a choice. If it is code, put it in <code>`);
+    if (/\d\s-\s\d/.test(t)) must(at, 'writes minus as a hyphen between numbers. Use − (or an en dash without spaces for a range, 3–5). If it is code, put it in <code>');
     for (const w of wrongSums(s)) must(at, `the calculation is wrong: ${w}`);
     if (original) return;
     if (/—/.test(t)) must(at, 'has an em dash. Use a full stop, a comma or brackets');
@@ -80,6 +82,8 @@ export function quality({ course, topics, questions, exams, drills, knowledge = 
   }
 
   for (const s of ['blurb', 'title']) for (const c of course.chapters) text(`chapter ${c.id} ${s}`, c[s]);
+  (course.ask || []).forEach((s, i) => text(`course.ask ${i + 1}`, s));
+  for (const e of exams) { text(`exam ${e.id} note`, e.note); for (const s of e.sections || []) for (const k of ['title', 'intro']) text(`exam ${e.id}, ${s.title}`, s[k], { original: true }); }
   if (!knowledge.length || (knowledge.length === 1 && knowledge[0] === 'sample.md')) must('knowledge/', 'has no course material, so the AI knows nothing beyond the topics. Add one file per slide deck, handout and paper'); else if (knowledge.includes('sample.md')) must('knowledge/sample.md', 'is from the template. Delete it');
   if (topics.length < 10) look('topics', `only ${topics.length}. Most courses need 25 to 45`); if (topics.length > 50) look('topics', `${topics.length} is too many for one to three days. Merge or drop some`);
   if (!course.ask || course.ask.length < 3) must('course.ask', 'needs three or four starter questions about this course');
@@ -89,6 +93,7 @@ export function quality({ course, topics, questions, exams, drills, knowledge = 
   for (const t of topics) {
     const at = `topic ${t.id}`, body = String(t.body || ''), n = words(body), asked = questions.some(q => q.topic === t.id && q.paper), calcs = [...questions.filter(q => q.type === 'calc'), ...drills.map(d => { try { return { ...d.make(random(7)), topic: d.topic }; } catch { return {}; } })].some(q => q.topic === t.id && !q.equations && typeof q.first !== 'string'), shown = /<table|class="steps|<figure|class="formula|<ul|<ol|class="code"/.test(body);
     text(at, body); text(at + ' sum', t.sum); text(at + ' hook', t.hook); (t.keys || []).forEach((k, i) => text(`${at} key ${i + 1}`, k)); (t.terms || []).forEach(([a, b]) => { text(`${at} term`, a); text(`${at} term ${a}`, b); });
+    (t.eqs || []).flat().forEach((s, i) => text(`${at} equation text ${i + 1}`, s)); for (const [k, v] of Object.entries(t.first || {})) [v].flat(2).forEach(s => text(`${at} first ${k}`, s));
     if (/[.:]$/.test(t.title)) must(at, 'the title ends with a full stop or colon'); if (t.title.length > 64) must(at, 'the title is too long for the list (64 characters)');
     const big = t.title.split(' ').slice(1).filter(w => /^[A-Za-z]{4,}$/.test(w)); if (big.length > 2 && big.every(w => /^[A-Z][a-z]/.test(w))) must(at, 'the title is in Title Case. Only the first word and names get a capital');
     if (words(t.sum) > 28) must(at, `sum has ${words(t.sum)} words. One sentence, at most 28`);
@@ -113,6 +118,9 @@ export function quality({ course, topics, questions, exams, drills, knowledge = 
   for (const q of questions) {
     const at = `question ${q.id}`, original = !!q.paper, key = same([q.q, q.text, ...(q.options || [])].join(' '));
     text(at, q.q, { original }); (q.options || []).forEach((o, i) => text(`${at} option ${i + 1}`, o, { original })); text(at + ' why', q.why); text(at + ' steps', q.steps); text(at + ' model', q.model, { original });
+    for (const k of ['rows', 'choices', 'points']) (q[k] || []).forEach((s, i) => text(`${at} ${k.slice(0, -1)} ${i + 1}`, [s].flat()[0], { original }));
+    (q.parts || []).forEach((p, i) => ['label', 'pre', 'unit'].forEach(k => text(`${at} ${k} ${i + 1}`, p[k], { original })));
+    if (q.type === 'fill' && !q.code) blanks(at, String(q.text), original);
     if (seen.has(key)) must(at, `asks the same as ${seen.get(key)}`); seen.set(key, at);
     if (q.why && (LAZY_WHY.test(bare(q.why)) && words(q.why) < 12 || words(q.why) < 3)) must(at, 'the why only says that it is right. Give the reason, or why the tempting answer is wrong');
     if (words(q.why) > 45) look(at, `the why has ${words(q.why)} words. One or two sentences`);
@@ -131,6 +139,14 @@ export function quality({ course, topics, questions, exams, drills, knowledge = 
   }
   if (tf.length >= 8) { const yes = tf.filter(q => q.answer).length / tf.length; if (yes < .25 || yes > .75) must('questions', `${Math.round(yes * 100)}% of your true or false questions are true. Aim for about half`); }
 
+  /** The sentence as it reads with its blanks filled in. */
+  function blanks(at, s, original) {
+    const bits = s.split(BLANK), full = bits.map((b, i) => (i % 2 ? answersOf(b)[0].replace(/&/g, '&amp;').replace(/</g, '&lt;') : b)); text(at + ' text', full.join(''), { original });
+    for (let i = 1; i < bits.length; i += 2) {
+      const own = full[i].trim().toLowerCase().split(/\s+/), before = bare(bits[i - 1]).match(/(?:^|[\s(“"])([\p{L}\p{N}]{3,})\s+$/u)?.[1].toLowerCase(), after = bare(bits[i + 1]).match(/^\s+([\p{L}\p{N}]{3,})(?![\p{L}\p{N}-])/u)?.[1].toLowerCase();
+      const twice = before === own[0] ? before : after === own.at(-1) ? after : ''; if (twice) must(at, `with the blank [[${full[i]}]] filled in, the sentence says "${twice} ${twice}". Put the form that fits the sentence first and the other one after a bar, such as [[transmission|transmission delay]] delay`);
+    }
+  }
   function calc(at, q) {
     const given = numbersIn(q.steps);
     q.parts.forEach((p, i) => { if (!given.some(x => nearly(Math.abs(x), { ...p, answer: Math.abs(p.answer) }))) must(at, `the answer of part ${i + 1} (${p.answer}) is nowhere in the steps`); });

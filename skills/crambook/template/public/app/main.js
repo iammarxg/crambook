@@ -90,7 +90,7 @@ function finder() {
   const box = h('dialog.box.finder', { 'aria-label': 'Search', onclick: e => { if (e.target === box) box.close(); }, onclose: () => setTimeout(() => box.remove(), 260) }, h('div.finder-top', icon('search'), input), list);
   let at = 0, rows = [];
   const paint = () => {
-    const q = input.value.trim(), hits = q ? find(q) : ordered.filter(t => t.level === 'must').slice(0, 7);
+    const q = input.value.trim(), must = ordered.filter(t => t.level === 'must'), hits = q ? find(q) : (must.length ? must : ordered).slice(0, 7);
     rows = hits.map(t => ({ run: () => go('learn/' + t.id), el: h('li', { role: 'option' }, h('span', t.title, h('small', chapterOf(t).title)), h('em', LEVELS[t.level])) }));
     if (q && ai.on) rows.push({ run: () => askPlain(q), el: h('li.ask', { role: 'option' }, icon('spark', 18), h('span', `Ask AI: ${q}`)) });
     rows.forEach((r, i) => { r.el.id = `found-${i}`; r.el.addEventListener('click', () => pick(i)); r.el.addEventListener('pointermove', () => { if (at !== i) mark(i); }); });

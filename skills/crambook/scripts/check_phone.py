@@ -26,6 +26,7 @@ FAKE = """(() => { const v = new EventTarget(); let s = null; for (const k of ['
 READY = "document.querySelector('#main')?.childElementCount > 0 && document.documentElement.dataset.ai"
 SMALL = """() => [...document.querySelectorAll('button, a[href], input, [role=option], [role=switch]')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.height && getComputedStyle(e).visibility !== 'hidden' && !e.closest('[inert], p, li > small, .progress, .skip, .topic-meta, .q-head, td') && e.type !== 'file' && (r.height < 32 || r.width < 32); })
   .map(e => e.tagName.toLowerCase() + '.' + (e.className.baseVal ?? e.className) + ' ' + Math.round(e.getBoundingClientRect().width) + 'x' + Math.round(e.getBoundingClientRect().height))"""
+ZOOM = "[...document.querySelectorAll('input:not([type=file], [type=checkbox]), textarea')].filter(e => parseFloat(getComputedStyle(e).fontSize) < 16).length"
 LONGEST = """async () => { try { const { default: topics } = await import(new URL('course/topics.js', document.baseURI));
   const b = document.querySelector('.flash-side b'); if (b) b.textContent = topics.flatMap(t => (t.terms || []).flat()).join(' ').replace(/<[^>]+>/g, ' ').split(/\\s+/).sort((x, y) => y.length - x.length)[0]; } catch { /* a single file: the card it shows is checked */ } }"""
 OUTSIDE = """([l, r]) => [...document.querySelectorAll('.bar *, main *, .tabbar *, .ai-open .ai *')].filter(e => { const b = e.getBoundingClientRect(); return b.width && b.height && !e.childElementCount && (e.textContent.trim() || e.matches('input, svg')) && getComputedStyle(e).visibility !== 'hidden' && !e.closest('.formula, pre, .menu, svg *') && (b.left < l - 1 || b.right > innerWidth - r + 1); }).slice(0, 3).map(e => e.tagName + '.' + (e.className.baseVal ?? e.className) + ' ' + e.textContent.trim().slice(0, 20))"""
@@ -59,7 +60,18 @@ async def main():
                 if r == 'sheet' and await p.locator('.switch').count() > 1: await p.locator('.switch').first.click(); await p.wait_for_timeout(120); test(await p.evaluate("[...document.querySelectorAll('.sheet li, .sheet li *')].every(e => e.getBoundingClientRect().right <= innerWidth - 8)"), 'an equation on the cram sheet is too wide', at)
                 spare = await p.evaluate("Math.round(document.documentElement.scrollHeight - Math.max(innerHeight, document.body.getBoundingClientRect().bottom + scrollY))"); test(spare < 5, 'there is empty space after the end of the page', f'{at}: {spare}px')
                 if w < 700: small = await p.evaluate(SMALL); test(not small, 'too small to tap: ' + ', '.join(sorted(set(small))[:4]), at)
-                zoom = await p.evaluate("[...document.querySelectorAll('input:not([type=file], [type=checkbox]), textarea')].filter(e => parseFloat(getComputedStyle(e).fontSize) < 16).length"); test(not (zoom and w < 1000), 'Safari zooms in on a text box under 16px', at)
+                zoom = await p.evaluate(ZOOM); test(not (zoom and w < 1000), 'Safari zooms in on a text box under 16px', at)
+            await p.context.close()
+
+        async def topics(p): await go(p, ''); return await p.evaluate("[...document.querySelectorAll('.topics a')].map(a => a.getAttribute('href').slice(2))")
+
+        async def every(engine, part, parts):
+            # every topic, with all its questions shown: code, tables and question types the first topic may not have
+            p = await page(engine, 393, 714)
+            for r in (await topics(p))[part::parts]:
+                await go(p, r); await p.evaluate("document.querySelectorAll('.topic > section > .btn.ghost, .topic .dis-btn[aria-expanded=false]').forEach(b => b.closest('.toc-mobile') || b.click())"); await p.wait_for_timeout(60)
+                small = await p.evaluate(SMALL); test(not small, 'too small to tap: ' + ', '.join(sorted(set(small))[:4]), f'393x714 /{r}')
+                test(not await p.evaluate(ZOOM), 'Safari zooms in on a text box under 16px', f'393x714 /{r}')
             await p.context.close()
 
         async def edges(name, engine):
@@ -97,13 +109,19 @@ async def main():
                 r = await p.evaluate(where, '.ai'); test(abs(r[0]) < 1 and abs(r[1] - 714) < 1, 'the AI panel stays small after the keyboard closes', f'{at}: {r}'); await p.locator('.ai-head [aria-label=Close]').click(); await p.wait_for_timeout(350)
             else: notes.add('This site has no AI, so its question box was not checked')
             await p.locator('.search-btn').click(); await p.wait_for_timeout(200); await p.keyboard.type('e'); await up(); await visible('.finder input', 'the search box'); await visible('.finder', 'the end of the search results'); await shut(); await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.wait_for_timeout(350)
-            await go(p, 'practice/drills'); box = p.locator('main input:visible').last; await box.focus(); await up()
+            await go(p, 'practice/drills'); box = p.locator('main :is(input:not([type=file], [type=checkbox]), textarea):visible')
+            if not await box.count():                                     # a course without drills: the first topic where something is typed
+                for r in await topics(p):
+                    await go(p, r)
+                    if await box.count(): break
+                else: notes.add('No question here is answered by typing, so that was not checked'); await p.context.close(); return
+            await box.last.focus(); await up()
             r = await p.evaluate("(() => { const r = document.activeElement.getBoundingClientRect(); return [r.top, r.bottom]; })()"); test(r[0] >= down and r[1] <= down + seen, 'the answer box is covered while typing', f'{at}: {[round(x) for x in r]}')
             bar = await p.evaluate("(() => { const e = document.querySelector('.tabbar'), r = e.getBoundingClientRect(); return r.height ? r.top : 1e6; })()"); test(bar >= down + seen - 1, 'the tab bar takes up room above the keyboard', at); await shut()
             test(await p.evaluate("document.querySelector('.tabbar').getBoundingClientRect().bottom === innerHeight && document.querySelector('.tabbar').offsetHeight > 0"), 'the tab bar is not at the bottom after the keyboard closes', at); await p.context.close()
 
         big = await pw.chromium.launch(args=['--blink-settings=defaultFontSize=24'])
-        jobs = [(f'{n} {w}x{h}', fits(n, e, w, h)) for n, e in engines for w, h in SIZES] + [(f'large text {w}x{h}', fits('large text', big, w, h)) for w, h in LARGE] + [(f'{n}, edges', edges(n, e)) for n, e in engines] + [(f'{n}, {k[0]}', typing(n, e, k)) for n, e in engines for k in KEYBOARDS]
+        jobs = [(f'{n} {w}x{h}', fits(n, e, w, h)) for n, e in engines for w, h in SIZES] + [(f'large text {w}x{h}', fits('large text', big, w, h)) for w, h in LARGE] + [(f'every topic, part {i + 1}', every(engines[0][1], i, 3)) for i in range(3)] + [(f'{n}, edges', edges(n, e)) for n, e in engines] + [(f'{n}, {k[0]}', typing(n, e, k)) for n, e in engines for k in KEYBOARDS]
         jobs += [('notch at the top', insets(393, 852, {'top': 59, 'bottom': 34, 'left': 0, 'right': 0})), ('notch at the side', insets(852, 393, {'top': 0, 'bottom': 21, 'left': 59, 'right': 59}))]
         gate = asyncio.Semaphore(6)
         async def run(name, job):

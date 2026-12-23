@@ -88,7 +88,8 @@ async def main():
             if await p.locator('.drill > .btn').count(): await p.evaluate("document.querySelector('.drill > .btn').click()"); await p.wait_for_timeout(400)
             await check('fill in the answers', '.drill .fill-btn', ('glide', '.drill .q'), ('enter', '.drill .working'))
             await go('practice/cards')
-            await p.evaluate("document.querySelector('.flash').click()"); await p.wait_for_timeout(600); await check('next flashcard', '.rate .btn:last-child', ('enter', '.flash'))
+            if await p.locator('.flash').count(): await p.evaluate("document.querySelector('.flash').click()"); await p.wait_for_timeout(600); await check('next flashcard', '.rate .btn:last-child', ('enter', '.flash'))
+            else: skipped.append('flashcards')
         async def pages(p, go, check):
             await go('home')
             TICK = await p.evaluate("document.querySelector('.topics li:has(.marks) .tickbox') ? '.topics li:has(.marks) .tickbox' : '.topics .tickbox'")   # one that counts: a topic without marks doesn't move the bar
@@ -97,7 +98,7 @@ async def main():
             await check('next topic', '.prevnext .next', ('same', '.side .toc'), ('enter', '.topic'))
             await check('open a chapter', '.side .toc-ch:last-child .dis-btn', ('glide', '.side .toc-ch:last-child .dis-body'), ('turn', '.side .toc-ch:last-child .i-chev'))
             await check('mark as learned', '.learn-btn', ('color', '.learn-btn')); await check('tick in the topic list', '.side .toc li:has([aria-current]) .tickbox', ('color', '.side .toc li:has([aria-current]) .tick'), ('same', '.side .toc li:has([aria-current])'))
-            await check('learn to papers', '.nav a[data-view=papers]', ('glide', '.nav-mark'), ('enter', '.paper-list'))
+            await check('learn to papers', '.nav a[data-view=papers]', ('glide', '.nav-mark'), ('enter', '.paper-list, main .empty'))
             await check('back to home', '.nav a[data-view=home]', ('glide', '.top'), ('enter', '.chapter'))
             await p.evaluate('window.__vt = false'); await check('dark mode', '.theme', ('turn', '.theme .i-sun'), ('turn', '.theme .i-moon'), ('leave', '.theme .i-moon')); results.append((await p.evaluate('window.__vt'), 'dark mode: the whole page fades together', 'colours change at different speeds'))
         async def questions(p, go, check):
@@ -106,11 +107,12 @@ async def main():
                 await go(i)
                 if await p.locator('.q .option').count() and await p.locator('.topic > section > .btn.ghost:visible').count(): break
             for kind, given in (('fill', 'input.given'), ('match', '.given .select-btn'), ('multi', '.option.correct')):     # the first topic that has one
+                await go('home')                                   # so the topic is drawn afresh, also when it is the same one as for the last kind
                 for i in ids:
                     await go(i); await p.evaluate("document.querySelector('.topic > section > .btn.ghost')?.click()"); await p.wait_for_timeout(60)
                     if await p.locator(f'.q[data-type={kind}]').count(): break
-                await p.wait_for_timeout(300); await p.evaluate("k => { const q = document.querySelector(`.q[data-type=${k}]`); if (q) q.id = 'fill'; }", kind)
-                await check(f'fill in the answers, {kind}', '#fill .fill-btn', ('color' if kind == 'multi' else 'enter', f'#fill {given}'), ('glide', '#fill'))
+                await p.wait_for_timeout(300); await p.evaluate("k => { const q = document.querySelector(`.q[data-type=${k}]`); if (q) q.id = 'fill-' + k; }", kind)
+                await check(f'fill in the answers, {kind}', f'#fill-{kind} .fill-btn', ('color' if kind == 'multi' else 'enter', f'#fill-{kind} {given}'), ('glide', f'#fill-{kind}'))
             await go(ids[0])
             for i in ids:
                 await go(i)
@@ -118,7 +120,7 @@ async def main():
             await check('show more questions', '.topic > section > .btn.ghost', ('glide', '.topic > section:has(> .q-list)'))
             await p.evaluate("{ const o = document.querySelector('.q .option'); if (o) o.closest('.q').id = 'motion'; }"); await check('answer a question', '#motion .option', ('glide', '#motion'), ('enter', '#motion .feedback'))
         async def boxes(p, go, check):
-            await go('sheet'); await check('cram sheet choice', '.segmented [data-value=must]', ('glide', '.segmented .pill'), ('enter', '.sheet section'))
+            await go('sheet'); await check('cram sheet choice', '.segmented [data-value=must]' if await p.locator('.segmented [data-value=must]').count() else '.segmented [data-value=all]', ('glide', '.segmented .pill'), ('enter', '.sheet section'))
             eq, cov = '[data-is=Equations]', '[data-is=Cover]'; await p.evaluate("document.querySelectorAll('.switch').forEach(s => s.dataset.is = s.textContent.split(' ')[0])")
             if await p.locator(eq).count(): await check('equations only', eq, ('glide', '[data-is=Equations] .thumb'), ('enter', '.sheet section')); await check('cover equations', cov, ('color', '.sheet li')); await check('uncover equations', cov, ('color', '.sheet li')); await check('all points again', eq, ('glide', '[data-is=Equations] .thumb'), ('enter', '.sheet section'))
             await check('cover the points', cov, ('glide', '[data-is=Cover] .thumb'), ('color', '.sheet li')); await check('show one point', '.sheet li', ('color', '.sheet li')); await check('uncover', cov, ('color', '.sheet li:nth-child(2)'))

@@ -2,7 +2,7 @@
 import { h, icon, md, inline, store, plain, touch, roomy, photoData, plural, $, $$ } from './util.js';
 import { floor } from './keyboard.js';
 import { menuButton, dialog, toast, confirmBox, select, field, toggle } from './ui.js';
-import { course, mine } from './data.js';
+import { course, exams, mine } from './data.js';
 import { enter, glide, show } from './motion.js';
 
 // mode: 'off' no AI anywhere, 'shared' one key on the server, 'own' every student uses their own key (settings.json, through build.mjs)
@@ -128,7 +128,7 @@ function empty() {
     sendBtn.disabled = input.disabled = true; return;
   }
   sendBtn.disabled = input.disabled = false;
-  log.replaceChildren(h('div.ai-empty', h('p', `It has read the ${course.code} slides, handouts and past papers, and it can see the page you are on.`), course.ask.map(q => h('button.suggest', { onclick: () => submit(q) }, q)), ai.vision ? h('p.muted', 'You can also select any text on the page, or send a photo of a question or your working.') : h('p.muted', 'You can also select any text on the page and ask about it.')));
+  log.replaceChildren(h('div.ai-empty', h('p', `It has read the ${course.code} ${exams.length ? 'slides, handouts and past papers' : 'slides and handouts'}, and it can see the page you are on.`), course.ask.map(q => h('button.suggest', { onclick: () => submit(q) }, q)), ai.vision ? h('p.muted', 'You can also select any text on the page, or send a photo of a question or your working.') : h('p.muted', 'You can also select any text on the page and ask about it.')));
 }
 function setPicked(p) { picked = p; show(quote, !!p); if (p) quote.replaceChildren(h('span.clip2', p.label), h('button', { type: 'button', 'aria-label': 'Remove', onclick: () => setPicked(null) }, icon('x', 16))); }
 function paintPhotos() { thumbs.replaceChildren(...photos.map((u, i) => h('div.thumb', h('img', { src: u, alt: '' }), h('button', { type: 'button', 'aria-label': 'Remove photo', onclick: () => { photos.splice(i, 1); paintPhotos(); } }, icon('x', 14))))); }

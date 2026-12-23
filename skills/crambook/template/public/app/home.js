@@ -22,7 +22,7 @@ export function home(root) {
     fill(said, hasPapers
       ? ['The topics you have learned were worth ', h('b', number(round(learnedMarks(topics)))), ` of ${number(round(totalMarks))} marks on ${exams.length > 1 ? 'an average past paper' : 'the past paper'}.`]
       : ['You have learned ', h('b', String(done)), ` of ${topics.length} topics.`]);
-    fill(next, todo ? h('a.btn.big', { href: '#/learn/' + todo.id }, done ? `Continue with ${todo.title}` : 'Start with the first topic') : h('a.btn.big', { href: '#/papers' }, 'Sit a past paper'),
+    fill(next, todo ? h('a.btn.big', { href: '#/learn/' + todo.id }, done ? `Continue with ${todo.title}` : 'Start with the first topic') : exams.length ? h('a.btn.big', { href: '#/papers' }, 'Sit a past paper') : h('a.btn.big', { href: '#/practice' }, 'Practise questions'),
       wrong ? h('a.btn.ghost.big', { href: '#/practice/mistakes' }, `Fix ${plural(wrong, 'mistake')}`) : h('a.btn.ghost.big', { href: '#/sheet' }, 'Open the cram sheet'));
     lists.forEach(l => l.paint());
   };

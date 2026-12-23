@@ -1,7 +1,7 @@
 # Content format
 
 A course is five data files in `public/course/` plus private source text in `knowledge/`.
-Nothing in `public/app/` or `worker/` changes per course. After every edit run `npm run build`: it checks
+Nothing in `public/app/` or `worker/` changes per course. After every edit run `node build.mjs`: it checks
 all of the rules below and prints exactly what is wrong.
 
 `node build.mjs --strict` also stops when the writing needs work. A line that starts with `FIX` must be fixed. A line that starts with `note` is advice: read it, then decide.
@@ -9,8 +9,13 @@ How to fill the fields well, with examples: [writing.md](writing.md).
 
 Files in `public/course/` are public. Files in `knowledge/` are only read by the AI on the server, except when each student uses their own key (`"ai": "own"`): then they are public too.
 
-All text fields are HTML strings (escape `<` and `&` in code). **Plain text**, shown exactly as you write it: every `title`, `label` of a paper and `blurb`, `ask`, `credit`, the choices of a `match`,
-the answers in a blank, `pre` and `unit`. Write `<` there, not `&lt;`, and no tags. Shared helpers come from `../app/kit.js`:
+All text fields (`q`, `options`, `why`, `steps`, `sum`, `body`, `keys`, `hook`, `terms`, `label` and so on) are HTML strings: write `&lt;p&gt;` to show a tag, and `&amp;` for `&`. **Plain text**, shown exactly as you write it: every `title`, `label` of a paper and `blurb`, `ask`, `credit`, the choices of a `match`,
+the answers in a blank, `pre` and `unit`. Write `<` there, not `&lt;`, and no tags.
+
+**Powers** are `10<sup>8</sup>` and small letters below `x<sub>1</sub>`, never `10^8`. In plain text use the signs themselves: `10⁸`, `m/s²`. In a past paper that came as a text file, set the signs right too
+(`×` for `x`, `10<sup>8</sup>` for `10^8`): that is how it was printed, so the wording stays the original.
+
+Shared helpers come from `../app/kit.js`:
 
 | Helper | Gives |
 |---|---|
@@ -18,7 +23,7 @@ the answers in a blank, `pre` and `unit`. Write `<` there, not `&lt;`, and no ta
 | `formula(html, caption?)` | a formula on its own line, large |
 | `table(['Head', …], [['cell', …], …])` | a table that turns into cards on phones |
 | `steps(['…', '…'])` | a numbered worked solution |
-| `code(source, lang)` | a highlighted, copyable code block (`js html css php sql python java c text`) |
+| `code(source, lang)` | a highlighted, copyable code block (`js html css php sql python java c text`). An iPhone shows 33 characters in a line. A line that is only a little longer looks broken there: break it where the language allows, such as inside brackets, or put its comment on the line above. Never leave code out for this |
 | `note(html)` | an aside: a correction, or a conflict between sources |
 | `trap(html)` | a common way to lose marks |
 | `slot(html)` | marks the part of a formula that must be calculated first, both where it is worked out and where it goes |
@@ -109,7 +114,7 @@ Questions from a past paper also have `paper: '2023'`, `n: 'Q8.4'`, `marks: 0.5`
 | `tf` | `answer: true` |
 | `mcq` | `options: ['…', '…']`, at most 8, `answer: 2` (index from 0). An option that is a tag is written `&lt;p&gt;`, or nothing shows |
 | `multi` | `options`, `answer: [0, 2]` |
-| `fill` | `text: 'EV is also called [[BCWP]].'` Each `[[answer]]` is a blank; other accepted answers after a bar: `[[ACWP\|AC]]`. Add `code: 'js'` when the text is code (line breaks are kept). See “Blanks” below |
+| `fill` | `text: 'EV is also called [[BCWP]].'` Each `[[answer]]` is a blank; other accepted answers after a bar: `[[ACWP\|AC]]`. The first one is shown in the sentence, so it must fit there: `the [[transmission\|transmission delay]] delay`. Add `code: 'js'` when the text is code: line breaks are kept, and every `<` outside a blank is written `&lt;`. See “Blanks” below |
 | `match` | `rows: [['prompt', 'answer'], …]`, `choices: ['…', …]` (every answer, plus distractors if wanted) |
 | `calc` | `parts: [{ label: 'Risk exposure', answer: 20160, pre: '$', unit: '' }]`, `steps: steps([...])`. Optional `layout`: HTML with `{{0}}`, `{{1}}`… where the input boxes go (for "fill the table" questions). Make it with `table()`, one box in a cell and nothing beside it: `$` goes in `pre`, a unit in `unit` or in the row's name, and the site lines the boxes up. Optional `tol` on a part: how far off is still right (default: 0.5%, at least 0.01; 5% for an answer under 0.05). It must be smaller than the answer, or 0 counts as right. Very small or very large: put the power of ten in the unit, `answer: 1.6, unit: '× 10⁻¹⁹ C'`. Optional `first`, see “Hidden steps”. Ask only for what the exam asks for: a box labelled “Components to build” tells the student the step they had to find |
 | `short` | `model: 'model answer'`, `points: ['what earns a mark', …]`, `marks` |
@@ -164,3 +169,6 @@ The course material as plain text: slides, handouts, past papers. One file per s
 Keep slide numbers so the AI can cite them, as headings: a line "Slide 14: Risk" becomes `## Slide 14: Risk`. Remove repeated footers and copyright lines, and
 write out in words what important pictures and tables show. The topics, questions and answers are added
 automatically by the build, so don't copy them here.
+
+**Only right answers.** The AI believes what is written here. When an answer key has mistakes, correct them in the file or leave the key out.
+Equations you left out on purpose go in `not-on-past-papers.md`, one line for each, so the AI doesn't quiz on them.

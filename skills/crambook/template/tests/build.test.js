@@ -31,6 +31,12 @@ test('each mistake is named where it is', async t => {
   for (const [where, what] of [['topic open body', '<b> is still open'], ['topic twice', 'twice'], ['topic half', 'term 1 must be'], ['topic gap sum', 'a value is missing'], ['question bracket', 'Put a space'], ['question empty', 'empty answer'], ['question entity', 'plain text'], ['question around text', '<b> is never closed'], ['question nine', 'more than 8'], ['question tag option 1', 'never closed|shows nothing'], ['question gone', 'does not point at an option'],
     ['question tiny', 'power of ten'], ['question wide', 'tol'], ['question pair row 1', 'is empty'], ['question points point 1', 'is empty'], ['drill d', 'a value is missing']]) assert.match(r.said, new RegExp(`ERROR  ${where}[^\\n]*(${what})`), where);
 });
+test('tags and signs that a browser would silently change are found, and right ones pass', async t => {
+  const r = await build(t, { questions: [mcq('field', ['&lt;p&gt;', '<input type="text">', 'c']), fill('raw', '<input type="[[text]]">', { code: 'html' }), fill('sign', 'free(&copy); [[x]]', { code: 'c' }), mcq('url', ['a?b=1&section=2', 'b', 'c'])] });
+  assert.equal(r.ok, false); for (const [where, what] of [['question field option 2', 'real <input>'], ['question raw text', 'write < as &lt;'], ['question sign text', '"&copy"'], ['question url option 1', '"&section"']]) assert.match(r.said, new RegExp(`ERROR  ${where}[^\\n]*(${what})`), where);
+  const ok = await build(t, { questions: [mcq('field', ['&lt;p&gt;', '&lt;input type="text"&gt;', 'AT&T &notin; R&D']), fill('raw', '&lt;input type="[[text]]"&gt; [[<b>x</b>]]', { code: 'html' }), fill('sign', 'lock(&lock); a &amp;&amp; [[b]]; x &lt; 3', { code: 'c' }), mcq('two', ['Line one.<br>Line two.', 'b', 'c'])] });
+  assert.ok(ok.ok, ok.said);
+});
 test('a course file with the wrong shape is explained, not a crash', async t => {
   const r = await build(t, { course: { ...COURSE, chapters: undefined, papers: null, name: '' } }); assert.equal(r.ok, false);
   for (const what of ['needs chapters', 'needs papers', 'has no name']) assert.match(r.said, new RegExp(`ERROR  course: ${what}`)); assert.doesNotMatch(r.said, /TypeError|at file:/);

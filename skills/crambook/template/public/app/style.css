@@ -252,7 +252,7 @@ th.n, td.n { text-align: end; font-variant-numeric: tabular-nums; padding-right:
 
 /* ---------- code ---------- */
 .code:not(.blanks) { border-radius: 12px; background: var(--code); color: var(--code-ink); overflow: hidden; }
-.codehead { display: flex; justify-content: space-between; padding: 8px 16px 0; font-size: .875rem; color: #a7aec0; } .copy { color: inherit; padding: 2px 4px; } @media (hover: hover) { .copy:hover { color: #fff; } }
+.codehead { display: flex; justify-content: space-between; padding: 8px 16px 0; font-size: .875rem; color: #a7aec0; } .copy { color: inherit; position: relative; padding: 10px 14px; margin: -8px -10px; } @media (hover: hover) { .copy:hover { color: #fff; } }
 .code pre { margin: 0; padding: 8px 16px 14px; overflow-x: auto; font: .9375rem/1.6 var(--mono); }
 .code i { font-style: normal; } .t-k { color: #9db8ff; } .t-s { color: #9fe0b4; } .t-c { color: #8d95a8; } .t-n { color: #ffbf9b; }
 

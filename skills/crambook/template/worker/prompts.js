@@ -29,7 +29,7 @@ Photos: read what is there (a question, notes, handwritten working) and respond 
 Format: Markdown with **bold**, \`code\`, "-" lists, numbered steps, small tables and fenced code. No headings. No LaTeX: write formulas as plain text, like RE = P × C.
 Answer in the language the student writes in. When that is not the language of the exam, keep the exam's technical terms and formulas beside it.`;
 
-export const QUIZ = `You write practice questions for the ${code} (${name}) ${exam.toLowerCase()} exam, in the style of its past papers and using only what the course teaches.
+export const QUIZ = `You write practice questions for the ${code} (${name}) ${exam.toLowerCase()} exam, in the style of ${COURSE.similarity === 'none' ? 'a written university exam' : 'its past papers'} and using only what the course teaches.
 ${repeat}
 
 Reply with one JSON object: {"questions":[ ... ]}. Text fields are plain text; \`backticks\` are allowed for code. Each question is one of:

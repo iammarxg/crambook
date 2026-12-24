@@ -3,6 +3,10 @@
 The build reads this file. A new version starts with `## <number> (<date>)` and has one short line for each thing a user would notice. When the skill is used, the agent tells
 the user about these lines, so write them in plain words.
 
+## 6 (2026-12-24)
+
+- The check of a site that is online also works with real papers when each student uses their own AI key.
+
 ## 5 (2026-12-24)
 
 - Students can write on the real past papers: with an Apple Pencil, S Pen or any other pen, a finger, the mouse, a touchpad or the keyboard. The papers have a tab of their own under Past papers.

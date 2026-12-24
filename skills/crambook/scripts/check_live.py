@@ -43,7 +43,11 @@ async def main():
                     await p.wait_for_timeout(50)
                 await p.wait_for_timeout(200); seen += 1
                 if not await p.evaluate("!!document.querySelector('#main h1')?.textContent.trim() && (document.querySelector('.desk .leaf') || document.querySelector('#main').innerText.length > 60)"): bad.append(f'{at[0] or "home"}: the page is empty')
-                if '/originals/' in at[0] and await p.evaluate("(async () => { const d = await import(new URL('app/data.js', document.baseURI).href), o = d.originals.find(o => location.hash.endsWith('/' + o.id)), all = await Promise.all(o.pages.map(p => p.src ? true : fetch('course/papers/' + p.file, { method: 'HEAD' }).then(r => r.ok && /image/.test(r.headers.get('content-type'))))); return all.includes(false); })()"): bad.append(f'{at[0]}: a page of this paper is missing online')
+                if '/originals/' in at[0]:                                                  # every page of the paper, asked for from outside the site, whose security policy may forbid it
+                    files = await p.evaluate("(async () => (await import(new URL('app/data.js', document.baseURI).href)).originals.find(o => location.hash.endsWith('/' + o.id)).pages.filter(p => !p.src).map(p => 'course/papers/' + p.file))()")
+                    for f in files:
+                        r = await c.request.head(urljoin(BASE, f))
+                        if r.status != 200 or 'image' not in r.headers.get('content-type', ''): bad.append(f'{at[0]}: {f} is missing online')
             await c.close()
         if not topics: bad.append('home: no topics')
         await asyncio.gather(*[student() for _ in range(5)])

@@ -1,5 +1,5 @@
 {
- "version": 5,
+ "version": 6,
  "files": {
   "SKILL.md": "fe74bdef9972d1a1",
   "references/content-format.md": "bd8b26da420d9e05",
@@ -23,7 +23,7 @@
   "references/pictures/topics.jpg": "8f75660abd16a380",
   "references/writing.md": "ef7c98a40bfa40ae",
   "scripts/check_desk.py": "2b34ca3bc92f4b72",
-  "scripts/check_live.py": "4eeec8f0f7fdaeaa",
+  "scripts/check_live.py": "8fb2172255f02bbe",
   "scripts/check_motion.py": "240803ccf5d4da47",
   "scripts/check_phone.py": "a694379dd8fdf140",
   "scripts/check_scroll.py": "bd305bdf3eca7cd9",

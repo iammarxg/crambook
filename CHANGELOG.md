@@ -10,6 +10,8 @@ the user about these lines, so write them in plain words.
 - The answers to the questions on a page open beside it, and the paper with the writing on it can be saved as a PDF.
 - A script makes the pages from a PDF, scans or phone photos: it straightens them, takes the shadows out, and removes typed answers and handwriting.
 - Crambook knows what to do when the instructor said that something will not be asked in depth.
+- The light that glides after your pointer is now also in the topic list, in the search results and on the home page.
+- While you type in the search, its window changes height smoothly.
 
 ## 4 (2026-12-24)
 

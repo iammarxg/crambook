@@ -1,7 +1,7 @@
 // Home: how many past-paper marks you can already answer, then every topic in order.
 import { h, fill, icon, number, plural, turn, rtl } from './util.js';
 import { tick } from './ui.js';
-import { grow, relabel, roll } from './motion.js';
+import { follow, grow, relabel, roll } from './motion.js';
 import { course, chapters, ordered, topics, exams, marksOf, totalMarks, learnedMarks, learnedCount, isLearned, setLearned, mistakeList, round, LEVELS } from './data.js';
 
 export const marksTag = t => { const m = marksOf.get(t.id); return m >= 0.25 ? h('span.marks', { title: 'Average marks on past papers' }, h('mark', number(round(m) || 0.5)), round(m) === 1 ? ' mark' : ' marks') : null; };
@@ -16,7 +16,7 @@ export function home(root) {
       const box = h('button.tickbox', { role: 'checkbox', 'aria-label': `Learned: ${t.title}`, onclick: () => setLearned(t.id, !isLearned(t.id)) }, tick());
       return { t, box, li: h('li', box, h('a', { href: '#/learn/' + t.id }, h('span.topic-line', h('b', t.title), h('small', { html: t.sum })), h('span.topic-tags', h('span.level', { class: t.level }, LEVELS[t.level]), marksTag(t)))) };
     });
-    const el = turn(h('section.chapter', h('div.chapter-head', h('span.chapter-n', { 'aria-hidden': 'true' }, String(c.n)), h('h3', c.title), count, c.blurb ? h('p', c.blurb) : null), h('ul.topics', rows.map(r => r.li))), c.title, c.blurb, ...c.topics.map(t => `${t.title} ${t.sum}`));
+    const el = turn(h('section.chapter', h('div.chapter-head', h('span.chapter-n', { 'aria-hidden': 'true' }, String(c.n)), h('h3', c.title), count, c.blurb ? h('p', c.blurb) : null), follow(h('ul.topics', rows.map(r => r.li)), 'li')), c.title, c.blurb, ...c.topics.map(t => `${t.title} ${t.sum}`));
     return { el, paint() { const done = c.topics.filter(t => isLearned(t.id)).length; roll(count, `${done}/${c.topics.length}`); count.setAttribute('aria-label', `${done} of ${c.topics.length} learned`); el.classList.toggle('all', done === c.topics.length); rows.forEach(({ t, box, li }) => { const on = isLearned(t.id); box.setAttribute('aria-checked', String(on)); li.classList.toggle('done', on); }); } };
   });
 

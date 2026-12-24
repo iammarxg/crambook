@@ -30,7 +30,7 @@ From `app/motion.js`. They respect "reduce motion", and cope with being interrup
 | A box gets narrower or wider with the layout | `stretch(el, change)` |
 | A link or button gets other words that can't be known before | `relabel(el, change)` |
 | A number changes | `roll(el, value)` |
-| The pointer goes over the rows of a list | `light(list, row)`: one light for all rows, never a background that goes on and off in each |
+| The pointer goes over the rows of a list | `follow(list, 'li')`: one light for all rows, never a `:hover` background that goes on and off in each. Its colour and corners: `.your-list::after` in `style.css`. When keys move a mark too, as in the search, call `light(list, row)` where the mark moves |
 | Something that takes up space opens or closes | `show(el, true)` and `show(el, false)`, not `el.hidden` |
 | A number beside a word comes, changes or goes | `tally(el, value)`, so its neighbours make room smoothly |
 | The words of a button change | both in one `span.either`, and the class `second` on the button. It always has the width of the longer one |

@@ -9,6 +9,7 @@
 //   show(el, on)       opens or closes something that takes up space
 //   tally(el, value)   a number beside a word makes its room smoothly when it comes, changes or goes
 //   light(list, row)   one light for a whole list glides to the row under the pointer or the keys
+//   follow(list, rows) the light of a list goes after the pointer by itself. rows: what can light up in it, such as 'li'
 //   together(change)   the whole page fades to its new look at once (dark mode)
 // All of them do nothing extra when the student has asked their device for less motion.
 import { reduced, h } from './util.js';
@@ -96,11 +97,23 @@ export function tally(el, value) {
   rooms.set(el, room); room.onfinish = () => { el.textContent = rolled.get(el); };
 }
 
+// Where the light is concerns only the light. Without this, Chrome and Edge style every row of the list again for each step, which a slow laptop can't do in time. Only there: in Safari the light would stand still.
+if (navigator.userAgentData && globalThis.CSS?.registerProperty) for (const k of 'xywh') CSS.registerProperty({ name: '--lit-' + k, syntax: '<length>', inherits: false, initialValue: '0px' });
 /** It comes on where the first row is, and only from the second one on it glides, always from where it is right now. row null: it goes out. anew: the list opens again. */
 export function light(list, row, anew) {
-  if (!row || anew) list.classList.remove('lit'); if (anew) for (const k of 'xywh') list.style.removeProperty('--lit-' + k); if (!row) return;
-  for (const [k, v] of Object.entries({ x: row.offsetLeft, y: row.offsetTop, w: row.offsetWidth, h: row.offsetHeight })) list.style.setProperty('--lit-' + k, v + 'px');
-  if (!list.classList.contains('lit')) { void getComputedStyle(list, '::after').transform; list.classList.add('lit'); }
+  const { style, classList } = list; classList.add('lights'); if (anew) for (const k of 'xywh') style.removeProperty('--lit-' + k);
+  const on = !!row && (classList.contains('lit') || (!!style.getPropertyValue('--lit-w') && getComputedStyle(list, '::after').opacity > .05));       // one that is still going out turns back
+  classList.toggle('lit', on); if (!row) return;
+  let x = 0, y = 0; for (let n = row; n && n !== list; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; }          // a row can lie deeper, in a chapter
+  for (const [k, v] of Object.entries({ x, y, w: row.offsetWidth, h: row.offsetHeight })) style.setProperty('--lit-' + k, v + 'px');
+  if (!on) { void getComputedStyle(list, '::after').transform; classList.add('lit'); }
+}
+export function follow(list, rows) {
+  let at = null; const to = row => light(list, at = row), over = e => { const row = e.pointerType !== 'touch' && e.target.closest(rows); if (row) to(row); };   // between two rows it stays on the last one
+  for (const type of ['pointerover', 'pointermove']) list.addEventListener(type, over);                 // over: also when the list scrolls under a pointer that stays where it is
+  list.addEventListener('pointerleave', () => to(null));
+  list.addEventListener('transitionend', e => { if (at && e.propertyName === 'grid-template-rows') to(at.closest('[inert]') ? null : at); });         // a chapter opened or closed, so its row may be elsewhere now
+  return list;
 }
 
 let fade = null;

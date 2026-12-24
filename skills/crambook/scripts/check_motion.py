@@ -79,6 +79,13 @@ async def main():
             except Exception as e: results.append((False, run.__name__, 'stopped: ' + str(e).split('\n')[0][:140]))
             await c.close()
 
+        async def over(p, check, name, box, rows):
+            """The pointer goes from the first row that can be seen to the last one, and the one light of the list has to glide along."""
+            at = await p.evaluate("""([box, rows]) => { const b = [...document.querySelectorAll(box)].find(e => e.getClientRects().length); if (!b) return []; b.scrollIntoView({ block: 'nearest' });
+                return [...b.querySelectorAll(rows)].map(e => { const r = e.getBoundingClientRect(); return [e, r.left + r.width / 2, r.top + r.height / 2]; }).filter(([e, x, y]) => e.contains(document.elementFromPoint(x, y))).map(([, x, y]) => [x, y]); }""", [box, rows])
+            if len(at) < 2: skipped.append(name); return
+            await p.mouse.move(*at[0]); await p.wait_for_timeout(350); await check(name, lambda: p.mouse.move(*at[-1]), ('light', box), ('same', box)); await p.mouse.move(2, 2); await p.wait_for_timeout(250)
+
         async def tabs(p, go, check):
             await go('practice')
             for v in ('drills', 'cards', 'mistakes', 'questions'):
@@ -86,7 +93,7 @@ async def main():
             await check('next question', '.stage-foot .btn', ('enter', '.stage .q'), ('same', '.dots button'))
             await check('new set', '.setup-go .btn', ('enter', '.stage .q'))
             await check('dropdown opens', '.setup .select-btn', ('enter', '.select.open .menu'), ('turn', '.setup .select .i-chev'))
-            at = await p.evaluate("[...document.querySelectorAll('.setup .select.open [role=option]')].slice(0, 5).map(e => { const r = e.getBoundingClientRect(); return [r.left + 60, r.top + r.height / 2]; })"); await p.mouse.move(*at[0]); await p.wait_for_timeout(350); await check('pointer goes down a dropdown', lambda: p.mouse.move(*at[-1]), ('light', '.setup .select.open .menu'), ('same', '.setup .select.open .menu')); await p.mouse.move(2, 2)
+            await over(p, check, 'pointer goes down a dropdown', '.setup .select.open .menu', '[role=option]')
             await check('tick a box in a dropdown', '.setup .select.open [role=option]:nth-child(3)', ('color', '.setup .select.open [role=option]:nth-child(3) .tick'), ('same', '.setup .select.open .menu'))
             await check('dropdown closes', '.setup .select-btn', ('leave', '.setup .select .menu'), ('turn', '.setup .select .i-chev'))
             await p.evaluate("document.querySelector('.dots button:last-child').click()"); await p.wait_for_timeout(350); await check('see the result', '.stage-foot .btn', ('enter', '.result'))
@@ -100,8 +107,10 @@ async def main():
             await go('home')
             TICK = await p.evaluate("document.querySelector('.topics li:has(.marks) .tickbox') ? '.topics li:has(.marks) .tickbox' : '.topics .tickbox'")   # one that counts: a topic without marks doesn't move the bar
             await check('tick a topic', TICK, ('glide', '.progress a > span > span'), ('same', '.topics li'), ('same', '.home-go .btn'), ('same', '.strip-said b'))
+            await over(p, check, 'pointer goes down the topics on the home page', '.topics', 'li')
             await check('home to learn', '.nav a[data-view=learn]', ('glide', '.nav-mark'), ('glide', '.top'), ('enter', '.topic'))
             await check('next topic', '.prevnext .next', ('same', '.side .toc'), ('enter', '.topic'))
+            await over(p, check, 'pointer goes down the topic list', '.side .toc', '.toc-ch > .dis-btn, .toc-ch.open li')
             await check('open a chapter', '.side .toc-ch:last-child .dis-btn', ('glide', '.side .toc-ch:last-child .dis-body'), ('turn', '.side .toc-ch:last-child .i-chev'))
             await check('mark as learned', '.learn-btn', ('color', '.learn-btn'), ('stay', '.learn-btn')); await check('tick in the topic list', '.side .toc li:has([aria-current]) .tickbox', ('color', '.side .toc li:has([aria-current]) .tick'), ('same', '.side .toc li:has([aria-current])'))
             await check('learn to papers', '.nav a[data-view=papers]', ('glide', '.nav-mark'), ('enter', '.paper-list, main .empty'))
@@ -130,7 +139,9 @@ async def main():
             eq, cov = '[data-is=Equations]', '[data-is=Cover]'; await p.evaluate("document.querySelectorAll('.switch').forEach(s => s.dataset.is = s.textContent.split(' ')[0])")
             if await p.locator(eq).count(): await check('equations only', eq, ('glide', '[data-is=Equations] .thumb'), ('enter', '.sheet section')); await check('cover equations', cov, ('color', '.sheet li')); await check('uncover equations', cov, ('color', '.sheet li')); await check('all points again', eq, ('glide', '[data-is=Equations] .thumb'), ('enter', '.sheet section'))
             await check('cover the points', cov, ('glide', '[data-is=Cover] .thumb'), ('color', '.sheet li')); await check('show one point', '.sheet li', ('color', '.sheet li')); await check('uncover', cov, ('color', '.sheet li:nth-child(2)'))
-            await check('search opens', '.search-btn', ('enter', 'dialog.finder')); await check('search closes', lambda: p.keyboard.press('Escape'), ('leave', 'dialog.finder'))
+            await check('search opens', '.search-btn', ('enter', 'dialog.finder'))
+            if await p.locator('.finder li').count() > 2: await check('arrow keys in the search', lambda: p.keyboard.press('ArrowDown'), ('light', '.finder ul')); await over(p, check, 'pointer goes down the results', '.finder ul', 'li'); await check('fewer results in the search', lambda: p.keyboard.type('zzz'), ('glide', '.finder ul')); await p.fill('.finder input', ''); await p.wait_for_timeout(300)          # with words in it, the first Escape only empties the field
+            await check('search closes', lambda: p.keyboard.press('Escape'), ('leave', 'dialog.finder'))
             await go('papers'); paper = await p.locator('.paper .btn').count()
             if paper:
                 await p.evaluate("location.hash = document.querySelector('.paper .btn').getAttribute('href')"); await p.wait_for_timeout(400)

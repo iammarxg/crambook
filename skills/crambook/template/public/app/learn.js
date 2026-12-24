@@ -5,7 +5,7 @@ import { mine as language, course, chapters, ordered, topicOf, chapterOf, questi
 import { mount } from './question.js';
 import { firstSteps } from './kit.js';
 import { ai, askAbout } from './ai.js';
-import { enter, grow } from './motion.js';
+import { enter, follow, grow } from './motion.js';
 import { marksTag } from './home.js';
 import { drillBox } from './practice.js';
 
@@ -15,7 +15,7 @@ function contents() {
     const count = h('span.toc-n'), rows = c.topics.map(t => ({ t, a: h('a', { href: '#/learn/' + t.id }, t.title), box: h('button.tickbox', { role: 'checkbox', 'aria-label': `Learned: ${t.title}`, onclick: () => setLearned(t.id, !isLearned(t.id)) }, tick()) }));
     return { c, count, rows, dis: disclosure([h('span.toc-title', c.title), count], h('ul', rows.map(r => h('li', r.a, r.box))), { cls: 'toc-ch' }) };
   });
-  return { el: turn(h('nav.toc', { 'aria-label': 'Topics' }, list.map(x => x.dis)), ...ordered.map(t => t.title)), ticks() { for (const { c, count, rows } of list) { count.textContent = `${c.topics.filter(x => isLearned(x.id)).length}/${c.topics.length}`; for (const r of rows) r.box.setAttribute('aria-checked', String(isLearned(r.t.id))); } },
+  return { el: follow(turn(h('nav.toc', { 'aria-label': 'Topics' }, list.map(x => x.dis)), ...ordered.map(t => t.title)), '.toc-ch > .dis-btn, li'), ticks() { for (const { c, count, rows } of list) { count.textContent = `${c.topics.filter(x => isLearned(x.id)).length}/${c.topics.length}`; for (const r of rows) r.box.setAttribute('aria-checked', String(isLearned(r.t.id))); } },
     paint(t) { this.ticks(); for (const { c, rows, dis } of list) { for (const r of rows) r.t === t ? r.a.setAttribute('aria-current', 'page') : r.a.removeAttribute('aria-current'); if (c.id === t.ch) dis.toggle(true); } } };
 }
 

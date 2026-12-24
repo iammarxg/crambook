@@ -2,7 +2,7 @@ import { h, fill, icon, $, $$, plain, go, number, turn, roomy } from './util.js'
 import { course, chapters, topics, ordered, chapterOf, isLearned, marksOf, learnedMarks, totalMarks, round, LEVELS } from './data.js';
 import { ai, setupAI, toggleAI, closeAI, setPage, askPlain, joinLink } from './ai.js';
 import { home } from './home.js';
-import { enter, together, roll } from './motion.js';
+import { enter, grow, light, roll, together } from './motion.js';
 import { learn } from './learn.js';
 import { practice } from './practice.js';
 import { papers } from './papers.js';
@@ -96,9 +96,9 @@ function finder() {
     rows.forEach((r, i) => { r.el.id = `found-${i}`; r.el.addEventListener('click', () => pick(i)); r.el.addEventListener('pointermove', () => { if (at !== i) mark(i); }); });
     list.replaceChildren(...(rows.length ? rows.map(r => r.el) : [h('li.none', 'Nothing matches. Try another word.')])); mark(0);
   };
-  const mark = i => { at = i; rows.forEach((r, k) => r.el.setAttribute('aria-selected', String(k === i))); rows[i]?.el.scrollIntoView({ block: 'nearest' }); rows[i] ? input.setAttribute('aria-activedescendant', `found-${i}`) : input.removeAttribute('aria-activedescendant'); };
+  const mark = i => { at = i; rows.forEach((r, k) => r.el.setAttribute('aria-selected', String(k === i))); light(list, rows[i]?.el); rows[i]?.el.scrollIntoView({ block: 'nearest' }); rows[i] ? input.setAttribute('aria-activedescendant', `found-${i}`) : input.removeAttribute('aria-activedescendant'); };
   const pick = i => { box.close(); rows[i]?.run(); };
-  input.addEventListener('input', paint);
+  input.addEventListener('input', () => grow(list, paint));
   input.addEventListener('keydown', e => { if (e.isComposing) return; if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (rows.length) mark((at + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length); } if (e.key === 'Enter') { e.preventDefault(); pick(at); } });
   document.body.append(box); box.showModal(); paint();
 }

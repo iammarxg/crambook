@@ -75,12 +75,13 @@ Three curves: `--ease: cubic-bezier(.2,.7,.2,1)` for everything that moves, `--f
 | Dialog | rises 10px and fades, .2s and .22s. The same way back in every browser |
 | Number on a tab | makes its room and fades in, .24s |
 | Words of a button | the old one leaves up, the new one comes from below, .2s. The button keeps its width |
+| Results in the search | the window goes to its new height, .24s, while the light glides back to the first one |
 | Message at the bottom (toast) | rises 14px, .25s |
 | Dark mode | the whole page fades at once .24s while the sun turns into the moon .35s |
 | Zoom on a real paper | follows the fingers; a button or a double tap takes .26s. The spot under the fingers never moves |
 | Answers beside a paper | slide in .28s, and the paper makes room |
 | Progress on the home page | grows from the left .7s |
-| Pointer over a dropdown or menu | one light for the whole list glides to the row, .24s, and turns back when the pointer does. The words brighten in .2s, `--follow` |
+| Pointer over the rows of a list (dropdown, menu, topic list, search, home page) | one light for the whole list glides to the row, .24s, and turns back when the pointer does. The words brighten in .2s, `--follow` |
 | Hover elsewhere | colours only, .15s. Nothing lifts, grows or glows |
 | Press | the button goes down 1px |
 

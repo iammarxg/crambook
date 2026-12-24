@@ -28,12 +28,16 @@ From `app/motion.js`. They respect "reduce motion", and cope with being interrup
 | A box gets taller or shorter (an answer, more questions) | `grow(box, change)`, so what is below slides down |
 | Things move sideways because the layout changed | `glide([els], change)` |
 | Something that takes up space opens or closes | `show(el, true)` and `show(el, false)`, not `el.hidden` |
+| A number beside a word comes, changes or goes | `tally(el, value)`, so its neighbours make room smoothly |
+| The words of a button change | both in one `span.either`, and the class `second` on the button. It always has the width of the longer one |
 | The whole page changes its look | `together(change)`. It switches off every other animation while it runs, so give a control that should still move its own `view-transition-name`, like the sun and moon |
 
 And in `style.css`:
 
 - Menus, dialogs and floating bars fade and move **both ways**. Closed, they are `display: none`, with
   `transition: ..., display .2s allow-discrete` and `@starting-style`. `display: none` without that makes them vanish at once.
+- **Every browser closes differently.** Firefox cannot fade to `display: none` at all: a new pop-up needs a line in the `-moz-appearance` block of `style.css`. Safari and Firefox take a closing `<dialog>` away at once: `ui.js` holds every
+  `dialog.box` until it has moved out. `check_motion.py` also closes a window and a menu in those two.
 - Arrows turn with `var(--turn)`, back as well as forward. Selected states fade (`background-color`, `color`).
 - A transition belongs on the element's normal rule, not only on the rule for its "on" state. Otherwise it only
   works in one direction.

@@ -3,7 +3,7 @@ import { h, fill, icon, shuffle, store, plural, number, random, plain, go, turn,
 import { select, multi, field, segmented, toggle, toast } from './ui.js';
 import { course, chapters, topics, questions, drills, exams, cards, cardBox, isDue, rateCard, mistakeList, weakTopics, topicOf, lastAnswer, TYPE_NAMES } from './data.js';
 import { mount, fromAI } from './question.js';
-import { enter, grow } from './motion.js';
+import { enter, grow, tally } from './motion.js';
 import { ai, writeQuestions, askAbout, askPlain } from './ai.js';
 
 export function practice(root, [tab]) {
@@ -14,7 +14,7 @@ export function practice(root, [tab]) {
   const tabs = segmented({ label: 'Kind of practice', options, value: now, onchange: v => go('practice/' + v) });
   const paint = () => { body.replaceChildren(); view = { questions: quizView, drills: drillView, cards: cardView, mistakes: mistakeView }[now](body) || {}; };
   root.append(h('h1', 'Practice'), tabs, body); paint();
-  return { title: 'Practice', key: e => view.key?.(e), context: () => view.context?.(), progress: () => { const c = $('.count', tabs); if (c) c.textContent = mistakeList().length || ''; view.paint?.(); },
+  return { title: 'Practice', key: e => view.key?.(e), context: () => view.context?.(), progress: () => { const c = $('.count', tabs); if (c) tally(c, mistakeList().length || ''); view.paint?.(); },
     // the tabs stay, so the pill slides; the content comes in from the side of the tab
     update([to]) { to = known(to); if (to === now) return true; const side = Math.sign(place(to) - place(now)); now = to; tabs.set(to); paint(); for (const el of body.children) enter(el, { x: side * 20 }); return true; } };
 }
@@ -81,13 +81,13 @@ function quizView(root) {
   const topic = topicPicker({ value: old.topics, onchange: save });
   const from = multi({ label: 'From', all: 'Everything', noun: 'choice', value: old.from, onchange: save, options: [...places.map(([value, label]) => ({ value, label, group: 'Where it was asked' })), ...RESULTS.map(([value, label]) => ({ value, label, group: 'Your last answer' }))] });
   const type = multi({ label: 'Type', all: 'All types', noun: 'type', value: old.types, onchange: save, options: Object.entries(TYPE_NAMES).filter(([t]) => questions.some(q => q.type === t)).map(([value, label]) => ({ value, label })) });
-  const stage = h('div'), note = h('span.muted'), start = h('button.btn', { onclick: () => run() }); let view = {};
+  const stage = h('div'), note = h('span.muted'), start = h('button.btn', { onclick: () => run() }, ai.on ? h('span.either', h('span', 'New set'), h('span', 'Write my questions')) : 'New set'); let view = {};
   // Ticks of one kind add up, and the kinds narrow each other: (2023 or 2024) and (not answered yet or wrong)
   const pool = () => {
     const t = topic.value, k = type.value, f = from.value, where = f.filter(v => places.some(p => p[0] === v)), how = f.filter(v => !where.includes(v)), ok = (list, v) => !list.length || list.includes(v);
     return questions.filter(q => ok(t, q.topic) && ok(k, q.type) && ok(where, origin(q)) && ok(how, result(q)));
   };
-  function paint() { const n = pool().length; note.textContent = set.ai ? `New questions in the style of the ${exams.length ? 'past papers' : 'exam'}${+set.count > 10 ? ', 10 at a time' : ''}` :`${plural(n, 'question')} to draw from`; start.textContent = set.ai ? 'Write my questions' : 'New set'; start.disabled = !set.ai && !n; source.classList.toggle('off', set.ai); source.inert = set.ai; }
+  function paint() { const n = pool().length; note.textContent = set.ai ? `New questions in the style of the ${exams.length ? 'past papers' : 'exam'}${+set.count > 10 ? ', 10 at a time' : ''}` :`${plural(n, 'question')} to draw from`; start.classList.toggle('second', set.ai); start.disabled = !set.ai && !n; source.classList.toggle('off', set.ai); source.inert = set.ai; }
   const source = field('From', from);
   root.append(h('div.setup', field('Topic', topic), source, field('Type', type),
     field('How many', select({ label: 'How many', value: set.count, options: ['5', '10', '20'].map(v => ({ value: v, label: v })), onchange: v => { set.count = v; save(); } })),

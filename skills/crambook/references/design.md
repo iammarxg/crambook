@@ -72,7 +72,9 @@ Two curves: `--ease: cubic-bezier(.2,.7,.2,1)` for everything that moves, and `-
 | Change of page | fades in, .22s |
 | Flashcard | turns over in .5s |
 | AI panel | slides in from the right .28s, the page makes room |
-| Dialog | rises 10px and fades, .2s and .22s |
+| Dialog | rises 10px and fades, .2s and .22s. The same way back in every browser |
+| Number on a tab | makes its room and fades in, .24s |
+| Words of a button | the old one leaves up, the new one comes from below, .2s. The button keeps its width |
 | Message at the bottom (toast) | rises 14px, .25s |
 | Dark mode | the whole page fades at once .24s while the sun turns into the moon .35s |
 | Progress on the home page | grows from the left .7s |

@@ -8,6 +8,7 @@ Kinds of check:
   glide   something that stays on screen moves or resizes: there must be steps between the start and the end
   enter   something new fades or grows in
   leave   something that goes away can be seen going
+  stay    it does not move at all, although something beside it changes
   same    the element is still the same one afterwards (a rebuilt element can never animate from its old state)
 Controls that this course does not have are listed as not checked, and so is the AI when it is off. Exits with 1 when something jumps.
 """
@@ -37,6 +38,7 @@ def judge(kind, frames, sel, before):
     seen = [f[sel] for f in frames]; got = [s for s in seen if s]
     if not got: return False, 'was never on screen'
     if kind == 'same': return got[-1]['same'], 'was rebuilt'
+    if kind == 'stay': far = max(abs(got[-1][k] - (before.get(sel) or got[0])[k]) for k in 'xy'); return far <= 2, f'was pushed {far:.0f} px'
     if kind in ('color', 'turn'):
         if kind == 'turn': n = len({s['turn'] for s in got}) - 2; return n >= 2, f'{max(n, 0)} steps'
         n = len({s['color'] for s in got}) - 2; return n >= 1, f'{max(n, 0)} steps'
@@ -54,8 +56,8 @@ def judge(kind, frames, sel, before):
 async def main():
     async with async_playwright() as pw:
         browser = await pw.chromium.launch(); results, skipped = [], []
-        async def group(run, width=1280):
-            c = await browser.new_context(viewport={'width': width, 'height': 860}, has_touch=width < 700); c.set_default_timeout(6000); await stand_in.ai(c)
+        async def group(run, width=1280, b=None):
+            c = await (b or browser).new_context(viewport={'width': width, 'height': 860}, has_touch=width < 700); c.set_default_timeout(6000); await stand_in.ai(c)
             p = await c.new_page(); await p.add_init_script(REC); p.on('pageerror', lambda e: results.append((False, 'page error', str(e)[:150])))
             async def open_(hash_): await p.goto(BASE + '#/' + hash_); await stand_in.until(p, "document.querySelector('#main')?.childElementCount > 0 && document.documentElement.dataset.ai"); await p.wait_for_timeout(450)
             async def check(name, action, *watch, ms=520):
@@ -145,7 +147,7 @@ async def main():
             if not await share.count(): skipped.append('sharing a chat (needs Cloudflare and a key)')
             else: await share.click(); await p.wait_for_timeout(300); await check('share a chat', '.ai-head .select.open .item', ('enter', '.room'), ms=1200); await p.evaluate("document.querySelector('.ai-head > .icon-btn').click()"); await p.wait_for_timeout(300)
             await check('AI panel closes', '.ai-head > .icon-btn:last-child', ('glide', '.ai'), ('glide', '.topic'))
-            await go('practice'); await check('write with AI', '.switch', ('glide', '.switch .thumb'), ('same', '.setup .field:nth-child(2)'))
+            await go('practice'); await check('write with AI', '.switch', ('glide', '.switch .thumb'), ('same', '.setup .field:nth-child(2)'), ('stay', '.setup-go .switch'), ('stay', '.practice-body > div:last-child'))
             await check('AI writes a set', '.setup-go .btn', ('enter', '.practice-body > div:last-child > *')); await p.wait_for_selector('.stage .q', timeout=30000)
         async def phone(p, go, check):
             await go('home'); await check('phone tab bar', '.tabbar a[data-view=learn]', ('glide', '.tabbar .nav-mark'), ('enter', '.topic'))
@@ -153,6 +155,13 @@ async def main():
 
         groups = [group(tabs), group(pages), group(questions), group(boxes), group(ai), group(phone, 390)]
         for i in range(0, len(groups), 3): await asyncio.gather(*groups[i:i + 3])      # three at a time, so frames are not lost
+        for name in ('webkit', 'firefox'):                                  # Safari and Firefox close things in their own way
+            try: other = await getattr(pw, name).launch()
+            except Exception: skipped.append(f'closing in {name} (playwright install {name})'); continue
+            async def closing(p, go, check, name=name):
+                await go('sheet'); await p.evaluate("document.querySelector('.search-btn').click()"); await p.wait_for_timeout(400); await check(f'{name}: search closes', lambda: p.keyboard.press('Escape'), ('leave', 'dialog.finder'))
+                if await p.locator('.sheet-tools .select-btn').count(): await p.click('.sheet-tools .select-btn'); await p.wait_for_timeout(350); await check(f'{name}: dropdown closes with Escape', lambda: p.keyboard.press('Escape'), ('leave', '.sheet-tools .menu'))
+            await group(closing, b=other); await other.close()
         await browser.close()
         bad = [r for r in results if not r[0]]
         for _, name, why in bad: print(f'JUMPS  {name}: {why}')

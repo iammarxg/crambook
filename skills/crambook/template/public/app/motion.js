@@ -4,6 +4,7 @@
 //   grow(box, change)  runs change(), then the box moves smoothly to its new height
 //   glide(els, change) runs change(), then each element slides over from where it was
 //   show(el, on)       opens or closes something that takes up space
+//   tally(el, value)   a number beside a word makes its room smoothly when it comes, changes or goes
 //   together(change)   the whole page fades to its new look at once (dark mode)
 // All of them do nothing extra when the student has asked their device for less motion.
 import { reduced } from './util.js';
@@ -49,6 +50,16 @@ export function show(el, on) {
   const move = el.animate(on ? [height ? now : shut, open] : [now, shut], { duration: 200, easing: EASE });
   showing.set(el, { on, move });
   move.onfinish = () => { showing.delete(el); el.hidden = !on; };
+}
+
+/** el: a .count. '' takes the number away. */
+export function tally(el, value) {
+  const text = String(value); if ((el.next ?? el.textContent) === text) return; el.next = text;
+  const from = el.offsetWidth, before = from ? getComputedStyle(el).marginLeft : '0px', solid = from ? getComputedStyle(el).opacity : 0; el.room?.cancel();
+  if (text) el.textContent = text; if (!can(el.parentElement)) { el.textContent = text; return; }
+  const to = text ? el.offsetWidth : 0, after = text ? getComputedStyle(el).marginLeft : '0px';
+  el.room = el.animate([{ width: from + 'px', marginLeft: before, opacity: solid }, { width: to + 'px', marginLeft: after, opacity: text ? 1 : 0 }], { duration: 240, easing: EASE });
+  el.room.onfinish = () => { el.textContent = el.next; };
 }
 
 let fade = null;

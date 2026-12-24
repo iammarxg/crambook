@@ -1,5 +1,5 @@
 // Controls: dropdown, dropdown with tick boxes, menu, disclosure, segmented control, switch, dialog, toast.
-import { h, icon, plural, rtl, way, $, $$ } from './util.js';
+import { h, icon, plural, rtl, way, reduced, $, $$ } from './util.js';
 import { grow } from './motion.js';
 import { floor } from './keyboard.js';
 
@@ -50,6 +50,7 @@ function listbox({ label, rows, many, compact, start, pick }) {
   function show() {
     if (button.disabled) return;
     place(button, menu, many ? 460 : 380); open = true; root.classList.add('open'); button.setAttribute('aria-expanded', 'true');
+    if (document.activeElement !== button) button.focus({ preventScroll: true });          // Safari does not focus a button that is clicked, and then the arrow keys do nothing
     mark(Math.max(0, start())); away.on();
   }
   function hide() { if (!open) return; open = false; root.classList.remove('open'); button.setAttribute('aria-expanded', 'false'); button.removeAttribute('aria-activedescendant'); away.off(); }
@@ -184,6 +185,14 @@ export function confirmBox(title, text, yes) {
     box.addEventListener('close', () => done(false));
   });
 }
+/* Safari and Firefox take a closing dialog, and the dim page behind it, off the screen at once. There it is held until it has moved out. After that it is display: none, as phones.md asks. */
+if (!CSS.supports('overlay', 'auto')) document.addEventListener('beforetoggle', e => {
+  const box = e.target; if (!box.matches?.('dialog.box')) return;
+  box.out?.cancel(); box.style.display = ''; if (e.newState !== 'closed' || reduced()) return;
+  const now = getComputedStyle(box), boxShadow = `${now.boxShadow}, 0 0 0 200vmax rgb(12 14 20 / .45)`; box.style.display = 'block';
+  box.out = box.animate([{ opacity: now.opacity, transform: now.transform, boxShadow }, { opacity: 0, transform: 'translateY(10px) scale(.985)', boxShadow }], { duration: 200, easing: 'cubic-bezier(.2, .7, .2, 1)', fill: 'forwards' });
+  box.out.onfinish = () => { if (!box.open) box.style.display = ''; box.out.cancel(); };
+}, true);
 let timer;
 export function toast(text) { const t = $('#toast'); t.textContent = text; t.classList.add('on'); clearTimeout(timer); timer = setTimeout(() => t.classList.remove('on'), 3200); }
 

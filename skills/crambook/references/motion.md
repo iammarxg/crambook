@@ -26,7 +26,11 @@ From `app/motion.js`. They respect "reduce motion", and cope with being interrup
 |---|---|
 | New content takes the place of old | `enter(el, { x })`: `x` is `20` when going forward, `-20` going back, `{ y: 8 }` when there is no direction |
 | A box gets taller or shorter (an answer, more questions) | `grow(box, change)`, so what is below slides down |
-| Things move sideways because the layout changed | `glide([els], change)` |
+| Things move because the layout changed | `glide([els], change)`. What is hidden by it fades out where it was |
+| A box gets narrower or wider with the layout | `stretch(el, change)` |
+| A link or button gets other words that can't be known before | `relabel(el, change)` |
+| A number changes | `roll(el, value)` |
+| The pointer goes over the rows of a list | `light(list, row)`: one light for all rows, never a background that goes on and off in each |
 | Something that takes up space opens or closes | `show(el, true)` and `show(el, false)`, not `el.hidden` |
 | A number beside a word comes, changes or goes | `tally(el, value)`, so its neighbours make room smoothly |
 | The words of a button change | both in one `span.either`, and the class `second` on the button. It always has the width of the longer one |
@@ -42,6 +46,7 @@ And in `style.css`:
 - A transition belongs on the element's normal rule, not only on the rule for its "on" state. Otherwise it only
   works in one direction.
 - Two quick clicks end in the last state, without an error or a stuck class. `show()`, `grow()` and `together()` do this already. With `element.animate()` of your own, cancel the old one first.
+- **Chosen words never get bolder where they can wrap or push something.** Colour and background say it, or `-webkit-text-stroke`, which keeps their width.
 - Do not remove a control to turn it off. Dim it and set `inert`, so its neighbours stay where they are.
 
 ## What not to do

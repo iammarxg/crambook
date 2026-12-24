@@ -37,8 +37,8 @@ function topicPage(t) {
   const inside = contents(); inside.paint(t);
   const mobile = disclosure([h('span', `${ch.title}: ${t.title}`), h('span.toc-n', `${at + 1}/${ordered.length}`)], inside.el, { cls: 'toc-mobile' });
 
-  const learnBtn = h('button.btn.big.learn-btn', { 'aria-pressed': String(isLearned(t.id)), onclick: () => setLearned(t.id, !isLearned(t.id)) }, tick(), h('span'));
-  const paintBtn = () => { const on = isLearned(t.id); learnBtn.setAttribute('aria-pressed', String(on)); $('span:last-child', learnBtn).textContent = on ? 'Learned' : 'Mark as learned'; };
+  const learnBtn = h('button.btn.big.learn-btn', { 'aria-pressed': String(isLearned(t.id)), onclick: () => setLearned(t.id, !isLearned(t.id)) }, tick(), h('span.either', h('span', 'Mark as learned'), h('span', 'Learned')));
+  const paintBtn = () => learnBtn.setAttribute('aria-pressed', String(isLearned(t.id)));
   paintBtn();
 
   const text = () => `${t.title}\n${plain(t.sum)}\n${plain(t.body)}${t.first ? `\nCalculate first: ${plain(t.first.spot)} ${plain(firstSteps(t.first, true))}` : ''}\nKey points: ${t.keys.map(plain).join(' ')}`;

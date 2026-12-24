@@ -3,7 +3,7 @@ import { h, icon, esc, number, plain, inline, shuffle, photoData, turn, latin, r
 import { select, tick, toast, disclosure } from './ui.js';
 import { topicOf, paperOf, equationsFor, TYPE_NAMES, record, round } from './data.js';
 import { ai, gradeAnswer, askAbout } from './ai.js';
-import { enter, grow } from './motion.js';
+import { enter, grow, glide } from './motion.js';
 import { firstSteps } from './kit.js';
 import { BLANK, answersOf, checkBlank, checkNumber } from './check.js';
 
@@ -159,7 +159,7 @@ export function mount(q, { mode = 'practice', n = null, showTopic = true, equati
       if (!exam) actions.append(h('button.btn.ghost', { onclick: () => { inputs.forEach(i => { i.readOnly = true; }); given = '(I looked at the solution)'; close(null, 0, { bodies: [work] }); } }, 'Show the steps'));
       fillButton(() => q.parts.forEach((p, i) => { const typed = inputs[i].value.trim(); if (typed) mark(p, i); else { const v = number(Math.abs(p.answer) >= 1e4 ? Math.round(p.answer) : p.answer); inputs[i].value = v; if (v.length > 7) inputs.filter(b => Math.abs(b.getBoundingClientRect().left - inputs[i].getBoundingClientRect().left) < 2).forEach(b => { b.style.minWidth = Math.max(v.length + 3, parseFloat(b.style.minWidth) || 0) + 'ch'; }); inputs[i].readOnly = true; spots[i].classList.add('given'); enter(spots[i], { y: 6 }); } }), () => [work]);
       const first = q.first && topicOf.get(q.first === true ? q.topic : q.first)?.first;       // a hidden step: how to find it, without the numbers
-      if (first && !exam) actions.append(h('button.btn.ghost.first-btn', { onclick: e => { const b = e.currentTarget; grow(api.el, () => { b.remove(); tip.append(h('p', { html: first.spot }), h('div', { html: firstSteps(first) })); latin(tip); enter(tip, { y: 6 }); }); tip.focus({ preventScroll: true }); } }, 'What do I calculate first?'));
+      if (first && !exam) actions.append(h('button.btn.ghost.first-btn', { onclick: e => { const b = e.currentTarget; glide([actions], () => grow(api.el, () => { b.remove(); tip.append(h('p', { html: first.spot }), h('div', { html: firstSteps(first) })); latin(tip); enter(tip, { y: 6 }); }), 240); tip.focus({ preventScroll: true }); } }, 'What do I calculate first?'));
       typed(inputs);
       api.finish = () => {
         if (!exam && !api.answered()) { inputs[0].focus(); return toast('Type your result first.'); }

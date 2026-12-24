@@ -1,12 +1,15 @@
 // Home: how many past-paper marks you can already answer, then every topic in order.
 import { h, fill, icon, number, plural, turn, rtl } from './util.js';
 import { tick } from './ui.js';
+import { grow, relabel, roll } from './motion.js';
 import { course, chapters, ordered, topics, exams, marksOf, totalMarks, learnedMarks, learnedCount, isLearned, setLearned, mistakeList, round, LEVELS } from './data.js';
 
 export const marksTag = t => { const m = marksOf.get(t.id); return m >= 0.25 ? h('span.marks', { title: 'Average marks on past papers' }, h('mark', number(round(m) || 0.5)), round(m) === 1 ? ' mark' : ' marks') : null; };
 
 export function home(root) {
   const said = h('p.strip-said', { 'aria-live': 'polite' }), next = h('div.row.home-go'), hasPapers = totalMarks > 0;
+  // these stay, and only their words change, so nothing is built again when a topic is ticked
+  const got = h('b'), goOn = h('a.btn.big'), other = h('a.btn.ghost.big'), say = (link, href, ...words) => { const text = h('span', ...words); link.href = href; if (link.textContent !== text.textContent) relabel(link, () => fill(link, text)); };
 
   const lists = chapters.map(c => {
     const count = h('span.chapter-done'), rows = c.topics.map(t => {
@@ -14,18 +17,20 @@ export function home(root) {
       return { t, box, li: h('li', box, h('a', { href: '#/learn/' + t.id }, h('span.topic-line', h('b', t.title), h('small', { html: t.sum })), h('span.topic-tags', h('span.level', { class: t.level }, LEVELS[t.level]), marksTag(t)))) };
     });
     const el = turn(h('section.chapter', h('div.chapter-head', h('span.chapter-n', { 'aria-hidden': 'true' }, String(c.n)), h('h3', c.title), count, c.blurb ? h('p', c.blurb) : null), h('ul.topics', rows.map(r => r.li))), c.title, c.blurb, ...c.topics.map(t => `${t.title} ${t.sum}`));
-    return { el, paint() { const done = c.topics.filter(t => isLearned(t.id)).length; count.textContent = `${done}/${c.topics.length}`; count.setAttribute('aria-label', `${done} of ${c.topics.length} learned`); el.classList.toggle('all', done === c.topics.length); rows.forEach(({ t, box, li }) => { const on = isLearned(t.id); box.setAttribute('aria-checked', String(on)); li.classList.toggle('done', on); }); } };
+    return { el, paint() { const done = c.topics.filter(t => isLearned(t.id)).length; roll(count, `${done}/${c.topics.length}`); count.setAttribute('aria-label', `${done} of ${c.topics.length} learned`); el.classList.toggle('all', done === c.topics.length); rows.forEach(({ t, box, li }) => { const on = isLearned(t.id); box.setAttribute('aria-checked', String(on)); li.classList.toggle('done', on); }); } };
   });
 
   const paint = () => {
     const todo = ordered.find(t => !isLearned(t.id)), done = learnedCount(), wrong = mistakeList().length;
-    fill(said, hasPapers
-      ? ['The topics you have learned were worth ', h('b', number(round(learnedMarks(topics)))), ` of ${number(round(totalMarks))} marks on ${exams.length > 1 ? 'an average past paper' : 'the past paper'}.`]
-      : ['You have learned ', h('b', String(done)), ` of ${topics.length} topics.`]);
-    fill(next, todo ? h('a.btn.big', { href: '#/learn/' + todo.id }, done ? ['Continue with ', h('bdi', todo.title)] : 'Start with the first topic') : exams.length ? h('a.btn.big', { href: '#/papers' }, 'Sit a past paper') : h('a.btn.big', { href: '#/practice' }, 'Practise questions'),
-      wrong ? h('a.btn.ghost.big', { href: '#/practice/mistakes' }, `Fix ${plural(wrong, 'mistake')}`) : h('a.btn.ghost.big', { href: '#/sheet' }, 'Open the cram sheet'));
+    roll(got, hasPapers ? number(round(learnedMarks(topics))) : done);
+    grow(next, () => {
+      todo ? say(goOn, '#/learn/' + todo.id, ...(done ? ['Continue with ', h('bdi', todo.title)] : ['Start with the first topic'])) : exams.length ? say(goOn, '#/papers', 'Sit a past paper') : say(goOn, '#/practice', 'Practise questions');
+      wrong ? say(other, '#/practice/mistakes', `Fix ${plural(wrong, 'mistake')}`) : say(other, '#/sheet', 'Open the cram sheet');
+    });
     lists.forEach(l => l.paint());
   };
+  next.append(goOn, other);
+  fill(said, hasPapers ? ['The topics you have learned were worth ', got, ` of ${number(round(totalMarks))} marks on ${exams.length > 1 ? 'an average past paper' : 'the past paper'}.`] : ['You have learned ', got, ` of ${topics.length} topics.`]);
   root.append(h('div.home-top', h('h1', h('bdi', course.name), ` ${course.exam.toLowerCase()}`), said, next),
     h('section.home-topics', h('h2', 'Topics'), hasPapers ? h('p.muted', 'A ', h('mark', 'highlight'), ' means it was asked on a past paper. ', course.similarity === 'high' ? 'Exams in this course repeat a lot, so know those first.' : '') : null, lists.map(l => l.el)),
     course.credit ? h('p.credit', { dir: rtl(course.credit) }, course.credit) : '');

@@ -128,7 +128,7 @@ export function drillBox(drills, learn = false) {
 function drillView(root) {
   const blurb = h('p.muted'), pick = multi({ label: 'Calculation', all: 'All calculations', noun: 'calculation', value: [store.get('drill', drills[0].id)].flat(), options: drills.map(d => ({ value: d.id, label: d.title })), onchange: v => { store.set('drill', v); paint(); box.use(chosen()); } });
   const chosen = () => { const v = pick.value; return v.length ? drills.filter(d => v.includes(d.id)) : drills; };
-  const paint = () => { const list = chosen(), d = list[0]; if (list.length > 1) blurb.replaceChildren('A different one each time'); else { blurb.replaceChildren(d.blurb + '. ', h('a', { href: '#/learn/' + d.topic }, 'Read the topic')); turn(blurb, d.blurb); } };
+  const paint = () => { const list = chosen(), d = list[0], line = list.length > 1 ? h('span', 'A different one each time') : h('span', d.blurb + '. ', h('a', { href: '#/learn/' + d.topic }, 'Read the topic')); if (line.textContent === blurb.textContent) return; blurb.replaceChildren(line); if (list.length === 1) turn(blurb, d.blurb); enter(line); };
   const box = drillBox(chosen()); paint();
   root.append(h('div.setup', field('Calculation', pick), blurb), h('div.drill-stage', box));
   return { context: () => box.innerText };

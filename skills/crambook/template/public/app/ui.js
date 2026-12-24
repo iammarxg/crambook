@@ -1,6 +1,6 @@
 // Controls: dropdown, dropdown with tick boxes, menu, disclosure, segmented control, switch, dialog, toast.
 import { h, icon, plural, rtl, way, reduced, $, $$ } from './util.js';
-import { grow } from './motion.js';
+import { grow, light } from './motion.js';
 import { floor } from './keyboard.js';
 
 let uid = 0;
@@ -43,13 +43,13 @@ function listbox({ label, rows, many, compact, start, pick }) {
     if (g && g !== group) { group = g; menu.append(h('li.group', { role: 'presentation' }, h('bdi', g))); } menu.append(el);
   });
   function mark(i, scroll = true) {
-    rows[active]?.el.classList.remove('on'); active = i; rows[i]?.el.classList.add('on');
+    rows[active]?.el.classList.remove('on'); active = i; rows[i]?.el.classList.add('on'); light(menu, rows[i]?.el);
     button.setAttribute('aria-activedescendant', `${id}-${i}`);
     if (scroll) rows[i]?.el.scrollIntoView({ block: 'nearest' });
   }
   function show() {
     if (button.disabled) return;
-    place(button, menu, many ? 460 : 380); open = true; root.classList.add('open'); button.setAttribute('aria-expanded', 'true');
+    light(menu, null, true); place(button, menu, many ? 460 : 380); open = true; root.classList.add('open'); button.setAttribute('aria-expanded', 'true');
     if (document.activeElement !== button) button.focus({ preventScroll: true });          // Safari does not focus a button that is clicked, and then the arrow keys do nothing
     mark(Math.max(0, start())); away.on();
   }
@@ -122,11 +122,13 @@ export function menuButton(button, items, empty = 'Nothing here yet') {
   const away = outside(root, () => hide(false));
   const hide = focus => { if (!root.classList.contains('open')) return; root.classList.remove('open'); button.setAttribute('aria-expanded', 'false'); away.off(); if (focus) button.focus(); };
   const show = () => {
-    const list = items();
+    const list = items(); light(menu, null, true);
     menu.replaceChildren(...(list.length ? list.map((it, i) => h('li', { role: 'none', class: it.on ? 'now' : '' }, h('button.item', { role: 'menuitem', onclick: () => { hide(true); it.run(); } }, it.icon ? icon(it.icon, 18) : null, h('span', { dir: rtl(it.label) }, it.label, it.hint ? h('small', it.hint) : null)),
       it.remove ? h('button.remove', { 'aria-label': `Delete ${it.label}`, onclick: () => { it.remove(); grow(menu, show); const left = $$('.item', menu); (left[i] || left.at(-1) || button).focus(); } }, icon('trash', 16)) : null)) : [h('li.none', empty)]));
     place(button, menu); root.classList.add('open'); button.setAttribute('aria-expanded', 'true'); away.on();
   };
+  const rowOf = target => target?.closest?.('.menu > li:not(.none)');                        // the light follows the pointer, and rests on what has the focus
+  menu.addEventListener('pointermove', e => { const row = e.pointerType !== 'touch' && rowOf(e.target); if (row) light(menu, row); }); menu.addEventListener('pointerleave', () => light(menu, menu.contains(document.activeElement) ? rowOf(document.activeElement) : null)); menu.addEventListener('focusin', e => light(menu, rowOf(e.target)));
   button.setAttribute('aria-haspopup', 'menu'); button.setAttribute('aria-expanded', 'false');
   button.addEventListener('click', () => (root.classList.contains('open') ? hide() : show()));
   root.addEventListener('keydown', e => {

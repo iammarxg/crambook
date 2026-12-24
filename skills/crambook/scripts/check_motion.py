@@ -8,6 +8,7 @@ Kinds of check:
   glide   something that stays on screen moves or resizes: there must be steps between the start and the end
   enter   something new fades or grows in
   leave   something that goes away can be seen going
+  light   the one light of a list glides to another row
   stay    it does not move at all, although something beside it changes
   same    the element is still the same one afterwards (a rebuilt element can never animate from its old state)
 Controls that this course does not have are listed as not checked, and so is the AI when it is off. Exits with 1 when something jumps.
@@ -23,7 +24,7 @@ window.__rec = (selectors, ms) => {
   const find = s => { const all = [...document.querySelectorAll(s)]; return all.find(e => e.getClientRects().length) || all[0]; };
   const look = s => { const e = find(s); if (!e || !e.isConnected) return null; if (!first[s]) first[s] = e;
     const r = e.getBoundingClientRect(); let o = 1; for (let n = e; n && n.nodeType === 1; n = n.parentElement) { const c = getComputedStyle(n); o *= c.visibility === 'hidden' && n === e ? 0 : Number(c.opacity); }
-    const c = getComputedStyle(e), m = new DOMMatrix(c.transform); return { x: r.x, y: r.y, w: r.width, h: r.height, o: r.width && r.height ? o : 0, turn: Math.round(Math.atan2(m.b, m.a) * 57.3), color: c.color + c.backgroundColor, same: e === first[s] }; };
+    const c = getComputedStyle(e), m = new DOMMatrix(c.transform); return { x: r.x, y: r.y, w: r.width, h: r.height, o: r.width && r.height ? o : 0, turn: Math.round(Math.atan2(m.b, m.a) * 57.3), color: c.color + c.backgroundColor, same: e === first[s], light: new DOMMatrix(getComputedStyle(e, '::after').transform).f }; };
   return new Promise(done => { const step = () => { frames.push(Object.fromEntries(selectors.map(s => [s, look(s)]))); window.__vt ||= document.getAnimations().some(a => a.effect?.pseudoElement?.startsWith('::view-transition')); performance.now() - t0 < ms ? requestAnimationFrame(step) : done(frames); }; step(); });
 };"""
 
@@ -38,7 +39,8 @@ def judge(kind, frames, sel, before):
     seen = [f[sel] for f in frames]; got = [s for s in seen if s]
     if not got: return False, 'was never on screen'
     if kind == 'same': return got[-1]['same'], 'was rebuilt'
-    if kind == 'stay': far = max(abs(got[-1][k] - (before.get(sel) or got[0])[k]) for k in 'xy'); return far <= 2, f'was pushed {far:.0f} px'
+    if kind == 'light': n = between([s['light'] for s in got], 8); return bool(n) and n >= 3, 'did not follow the pointer' if n is None else f'jumped ({n} steps)'
+    if kind == 'stay': far = max(abs(got[-1][k] - (before.get(sel) or got[0])[k]) for k in 'xyw'); return far <= 2, f'was pushed or resized by {far:.0f} px'
     if kind in ('color', 'turn'):
         if kind == 'turn': n = len({s['turn'] for s in got}) - 2; return n >= 2, f'{max(n, 0)} steps'
         n = len({s['color'] for s in got}) - 2; return n >= 1, f'{max(n, 0)} steps'
@@ -84,6 +86,7 @@ async def main():
             await check('next question', '.stage-foot .btn', ('enter', '.stage .q'), ('same', '.dots button'))
             await check('new set', '.setup-go .btn', ('enter', '.stage .q'))
             await check('dropdown opens', '.setup .select-btn', ('enter', '.select.open .menu'), ('turn', '.setup .select .i-chev'))
+            at = await p.evaluate("[...document.querySelectorAll('.setup .select.open [role=option]')].slice(0, 5).map(e => { const r = e.getBoundingClientRect(); return [r.left + 60, r.top + r.height / 2]; })"); await p.mouse.move(*at[0]); await p.wait_for_timeout(350); await check('pointer goes down a dropdown', lambda: p.mouse.move(*at[-1]), ('light', '.setup .select.open .menu'), ('same', '.setup .select.open .menu')); await p.mouse.move(2, 2)
             await check('tick a box in a dropdown', '.setup .select.open [role=option]:nth-child(3)', ('color', '.setup .select.open [role=option]:nth-child(3) .tick'), ('same', '.setup .select.open .menu'))
             await check('dropdown closes', '.setup .select-btn', ('leave', '.setup .select .menu'), ('turn', '.setup .select .i-chev'))
             await p.evaluate("document.querySelector('.dots button:last-child').click()"); await p.wait_for_timeout(350); await check('see the result', '.stage-foot .btn', ('enter', '.result'))
@@ -96,11 +99,11 @@ async def main():
         async def pages(p, go, check):
             await go('home')
             TICK = await p.evaluate("document.querySelector('.topics li:has(.marks) .tickbox') ? '.topics li:has(.marks) .tickbox' : '.topics .tickbox'")   # one that counts: a topic without marks doesn't move the bar
-            await check('tick a topic', TICK, ('glide', '.progress a > span > span'), ('same', '.topics li'))
+            await check('tick a topic', TICK, ('glide', '.progress a > span > span'), ('same', '.topics li'), ('same', '.home-go .btn'), ('same', '.strip-said b'))
             await check('home to learn', '.nav a[data-view=learn]', ('glide', '.nav-mark'), ('glide', '.top'), ('enter', '.topic'))
             await check('next topic', '.prevnext .next', ('same', '.side .toc'), ('enter', '.topic'))
             await check('open a chapter', '.side .toc-ch:last-child .dis-btn', ('glide', '.side .toc-ch:last-child .dis-body'), ('turn', '.side .toc-ch:last-child .i-chev'))
-            await check('mark as learned', '.learn-btn', ('color', '.learn-btn')); await check('tick in the topic list', '.side .toc li:has([aria-current]) .tickbox', ('color', '.side .toc li:has([aria-current]) .tick'), ('same', '.side .toc li:has([aria-current])'))
+            await check('mark as learned', '.learn-btn', ('color', '.learn-btn'), ('stay', '.learn-btn')); await check('tick in the topic list', '.side .toc li:has([aria-current]) .tickbox', ('color', '.side .toc li:has([aria-current]) .tick'), ('same', '.side .toc li:has([aria-current])'))
             await check('learn to papers', '.nav a[data-view=papers]', ('glide', '.nav-mark'), ('enter', '.paper-list, main .empty'))
             await check('back to home', '.nav a[data-view=home]', ('glide', '.top'), ('enter', '.chapter'))
             await p.evaluate('window.__vt = false'); await check('dark mode', '.theme', ('turn', '.theme .i-sun'), ('turn', '.theme .i-moon'), ('leave', '.theme .i-moon')); results.append((await p.evaluate('window.__vt'), 'dark mode: the whole page fades together', 'colours change at different speeds'))
@@ -136,7 +139,7 @@ async def main():
         async def ai(p, go, check):
             await go('learn')
             if await p.evaluate("document.documentElement.dataset.ai") != 'on': skipped.append('the AI (this site has none)'); return
-            await check('AI panel opens', '.ask-btn', ('leave', '.ask-btn'), ('glide', '.ai'), ('glide', '.topic'), ('glide', '.search-btn'))
+            await check('AI panel opens', '.ask-btn', ('leave', '.ask-btn'), ('glide', '.ai'), ('glide', '.topic'), ('glide', '.search-btn'), ('stay', '.top'))
             if await p.locator('.key-form').count(): await p.fill('.key-in', stand_in.KEY); await check('save the AI key', '.key-form button[type=submit]', ('enter', '.ai-log')); await p.wait_for_timeout(300)
             await check('ask a question', '.suggest', ('enter', '.msg.user')); await p.wait_for_selector('.msg.assistant:not(.typing)', timeout=20000)
             await check('chat menu', '.ai-head .select button', ('enter', '.ai-head .select.open .menu')); await p.evaluate("document.querySelector('.ai-head .select.open > button').click()"); await p.wait_for_timeout(250)
@@ -146,7 +149,7 @@ async def main():
             share = p.locator('.ai-head [aria-label="Study together"]:visible')
             if not await share.count(): skipped.append('sharing a chat (needs Cloudflare and a key)')
             else: await share.click(); await p.wait_for_timeout(300); await check('share a chat', '.ai-head .select.open .item', ('enter', '.room'), ms=1200); await p.evaluate("document.querySelector('.ai-head > .icon-btn').click()"); await p.wait_for_timeout(300)
-            await check('AI panel closes', '.ai-head > .icon-btn:last-child', ('glide', '.ai'), ('glide', '.topic'))
+            await check('AI panel closes', '.ai-head > .icon-btn:last-child', ('glide', '.ai'), ('glide', '.topic'), ('stay', '.top'))
             await go('practice'); await check('write with AI', '.switch', ('glide', '.switch .thumb'), ('same', '.setup .field:nth-child(2)'), ('stay', '.setup-go .switch'), ('stay', '.practice-body > div:last-child'))
             await check('AI writes a set', '.setup-go .btn', ('enter', '.practice-body > div:last-child > *')); await p.wait_for_selector('.stage .q', timeout=30000)
         async def phone(p, go, check):

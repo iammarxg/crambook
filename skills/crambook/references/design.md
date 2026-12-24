@@ -57,7 +57,7 @@ they don't wobble. Lines of text stay under about 75 characters.
 
 ## Motion
 
-Two curves: `--ease: cubic-bezier(.2,.7,.2,1)` for everything that moves, and `--turn: cubic-bezier(.3,1.35,.55,1)`, which goes a little too far and comes back, only for arrows and the switch.
+Three curves: `--ease: cubic-bezier(.2,.7,.2,1)` for everything that moves, `--follow: cubic-bezier(.22,1,.36,1)` for the light that follows the pointer, and `--turn: cubic-bezier(.3,1.35,.55,1)`, which goes a little too far and comes back, only for arrows and the switch.
 
 | What | Moves |
 |---|---|
@@ -78,7 +78,8 @@ Two curves: `--ease: cubic-bezier(.2,.7,.2,1)` for everything that moves, and `-
 | Message at the bottom (toast) | rises 14px, .25s |
 | Dark mode | the whole page fades at once .24s while the sun turns into the moon .35s |
 | Progress on the home page | grows from the left .7s |
-| Hover | colours only, .15s. Nothing lifts, grows or glows |
+| Pointer over a dropdown or menu | one light for the whole list glides to the row, .24s, and turns back when the pointer does. The words brighten in .2s, `--follow` |
+| Hover elsewhere | colours only, .15s. Nothing lifts, grows or glows |
 | Press | the button goes down 1px |
 
 How to build them, and what never moves: [motion.md](motion.md).

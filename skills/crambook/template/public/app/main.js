@@ -2,7 +2,7 @@ import { h, fill, icon, $, $$, plain, go, number, turn, roomy } from './util.js'
 import { course, chapters, topics, ordered, chapterOf, isLearned, marksOf, learnedMarks, totalMarks, round, LEVELS } from './data.js';
 import { ai, setupAI, toggleAI, closeAI, setPage, askPlain, joinLink } from './ai.js';
 import { home } from './home.js';
-import { enter, together } from './motion.js';
+import { enter, together, roll } from './motion.js';
 import { learn } from './learn.js';
 import { practice } from './practice.js';
 import { papers } from './papers.js';
@@ -31,11 +31,11 @@ $('#top').append(h('div.bar',
 if (ai.mode !== 'off') $('#tabbar').after(h('button.btn.ask-btn', { 'data-ai-toggle': '', 'aria-expanded': 'false', 'aria-controls': 'ai', onclick: toggleAI }, icon('spark', 20), h('span', 'Ask AI')));
 // progress, under the menu on the home page: each chapter is as wide as its past-paper marks and fills up as you learn it
 const count = list => totalMarks ? [learnedMarks(list), list.reduce((sum, t) => sum + marksOf.get(t.id), 0)] : [list.filter(t => isLearned(t.id)).length, list.length];
-const unit = totalMarks ? 'marks' : 'topics', soFar = h('span.progress-n');
+const unit = totalMarks ? 'marks' : 'topics', soFarNumber = h('b'), soFarRest = h('span'), soFar = h('span.progress-n', soFarNumber, soFarRest);
 const bars = chapters.filter(c => count(c.topics)[1] > 0).map(c => ({ c, el: h('a', { style: `--share:${count(c.topics)[1]};--got:0` }, h('span', h('span'))) }));
 function paintProgress() {
   for (const { c, el } of bars) { const [got, all] = count(c.topics), text = `${c.title}: ${number(round(got))} of ${number(round(all))} ${unit}`; el.href = '#/learn/' + (c.topics.find(t => !isLearned(t.id)) || c.topics[0]).id; el.style.setProperty('--got', got / all); el.title = text; el.setAttribute('aria-label', text); }
-  const [got, all] = count(topics); fill(soFar, h('b', number(round(got))), ` of ${number(round(all))} ${unit}`);
+  const [got, all] = count(topics); roll(soFarNumber, number(round(got))); soFarRest.textContent = ` of ${number(round(all))} ${unit}`;
 }
 $('#top').append(h('div.progress', { role: 'group', 'aria-label': 'What you have learned' }, h('div.progress-bars', bars.map(b => b.el)), soFar)); paintProgress();
 $('#tabbar').append(tabMark, ...Object.entries(VIEWS).map(([k, [name, , ic]]) => h('a', { href: '#/' + k, 'data-view': k }, icon(ic, 22), h('span', k === 'papers' ? 'Papers' : k === 'sheet' ? 'Sheet' : name))));

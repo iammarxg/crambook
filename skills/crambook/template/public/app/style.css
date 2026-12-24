@@ -10,7 +10,7 @@
   --marker: #ffe066; --good: #0f7450; --good-soft: #e3f3ea; --bad: #b0342a; --bad-soft: #fbe9e6; --warn: #8a5300; --warn-soft: #fdf0d8;
   --code: #1b2030; --code-ink: #e6e9f2; --shadow: 0 18px 44px -18px rgb(28 33 48 / .32), 0 2px 6px rgb(28 33 48 / .06);
   --font: 'Atkinson Next', 'Segoe UI', 'Noto Sans Arabic', 'Geeza Pro', Tahoma, sans-serif; --mono: 'Atkinson Mono', ui-monospace, Consolas, monospace;
-  --turn: cubic-bezier(.3, 1.35, .55, 1); --ease: cubic-bezier(.2, .7, .2, 1);
+  --turn: cubic-bezier(.3, 1.35, .55, 1); --ease: cubic-bezier(.2, .7, .2, 1); --follow: cubic-bezier(.22, 1, .36, 1);
   --bar: 60px; --top: var(--bar); --ai: 420px;
   --pad: 24px; --left: max(var(--pad), env(safe-area-inset-left)); --right: max(var(--pad), env(safe-area-inset-right)); /* clear of the notch when a phone is on its side */
   --tabs: 0px; --low: calc(env(safe-area-inset-bottom) + min(8px, env(safe-area-inset-bottom)));   /* where Safari's small address pill floats */
@@ -116,10 +116,13 @@ code, kbd { font-family: var(--mono); font-size: .92em; }
 .menu.up { top: auto; bottom: calc(100% + 6px); transform: translateY(6px) scale(.985); transform-origin: bottom; }
 .menu.end { left: auto; right: 0; }
 .select.open > .menu { display: block; opacity: 1; transform: none; }
+/* one light for the whole list. It glides to the row under the pointer or the keys: light() in motion.js. The rows have no background of their own */
+.menu { isolation: isolate; } .menu::after { content: ''; position: absolute; z-index: -1; left: 0; top: 0; width: var(--lit-w, 0); height: var(--lit-h, 0); transform: translate(var(--lit-x, 0), var(--lit-y, 0)); border-radius: 8px; background: var(--well); opacity: 0; pointer-events: none; transition: opacity .2s var(--follow); }
+.menu.lit::after { opacity: 1; transition: transform .24s var(--follow), width .24s var(--follow), height .24s var(--follow), opacity .2s var(--follow); }
 .menu li { border-radius: 8px; }
 .menu [role='option'] { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 10px; min-height: 40px; line-height: 1.3; color: var(--muted); cursor: pointer; font-size: 1rem; }
-.menu [role='option'] { transition: background-color .1s, color .1s; } .menu [role='option'] .i { opacity: 0; color: var(--pen); transition: opacity .15s; }
-.menu [role='option'].on { background: var(--well); color: var(--ink); }
+.menu [role='option'] { transition: color .2s var(--follow); } .menu [role='option'] .i { opacity: 0; color: var(--pen); transition: opacity .15s; }
+.menu [role='option'].on { color: var(--ink); }
 .menu [role='option'][aria-selected='true'] { color: var(--ink); font-weight: 600; }
 .menu [role='option'][aria-selected='true'] .i { opacity: 1; }
 /* several values: a tick box before each row. Only the colour of a ticked row changes, because a bolder one would make the open menu wider */
@@ -132,7 +135,6 @@ code, kbd { font-family: var(--mono); font-size: .92em; }
 .menu small { display: block; color: var(--muted); font-size: .875rem; font-weight: 400; }
 .menu.actions { width: 270px; }
 .menu.actions li { display: flex; align-items: center; }
-.menu.actions li:focus-within { background: var(--well); } @media (hover: hover) { .menu.actions li:hover { background: var(--well); } }
 .menu.actions .item { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 8px 10px; min-height: 42px; line-height: 1.3; overflow-wrap: anywhere; }
 .menu.actions .item > span { min-width: 0; }
 .menu.actions .now .item { font-weight: 600; }
@@ -224,7 +226,7 @@ main > h1 + .segmented { margin-top: 18px; }
 .toc ul { list-style: none; padding: 2px 0 12px; }
 .toc li { position: relative; } .toc li a { display: block; padding-block: 6px; padding-inline: 38px 10px; border-radius: 9px; color: var(--muted); text-decoration: none; font-size: 1rem; line-height: 1.35; }
 @media (hover: hover) { .toc li a:hover { color: var(--ink); background: var(--well); } }
-.toc li a[aria-current] { color: var(--ink); font-weight: 600; background: var(--pen-soft); }
+.toc li a[aria-current] { color: var(--ink); -webkit-text-stroke: .4px; background: var(--pen-soft); } /* looks bold but keeps its width: really bolder words wrap, and push the list down */
 .toc .tickbox { position: absolute; inset-block: 0; inset-inline: 0 auto; width: 38px; height: auto; margin: 0; padding-block: 6px 0; padding-inline: 10px 0; place-items: start; border-radius: 9px; } .toc-mobile .toc li a { padding-block: 10px; } .toc-mobile .toc .tickbox { padding-top: 10px; } .toc .tick { width: 18px; height: 18px; border-radius: 6px; margin-top: 2px; } .toc .tick .i { width: 12px; height: 12px; }
 .toc-mobile { display: none; }
 .topic > section, .topic-foot { margin-top: 52px; } .topic > section > h2 { margin-bottom: 14px; }
@@ -313,7 +315,8 @@ input.blank.ok, .num-box.ok input { border-color: var(--good); background: var(-
 /* practice */
 .practice-body { margin-top: 28px; } .practice-body > .muted + .setup { margin-top: 18px; } .setup > .field { transition: opacity .18s; } .setup > .field.off { opacity: .4; } .setup { display: flex; flex-wrap: wrap; gap: 14px; align-items: end; margin-bottom: 28px; } .setup > .field { flex: 1 1 150px; } .setup > .field:first-child { flex-grow: 1.7; } .setup > .field:only-of-type { flex: 0 1 380px; } .setup > .muted { padding-bottom: 9px; } .setup-go { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; } .setup-go:has(.switch) > .muted { flex: 1 1 0; min-width: min(12rem, 100%); min-height: 2.5em; display: grid; align-content: center; line-height: 1.25; } /* room for two lines, so nothing moves when it says more */
 /* a button whose words change: both lie on top of each other, so it always has the width of the longer one */
-.either { display: inline-grid; justify-items: center; } .either > * { grid-area: 1 / 1; transition: opacity .16s, transform .2s var(--ease), visibility .2s; } .either > :last-child, .second > .either > :first-child { opacity: 0; visibility: hidden; } .either > :last-child { transform: translateY(5px); } .second > .either > :first-child { transform: translateY(-5px); } .second > .either > :last-child { opacity: 1; visibility: visible; transform: none; }
+.either { display: inline-grid; justify-items: center; } .either > * { grid-area: 1 / 1; transition: opacity .16s, transform .2s var(--ease), visibility .2s; } .either > :last-child, :is(.second, [aria-pressed='true']) > .either > :first-child { opacity: 0; visibility: hidden; } .either > :last-child { transform: translateY(5px); } :is(.second, [aria-pressed='true']) > .either > :first-child { transform: translateY(-5px); } :is(.second, [aria-pressed='true']) > .either > :last-child { opacity: 1; visibility: visible; transform: none; }
+.roll { display: inline-block; position: relative; white-space: nowrap; } .roll > * { display: inline-block; } .roll > [aria-hidden] { position: absolute; inset-inline-start: 0; top: 0; }
 .session > h2 { margin-bottom: 12px; } .dots { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; } .dots button { transition: background-color .18s, color .18s, box-shadow .18s; min-width: 34px; height: 34px; padding: 0 6px; border-radius: 9px; text-align: center; font-weight: 600; font-size: .9375rem; color: var(--muted); background: var(--well); font-variant-numeric: tabular-nums; } .dots .ok { background: var(--good-soft); color: var(--good); } .dots .no { background: var(--bad-soft); color: var(--bad); } .dots .on { box-shadow: inset 0 0 0 2px var(--ink); color: var(--ink); }
 .stage-foot { margin-top: 16px; } .drill > .btn { margin-top: 14px; }
 .result { display: grid; gap: 14px; justify-items: start; padding: 8px 0 24px; outline: none; } .result h2 { font-size: 1.875rem; } .result .links { width: 100%; } .lost { color: var(--bad); font-weight: 600; font-variant-numeric: tabular-nums; } .writing { padding: 36px 0; font-weight: 600; } .writing p { font-weight: 400; }
@@ -374,7 +377,7 @@ dialog.box[open], dialog.box[open]::backdrop { opacity: 1; } dialog.box[open] { 
 
 /* ---------- sizes ----------
    In em, so larger text in the browser's settings gets the layout for a narrower screen. roomy() in util.js is the same as the first one. */
-@media (min-width: 73.75em) { .ai-open { padding-right: var(--ai); } .ai-open .search-btn span, .ai-open .search-btn kbd { display: none; } }
+@media (min-width: 73.75em) { .ai-open { padding-right: var(--ai); } .ai-open .top { margin-right: calc(-1 * var(--ai)); padding-right: var(--ai); } /* the bar goes on under the panel, so its line never gets shorter at once */ .ai-open .search-btn span, .ai-open .search-btn kbd { display: none; } }
 @media (min-width: 73.75em) and (max-width: 97.5em) { .ai-open .reader { grid-template-columns: minmax(0, 720px); justify-content: center; } .ai-open .side { display: none; } .ai-open .toc-mobile { display: block; } }
 @media (max-width: 73.6875em) { .ai { box-shadow: var(--shadow); } .ai-open .scrim { display: block; opacity: 1; } @starting-style { .ai-open .scrim { opacity: 0; } } .search-btn span, .search-btn kbd { display: none; } .search-btn { border-color: transparent; background: none; padding: 0 10px; } }
 .bar > :not(.nav) { flex: none; }
@@ -390,7 +393,7 @@ dialog.box[open], dialog.box[open]::backdrop { opacity: 1; } dialog.box[open] { 
   .progress { gap: 12px; }
   .home-go .btn { flex: 1 1 100%; } .home-topics { margin-top: 40px; } .chapter-head { padding: 16px 14px 14px; gap: 2px 12px; } .topics li { padding-inline: 12px 14px; } .topics .tickbox { margin-inline-end: 4px; align-self: start; } .topics a { flex-wrap: wrap; } .topic-line { flex: 1 1 100%; } .topic-tags { display: flex; gap: 14px; } .strip-said { font-size: 1.0625rem; }
   .q { padding: 16px; } .match-row { grid-template-columns: minmax(0, 1fr); } .match-row .fix { grid-column: 1; }
-  .parts { grid-template-columns: auto auto minmax(0, 1fr); } .part { row-gap: 5px; margin-bottom: 4px; } .part > :first-child { grid-column: 1 / -1; } .part .num-box { grid-column: 1 / -1; margin: 0; } .part > .fix { grid-column: 2 / -1; margin: 0; } .segmented { display: flex; } .segmented button { flex: 1; padding: 5px 6px; text-align: center; font-size: .9375rem; } .count { margin-left: 5px; }
+  .parts { grid-template-columns: auto auto minmax(0, 1fr); } .part { row-gap: 5px; margin-bottom: 4px; } .part > :first-child { grid-column: 1 / -1; } .part .num-box { grid-column: 1 / -1; margin: 0; } .part > .fix { grid-column: 2 / -1; margin: 0; } .segmented { display: flex; } .segmented button { flex: 1; padding: 5px 6px; text-align: center; font-size: .9375rem; } .segmented .count { position: absolute; top: 1px; right: 5px; margin: 0; font-size: .75rem; line-height: 1.4; } /* in the corner: beside the word, the four tabs would need a second line */
   .setup > .field, .setup > .field:first-child { flex: 1 1 calc(50% - 7px); } .paper .btn { flex: 1 1 auto; } .exam-bar { gap: 12px; padding-left: 14px; font-size: .9375rem; } .sum { font-size: 1.1875rem; }
   .toast { bottom: calc(var(--tabs) + 14px); } .flash-side { min-height: 230px; padding: 22px; } .ai { border-left: 0; padding-left: env(safe-area-inset-left); } input, textarea { font-size: max(16px, 1rem) !important; } .finder { margin-top: 10px; }
 }

@@ -3,7 +3,7 @@ import { h, icon, md, inline, store, plain, touch, roomy, photoData, plural, tur
 import { floor } from './keyboard.js';
 import { menuButton, dialog, toast, confirmBox, select, field, toggle } from './ui.js';
 import { course, exams, mine } from './data.js';
-import { enter, glide, show } from './motion.js';
+import { enter, glide, show, stretch } from './motion.js';
 
 // mode: 'off' no AI anywhere, 'shared' one key on the server, 'own' every student uses their own key (settings.json, through build.mjs)
 export const ai = { mode: $('meta[name=ai]')?.content || 'shared', on: false, vision: false, rooms: false, problem: '' };
@@ -109,7 +109,7 @@ export function openAI(focus = true) {
   if (focus && !touch()) setTimeout(() => ready.then(() => { if (ai.on && !panel.inert) input.focus({ preventScroll: true }); }), 60);
 }
 // the page makes room for the panel: its columns slide over instead of jumping
-const dock = on => { if (document.body.classList.contains('ai-open') === on) return; const change = () => document.body.classList.toggle('ai-open', on); !roomy() ? change() : glide([...$('.bar').children, $('.progress'), ...($('.reader') ? $('.reader').children : $('#main').children)], change); };
+const dock = on => { if (document.body.classList.contains('ai-open') === on) return; const change = () => document.body.classList.toggle('ai-open', on); !roomy() ? change() : stretch($('.progress'), () => glide([...$('.bar').children, ...($('.reader') ? $('.reader').children : $('#main').children)], change)); };
 export function closeAI() {
   const inside = panel.contains(document.activeElement), toggles = $$('[data-ai-toggle]');
   dock(false); panel.inert = true; toggles.forEach(b => b.setAttribute('aria-expanded', 'false'));

@@ -38,5 +38,8 @@ FOR THE AGENT
    pymupdf.
 6. Tell the user it is installed, that a new session may be needed to see it, and the sentence above that starts a site.
 
+After this, Crambook looks for a newer version by itself each time it is used, and asks the user before it installs one.
+It only reads https://crambook.jeddah.dev/version.json, and sends nothing about the user or the course.
+
 Installing only copies files. It runs nothing, and needs no key or account. The user chooses later where a site
 goes (Cloudflare, another host, their own server or one HTML file) and if it has AI.

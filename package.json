@@ -5,10 +5,10 @@
   "type": "module",
   "scripts": {
     "build": "node tools/build.mjs",
-    "test": "node tools/build.mjs && cd demo && npm test",
+    "test": "node tools/build.mjs && node --test tools/update.test.js && cd demo && npm test",
     "example": "cd demo && node --env-file=../tools/example.env server.mjs",
     "website": "cd site && npx wrangler dev --port 8798",
     "pictures": "python tools/pictures.py && node tools/build.mjs",
-    "deploy": "node tools/build.mjs && cd demo && npx wrangler deploy && cd ../site && npx wrangler deploy"
+    "deploy": "node tools/build.mjs --release && cd demo && npx wrangler deploy && cd ../site && npx wrangler deploy"
   }
 }

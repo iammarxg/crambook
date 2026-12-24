@@ -42,6 +42,7 @@ follow the steps in order and don't go on until "Done when" is true.
 **Copy this list into your notes or to-do tool and tick things off as you go:**
 
 ```
+[ ] 0 Looked for a newer version of this skill
 [ ] 1 Asked the questions and got answers
 [ ] 2 Read every file, and every past-paper page as a picture
 [ ] 3 Made plan.md: past-paper questions, topics, equations
@@ -50,6 +51,22 @@ follow the steps in order and don't go on until "Done when" is true.
 [ ] 6 build --strict, npm test, look, use, phone, scroll and motion checks all pass; looked at the pictures
 [ ] 7 Told the user what repeats, what was guessed, and how to put it online. If it was deployed: check_live.py passes
 ```
+
+## 0. Is there a newer version?
+
+Run this first, every time this skill is used, also when the user only wants to change a site:
+
+```
+node <skill>/scripts/update.mjs
+```
+
+It takes a second, changes nothing and sends nothing about the user. Then do what it prints:
+
+- **The newest version**, or it could not find out: go on, and don't mention it.
+- **A newer version is out:** tell the user what is new in a sentence or two and ask if you should update now. Wait for the answer. Yes: run the `install` command it prints, then
+  read this file again from the start. No: go on with this version, and don't ask again in this session.
+
+Never update without a yes, and never in the middle of building a site.
 
 ## 1. Look, then ask
 
@@ -243,7 +260,7 @@ which equations you left out, and every place where you had to guess or correct 
 
 - **A new past paper or slides:** add to `knowledge/`, `course.papers`, `questions.js` and `exams.js`, then do steps 5 and 6 again and deploy. Never change `course.id` or
   existing ids: saved progress depends on them.
-- **A newer engine:** `node <skill>/scripts/site.mjs update <folder>`, then `node build.mjs --strict`, test, run the checks in step 6 and deploy.
+- **A newer engine:** step 0 updates this skill, not the sites made with it. For a site: `node <skill>/scripts/site.mjs update <folder>`, then `node build.mjs --strict`, test, run the checks in step 6 and deploy.
 - **A new control, page or question type:** read [design.md](references/design.md) first and build it from the parts listed there. Change `template/`, not the site, then run
   `site.mjs seal` and `site.mjs update <folder>`. Every question type needs a way to see its answer ("Fill in the answers", "Show the steps", "Show model answer"). It must move like the rest and work with an iPhone's keyboard and pill from the start: [motion.md](references/motion.md), [phones.md](references/phones.md).
 - **Another host, another AI, or AI on, off or with other keys:** change `settings.json` (DEPLOY.md explains it), run `node build.mjs`, test and put it online again. A new provider needs a new key. Default models are in
@@ -252,4 +269,4 @@ which equations you left out, and every place where you had to guess or correct 
 
 **The look** is paper grey, indigo ink, and a yellow highlighter that only ever means "asked before". All of it, with every size, colour and movement, is in [design.md](references/design.md).
 
-To update this skill itself, follow https://crambook.jeddah.dev/install.txt again. Problems and ideas: https://github.com/iammarxg/crambook/issues
+To update this skill itself: step 0. If that fails, follow https://crambook.jeddah.dev/install.txt again. Problems and ideas: https://github.com/iammarxg/crambook/issues

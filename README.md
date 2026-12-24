@@ -29,6 +29,9 @@ Use Crambook to make a study site for <course> from this folder: <path to your s
 
 The agent asks a few short questions, reads every file, writes the site and checks it. You read it through, and then it goes where you want it.
 
+**Updates:** each time you use it, Crambook looks for a newer version, and your agent tells you [what is new](CHANGELOG.md) and asks before it installs anything. It only reads
+[one small file](https://crambook.jeddah.dev/version.json) and sends nothing about you or your course. If you installed it before 25 December 2026, paste the install sentence once more to get this.
+
 ## You choose
 
 **Where it lives:** Cloudflare, any website host (GitHub Pages, Netlify, Vercel, a university web space), your own server (Node.js or Docker), or one HTML file you send to friends.
@@ -99,6 +102,9 @@ python skills/crambook/scripts/check_motion.py http://127.0.0.1:8799/
 ```
 
 Run `check_motion.py` by itself, since it measures frames.
+
+**A new version** is an entry at the top of `CHANGELOG.md` with the next number. People who have the skill are only offered an update when that number goes up, so `npm run deploy` stops if the
+skill changed without one.
 
 Found a mistake, or have an idea? [Open an issue](https://github.com/iammarxg/crambook/issues). Pull requests are welcome.
 

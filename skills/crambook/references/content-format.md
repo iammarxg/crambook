@@ -1,6 +1,6 @@
 # Content format
 
-A course is five data files in `public/course/` plus private source text in `knowledge/`.
+A course is six data files in `public/course/` plus private source text in `knowledge/`. The sixth, `originals.js`, stays an empty list when there are no real papers to show.
 Nothing in `public/app/` or `worker/` changes per course. After every edit run `node build.mjs`: it checks
 all of the rules below and prints exactly what is wrong.
 
@@ -155,6 +155,38 @@ export default [{
 
 The marks of the items in a section must add up to the section, and the sections to `total`. A question can be on one paper only. Only real papers belong here: everything in this file counts as "asked before" on the whole site.
 
+## originals.js: the real papers
+
+The pages of a paper as pictures, for students to write on. Only when the user wants them. Not to be confused with `exams.js`, which has the same questions as text.
+
+```js
+export default [{
+  id: 'final-2023',                 // also the link: #/papers/originals/final-2023. Never change it: what students wrote is saved under it
+  title: 'Final 2023',              // no names of people
+  paper: '2023',                    // optional: the paper in course.js it belongs to. Its page then gets a “Write on the real paper” button
+  note: 'Page 4 was photographed at an angle.',          // optional, HTML: what is missing or was changed
+  pages: [
+    { file: '2023/01.webp', size: [1600, 2263], items: ['e23-1-1', 'e23-1-2'] },          // items: the questions on this page, in their order
+    { file: '2023/02.webp', size: [1600, 2263], items: [['e24-6', 'Q3'], 'e23-3'] }       // [id, 'Q3']: the question came back on a newer paper, and here it has another number. [id, ''] shows no number
+  ]
+}];
+```
+
+`scripts/papers.py make` writes the pictures to `public/course/papers/<id>/` and prints the lines for `pages`; you add the title, the note and the `items`. Newest paper first. For photos, write the corners of each sheet to a file first, in thousandths
+of the picture, as on the grid of `papers.py look`:
+
+```json
+{ "1": [[60, 80], [940, 70], [960, 930], [40, 950]],
+  "2": { "top": [[60, 80], [500, 60], [940, 70]], "bottom": [[40, 950], [500, 970], [960, 930]], "blank": [[0, 600, 90, 760]] } }
+```
+
+- A sheet that bends needs three to five points along its top and bottom edge. Read them off a printed line when the edge itself is hidden, and move it up or down by the same distance everywhere.
+- `--grey` for a paper printed in black: takes yellow light and shadows out. `blank` makes a thumb or a name white, in thousandths of the finished page.
+- Then open every page. Text that still climbs or falls: correct the points and run it again. A page that nobody can read stays out.
+- About 0.1 MB for each page. With `--host file` they go into the one file, so 30 pages make it 4 MB larger.
+
+What a student writes is saved in their own browser and nowhere else. It is not part of the site, so you can put a new version online without losing it.
+
 ## drills.js
 
 Calculation questions with new numbers every time. `r` gives random numbers: `r.int(min, max, step)`, `r.pick([...])`.
@@ -204,4 +236,4 @@ automatically by the build, so don't copy them here.
 **Only right answers.** The AI believes what is written here. When an answer key has mistakes, correct them in the file or leave the key out.
 Equations you left out on purpose go in `not-on-past-papers.md`, one line for each, so the AI doesn't quiz on them.
 
-**`exam-format.md`** says what this semester's exam looks like, in the user's words: kinds of questions, how many, marks, what is covered and what is out. The AI then writes its questions like that. Say in it that it beats the old papers when they differ.
+**`exam-format.md`** says what this semester's exam looks like, in the user's words: kinds of questions, how many, marks, what is covered, what is out, and what the instructor said will not be asked in depth. The AI then writes its questions like that. Say in it that it beats the old papers when they differ.

@@ -50,6 +50,7 @@ The build refuses a shared key on a file host or in a single file, because visit
 
 - **Topics** in order, each with its past-paper marks, a short explanation, an example and a memory trick
 - **Past papers**, with a clock or with the answers beside each question
+- **The real pages to write on**, with an Apple Pencil, S Pen, finger, mouse or keyboard. The answers open beside the page, and you can save it as a PDF
 - **Calculations** with new numbers each time, every step, and what to work out first when the question hides a step
 - **Practice**: seven kinds of questions, flashcards, and a list of your mistakes, for any mix of topics, papers and kinds
 - **Fair marking**: capitals, plurals and small spelling mistakes are accepted, and you see the exact spelling
@@ -71,7 +72,7 @@ Yellow has one meaning everywhere: this was asked on a past paper.
 
 The site is written by AI from your files. The skill makes the agent name the slides behind each topic, solve each past paper twice and mark the places where it had to guess. It can still misread a slide, so read the site through and check anything that looks odd.
 
-Slides and past papers belong to the people who wrote them. A study site shows its explanations and past-paper questions to anyone with the link, and its AI can quote the slides. When students use their own keys, the course texts themselves can be read too, because the AI runs in the browser. Ask before you put it online if you are not sure, and never use an exam that was not meant to be shared.
+Slides and past papers belong to the people who wrote them. A study site shows its explanations, past-paper questions and, if you choose so, the pages of the papers to anyone with the link, and its AI can quote the slides. When students use their own keys, the course texts themselves can be read too, because the AI runs in the browser. Ask before you put it online if you are not sure, and never use an exam that was not meant to be shared.
 
 ## Folders
 
@@ -96,6 +97,7 @@ There is nothing to install for the build and tests. With the example site runni
 
 ```
 python skills/crambook/scripts/check_use.py    http://127.0.0.1:8799/
+python skills/crambook/scripts/check_desk.py   http://127.0.0.1:8799/
 python skills/crambook/scripts/check_phone.py  http://127.0.0.1:8799/
 python skills/crambook/scripts/check_scroll.py http://127.0.0.1:8799/
 python skills/crambook/scripts/check_motion.py http://127.0.0.1:8799/

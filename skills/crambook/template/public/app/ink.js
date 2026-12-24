@@ -1,0 +1,96 @@
+// What a pen leaves behind: the shape of a line, rubbing it out, and a PDF of the finished pages. Only numbers in here, no page.
+// Everything on a paper is measured in units: the page is always 1000 wide, however large it is on the screen.
+// A line is a list of points [x, y, pressure 0 to 1]. pack() and unpack() turn it into the short form that is saved.
+
+const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), mix = (a, b, t) => a + (b - a) * t, n1 = v => Math.round(v * 10) / 10;
+
+/** Takes the wobble out of a line as it was drawn. The end stays right under the pen. steady: 1 changes nothing, 0.3 is very calm. */
+export function smooth(raw, steady = 0.6) {
+  const out = []; let p = null;
+  for (const q of raw) { p = p ? [mix(p[0], q[0], steady), mix(p[1], q[1], steady), mix(p[2], q[2], 0.4)] : [...q]; if (!out.length || far(p, out.at(-1)) > 0.8) out.push(p); }
+  const end = raw.at(-1); if (end && far(end, out.at(-1)) > 0.4) out.push([end[0], end[1], out.at(-1)[2]]);
+  return out;
+}
+/** Fewer points for the same line, so that a paper full of writing stays quick and small. */
+export function simplify(pts, close = 0.25) {
+  if (pts.length < 3) return pts;
+  const keep = new Set([0, pts.length - 1]), todo = [[0, pts.length - 1]];
+  while (todo.length) {
+    const [a, b] = todo.pop(); let most = close, at = 0;
+    for (let i = a + 1; i < b; i++) { const t = (i - a) / (b - a), off = toLine(pts[i], pts[a], pts[b]) + Math.abs(pts[i][2] - mix(pts[a][2], pts[b][2], t)) * 2; if (off > most) { most = off; at = i; } }
+    if (at) { keep.add(at); todo.push([a, at], [at, b]); }
+  }
+  return pts.filter((_, i) => keep.has(i));
+}
+export const pack = pts => pts.flatMap(([x, y, p]) => [Math.round(x * 10), Math.round(y * 10), Math.round(p * 100)]);
+export const unpack = list => Array.from({ length: Math.floor(list.length / 3) }, (_, i) => [list[i * 3] / 10, list[i * 3 + 1] / 10, list[i * 3 + 2] / 100]);
+
+/** How far a point is from the line between two others. */
+function toLine(p, a, b) { const dx = b[0] - a[0], dy = b[1] - a[1], long = dx * dx + dy * dy, t = long ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / long)) : 0; return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); }
+const turned = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+/** How close two short lines come to each other: 0 when they cross. */
+function between(a, b, c, d) { return turned(a, b, c) * turned(a, b, d) < 0 && turned(c, d, a) * turned(c, d, b) < 0 ? 0 : Math.min(toLine(a, c, d), toLine(b, c, d), toLine(c, a, b), toLine(d, a, b)); }
+
+/* ---------- how it looks: the d of an SVG path, also for a canvas (Path2D) ---------- */
+const curve = (pts, shut) => {
+  const mid = (a, b) => `${n1((a[0] + b[0]) / 2)} ${n1((a[1] + b[1]) / 2)}`, all = shut ? [...pts, pts[0], pts[1]] : pts; let d = shut ? `M${mid(pts[0], pts[1])}` : `M${n1(pts[0][0])} ${n1(pts[0][1])}`;
+  for (let i = 1; i < all.length - 1; i++) d += `Q${n1(all[i][0])} ${n1(all[i][1])} ${mid(all[i], all[i + 1])}`;
+  return shut ? d + 'Z' : `${d}L${n1(pts.at(-1)[0])} ${n1(pts.at(-1)[1])}`;
+};
+/** Two more points near the ends of every long piece, so that a corner is only round right at the corner. */
+const firm = (pts, near) => pts.flatMap((p, i) => { const q = pts[i - 1], l = q ? far(p, q) : 0; if (l < near * 3) return [p]; const at = t => p.map((v, j) => mix(q[j], v, t)); return [at(near / l), at(1 - near / l), p]; });
+const dot = (p, r) => `M${n1(p[0] - r)} ${n1(p[1])}a${n1(r)} ${n1(r)} 0 1 0 ${n1(2 * r)} 0a${n1(r)} ${n1(r)} 0 1 0 ${n1(-2 * r)} 0Z`;
+/** A pen line: the outline around it, thicker where the pen was pressed harder, with round ends and corners. */
+export function outline(pts, size) {
+  const thick = p => size / 2 * (0.45 + 1.1 * p);
+  pts = pts.filter((p, i) => !i || far(p, pts[i - 1]) > 0.05);
+  if (pts.length < 2 || pts.reduce((sum, p, i) => sum + (i ? far(p, pts[i - 1]) : 0), 0) < 0.6) return pts.length ? dot(pts[0], thick(Math.max(0.5, pts[0][2])) * 1.15) : '';
+  pts = firm(pts, Math.max(2, size * 0.7));
+  const way = pts.map((p, i) => { const a = pts[Math.min(i, pts.length - 2)], b = pts[Math.min(i, pts.length - 2) + 1], l = far(a, b); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; });
+  const left = [], right = [], round = (at, r, from, sweep, steps = 6) => Array.from({ length: steps + 1 }, (_, k) => { const t = from + sweep * k / steps; return [at[0] + r * Math.cos(t), at[1] + r * Math.sin(t)]; });
+  const add = (list, p, dir) => { const last = list.at(-1); if (!last || ((p[0] - last[0]) * dir[0] + (p[1] - last[1]) * dir[1]) > 0.02) list.push(p); };       // on the inner side of a bend the edge must not run backwards
+  pts.forEach((p, i) => {
+    const r = thick(p[2]), a = way[Math.max(0, i - 1)], b = way[i], same = a[0] * b[0] + a[1] * b[1];
+    if (i && i < pts.length - 1 && same < 0.25) {                                                       // a sharp corner: once around its outer side
+      const side = a[0] * b[1] - a[1] * b[0] > 0 ? 1 : -1, from = Math.atan2(a[1], a[0]) - side * Math.PI / 2, sweep = side * Math.acos(Math.max(-1, Math.min(1, same)));
+      (side > 0 ? left : right).push(...round(p, r, from, sweep)); (side > 0 ? right : left).push([p[0], p[1]]); return;
+    }
+    let x = a[0] + b[0], y = a[1] + b[1]; const l = Math.hypot(x, y) || 1; x /= l; y /= l;
+    add(left, [p[0] + y * r, p[1] - x * r], [x, y]); add(right, [p[0] - y * r, p[1] + x * r], [x, y]);
+  });
+  const first = Math.atan2(way[0][1], way[0][0]), end = Math.atan2(way.at(-1)[1], way.at(-1)[0]);
+  return curve([...left, ...round(pts.at(-1), thick(pts.at(-1)[2]), end - Math.PI / 2, Math.PI), ...right.reverse(), ...round(pts[0], thick(pts[0][2]), first + Math.PI / 2, Math.PI)], true);
+}
+/** { d, wide }: with wide it is a line to stroke (highlighter), without it a shape to fill (pen). */
+export const shape = ({ k, s, pts }) => (k === 'marker' ? { d: pts.length > 1 ? curve(firm(pts, 4)) : `M${n1(pts[0][0])} ${n1(pts[0][1])}h.1`, wide: s } : { d: outline(pts, s) });
+
+/* ---------- the eraser: it went from a to b and is r wide on each side ---------- */
+export function touches({ pts, s }, a, b, r) { const reach = r + s / 2; return pts.length === 1 ? toLine(pts[0], a, b) < reach : pts.some((p, i) => i && between(pts[i - 1], p, a, b) < reach); }
+/** Takes out only the part under the eraser. Returns what is left, as a list of lines. */
+export function rub({ pts }, a, b, r) {
+  const fine = []; pts.forEach((p, i) => { const q = pts[i - 1], steps = q ? Math.ceil(far(p, q) / 2) : 1; for (let k = 1; k <= steps; k++) fine.push(q ? p.map((v, j) => mix(q[j], v, k / steps)) : p); });
+  const left = [[]]; for (const p of fine) if (toLine(p, a, b) < r) { if (left.at(-1).length) left.push([]); } else left.at(-1).push(p);
+  return left.filter(l => l.length > 1).map(l => simplify(l));
+}
+/** Makes a hand-drawn line straight, and level or upright when it nearly is. */
+export function straight(from, to) {
+  let [x, y] = to; const dx = Math.abs(x - from[0]), dy = Math.abs(y - from[1]); if (dy < dx * 0.07) y = from[1]; else if (dx < dy * 0.07) x = from[0];
+  return [[from[0], from[1], 0.5], [x, y, 0.5]];
+}
+
+/* ---------- a PDF of pictures, one on each page ---------- */
+/** pages: [{ jpeg: Uint8Array, w, h }]. Returns the parts of the file. */
+export function pdf(pages) {
+  const text = new TextEncoder(), parts = [], at = []; let size = 0;
+  const put = x => { const b = typeof x === 'string' ? text.encode(x) : x; parts.push(b); size += b.length; }, object = (n, ...body) => { at[n] = size; put(`${n} 0 obj\n`); body.forEach(put); put('\nendobj\n'); };
+  put('%PDF-1.4\n%'); put(new Uint8Array([226, 227, 207, 211, 10]));
+  object(1, '<< /Type /Catalog /Pages 2 0 R >>'); object(2, `<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((_, i) => `${3 + i * 3} 0 R`).join(' ')}] >>`);
+  pages.forEach(({ jpeg, w, h }, i) => {
+    const n = 3 + i * 3, tall = Math.round(5950 * h / w) / 10, show = `q 595 0 0 ${tall} 0 0 cm /P Do Q`;
+    object(n, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 ${tall}] /Resources << /XObject << /P ${n + 1} 0 R >> >> /Contents ${n + 2} 0 R >>`);
+    object(n + 1, `<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`, jpeg, '\nendstream');
+    object(n + 2, `<< /Length ${show.length} >>\nstream\n${show}\nendstream`);
+  });
+  const start = size; put(`xref\n0 ${at.length}\n0000000000 65535 f \n${at.slice(1).map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size ${at.length} /Root 1 0 R >>\nstartxref\n${start}\n%%EOF\n`);
+  return parts;
+}

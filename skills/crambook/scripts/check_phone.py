@@ -16,6 +16,7 @@ import stand_in
 BASE = (sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8787/').rstrip('/') + '/'
 SHOTS = Path(sys.argv[2]) if len(sys.argv) > 2 else None
 SIZES = [(280, 653), (320, 568), (375, 667), (393, 714), (430, 790), (466, 552), (669, 800), (820, 1100), (852, 393)]   # 280 is the first folding phone when shut, 466 a folding iPhone when shut, 852 a phone on its side
+REAL = []       # the real papers and the desk to write on, when the site has them
 LARGE = [(393, 714), (820, 1100), (1280, 800)]   # with the text of the browser set to 24 instead of 16
 # (name, layout height, visible height, how far Safari moved the visible part down)
 KEYBOARDS = [('iOS 27, page keeps its height', 552, 270, 29), ('iOS 27.3, page shrinks', 272, 174, 0), ('Android', 714, 380, 0)]
@@ -51,7 +52,7 @@ async def main():
 
         async def fits(name, engine, w, h):
             p = await page(engine, w, h)
-            for r in ('', 'learn', 'practice', 'practice/drills', 'practice/cards', 'practice/mistakes', 'papers', 'sheet'):
+            for r in ('', 'learn', 'practice', 'practice/drills', 'practice/cards', 'practice/mistakes', 'papers', *REAL, 'sheet'):
                 at = f'{name} {w}x{h} /{r}'
                 if r == 'practice/mistakes':                             # some wrong answers first, or the page is empty
                     try: await p.evaluate("(async () => { const d = await import(new URL('app/data.js', document.baseURI).href); d.questions.slice(0, 40).forEach(q => d.record(q, false)); })()")
@@ -101,6 +102,14 @@ async def main():
                     await p.evaluate('scrollTo(0, 1e6)'); await p.wait_for_timeout(60); end = await p.evaluate("[document.querySelector('#main').getBoundingClientRect().bottom, document.querySelector('.tabbar').getBoundingClientRect().top]"); test(end[0] <= end[1] + 50, 'the end of the page is behind the tab bar', at)
             await shot(p, f'inset {w}'); await p.context.close()
 
+        async def on_paper(name, engine):
+            # the desk covers the whole screen: its bars lie at the edges now, and a text that is typed has to stay above the keyboard
+            p = await page(engine, 393, 714, FAKE); await go(p, REAL[1]); clear = "s => { const c = getComputedStyle(document.querySelector(s)).backgroundColor; return c === 'transparent' || /, 0(\\.\\d+)?\\)$|\\/ 0?\\.\\d+\\)$/.test(c); }"
+            for s in ('.desk-left', '.desk-tools'): test(not await p.evaluate(clear, s), f'{s} is see-through, so Safari picks its own colour there', name)
+            r = await p.evaluate("(() => { const r = document.querySelector('.desk-tools').getBoundingClientRect(); return [r.left, innerWidth - r.right, innerHeight - r.bottom]; })()"); test(all(abs(x) < 1 for x in r), 'the tools do not touch the bottom edge and both sides', name)
+            await p.evaluate("document.querySelector('.desk-tools [data-value=text]').click()"); q = await p.evaluate("(() => { const r = document.querySelector('.desk-scroll').getBoundingClientRect(); return [r.left + 90, r.bottom - 60]; })()"); await p.touchscreen.tap(*q); await p.wait_for_timeout(120); await p.keyboard.type('one')
+            await p.set_viewport_size({'width': 393, 'height': 552}); await p.evaluate('x => __keyboard(x)', {'height': 270, 'offsetTop': 29}); await p.wait_for_timeout(900); r = await p.evaluate("(() => { const r = document.querySelector('.typed-text.open')?.getBoundingClientRect(); return r && [r.top, r.bottom]; })()"); test(bool(r) and r[0] >= 29 and r[1] <= 299, 'a text on a real paper is covered while typing', f'{name}: {r and [round(x) for x in r]}'); await shot(p, f'desk typing {name}'); await p.context.close()
+
         async def typing(name, engine, kb):
             label, tall, seen, down = kb; at = f'{name}, {label}'; p = await page(engine, 393, 714, FAKE)
             async def up(): await p.set_viewport_size({'width': 393, 'height': tall}); await p.evaluate('x => __keyboard(x)', {'height': seen, 'offsetTop': down}); await p.wait_for_timeout(350)
@@ -128,8 +137,12 @@ async def main():
             bar = await p.evaluate("(() => { const e = document.querySelector('.tabbar'), r = e.getBoundingClientRect(); return r.height ? r.top : 1e6; })()"); test(bar >= down + seen - 1, 'the tab bar takes up room above the keyboard', at); await shut()
             test(await p.evaluate("document.querySelector('.tabbar').getBoundingClientRect().bottom === innerHeight && document.querySelector('.tabbar').offsetHeight > 0"), 'the tab bar is not at the bottom after the keyboard closes', at); await p.context.close()
 
-        big = await pw.chromium.launch(args=['--blink-settings=defaultFontSize=24'])
+        first = await engines[0][1].new_page(); await first.goto(BASE); await stand_in.until(first, "document.querySelector('#main')?.childElementCount")
+        try: REAL.extend(await first.evaluate("(async () => { const { default: all } = await import(new URL('course/originals.js', document.baseURI)); return all.length ? ['papers/originals', 'papers/originals/' + all[0].id] : []; })()"))
+        except Exception: pass                                            # a single file, or a site from before version 5
+        await first.close(); big = await pw.chromium.launch(args=['--blink-settings=defaultFontSize=24'])
         jobs = [(f'{n} {w}x{h}', fits(n, e, w, h)) for n, e in engines for w, h in SIZES] + [(f'large text {w}x{h}', fits('large text', big, w, h)) for w, h in LARGE] + [(f'every topic, part {i + 1}', every(engines[0][1], i, 3)) for i in range(3)] + [(f'{n}, edges', edges(n, e)) for n, e in engines] + [(f'{n}, {k[0]}', typing(n, e, k)) for n, e in engines for k in KEYBOARDS]
+        if REAL: jobs += [(f'{n}, a text on a real paper', on_paper(n, e)) for n, e in engines]
         jobs += [('notch at the top', insets(393, 852, {'top': 59, 'bottom': 34, 'left': 0, 'right': 0})), ('notch at the side', insets(852, 393, {'top': 0, 'bottom': 21, 'left': 59, 'right': 59}))]
         gate = asyncio.Semaphore(6)
         async def run(name, job):

@@ -32,6 +32,17 @@ function lineUp(layout, parts, spots) {
 
 const LETTERS = 'ABCDEFGH';
 
+/** The answer to a question, only to read: beside a real paper that the student writes on. */
+export function solution(q) {
+  const list = items => h('ul', items.map(x => h('li', { html: x, dir: rtl(x) })));
+  if (q.type === 'tf') return h('p.solution', h('b', q.answer ? 'True' : 'False'));
+  if (q.type === 'mcq' || q.type === 'multi') return h('div.solution', [].concat(q.answer).map(i => h('p', h('b', `${LETTERS[i]}. `), h('span', { html: q.options[i], dir: rtl(q.options[i]) }))));
+  if (q.type === 'fill') return h('div.solution', { class: q.code ? 'code-lines' : '', dir: q.code ? 'ltr' : rtl(q.text), html: q.text.replace(BLANKS, (_, k) => `<b>${esc(answersOf(k)[0])}</b>`) });
+  if (q.type === 'match') return h('div.solution', list(q.rows.map(([a, b]) => `${a}: <b>${esc(b)}</b>`)));
+  if (q.type === 'calc') return h('div.solution', list(q.parts.map(p => `${p.label}: <b>${esc(p.pre || '')}${number(p.answer)}${p.unit ? ' ' + esc(p.unit) : ''}</b>`)), h('div.working', { html: q.steps, dir: rtl(q.steps) }));
+  return h('div.solution', h('div', { html: q.model, dir: rtl(q.model) }), q.points?.length ? [h('p.muted', 'What earns the marks'), list(q.points)] : null);
+}
+
 /**
  * mode 'practice': feedback straight away. mode 'exam': nothing is shown until finish().
  * Returns { el, q, marks, answered(), finish(), score (null until known), focusFirst(), key(e), save(), load(value) }.

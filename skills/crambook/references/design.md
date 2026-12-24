@@ -77,6 +77,8 @@ Three curves: `--ease: cubic-bezier(.2,.7,.2,1)` for everything that moves, `--f
 | Words of a button | the old one leaves up, the new one comes from below, .2s. The button keeps its width |
 | Message at the bottom (toast) | rises 14px, .25s |
 | Dark mode | the whole page fades at once .24s while the sun turns into the moon .35s |
+| Zoom on a real paper | follows the fingers; a button or a double tap takes .26s. The spot under the fingers never moves |
+| Answers beside a paper | slide in .28s, and the paper makes room |
 | Progress on the home page | grows from the left .7s |
 | Pointer over a dropdown or menu | one light for the whole list glides to the row, .24s, and turns back when the pointer does. The words brighten in .2s, `--follow` |
 | Hover elsewhere | colours only, .15s. Nothing lifts, grows or glows |
@@ -114,6 +116,17 @@ How to build them, and what never moves: [motion.md](motion.md).
 - **Nothing a student started is lost:** a timed paper with its answers and clock, also after a reload, a practice set while they look at its topic, the place where they were reading after Back or a reload, and what is done in two open tabs.
 - **On a bad connection there is always a way on.** A page that did not arrive says so with "Load again" (the script in `index.html`), the site opens without waiting for a slow server, and the AI panel has "Try again".
 - "Reduce motion" turns all movement off.
+
+## The desk
+
+A real paper to write on (`desk.js`, with the drawing itself in `ink.js`). It covers the whole screen, because writing needs room, and it is the only place without the site's own bar. The page is always white, also in dark mode: it is paper.
+
+- **The bar:** back, title and page on the left, the tools in the middle, answers and more on the right. On a phone the tools lie at the bottom, where the thumb is. Colours and thickness are always seen on a wide screen, and behind one round button on a narrow one.
+- **Tools:** hand, pen, highlighter, eraser, type. They are one `segmented()`, so the pill slides. Pen colours: `#1c2130`, `#2344c8`, `#c8281e`, `#0b7a4b`. Highlighter: `#ffe14d`, `#a6efb0`, `#ffb6da`, `#a6daff`, multiplied onto the paper. This yellow is the student's own and means nothing.
+- **Nothing to learn first:** a pen writes the moment it touches, whatever is chosen. A finger scrolls at first and writes after a tool is chosen. The mouse writes at once.
+- **Every change can be taken back**, also clearing a page. Nothing asks "are you sure" except clearing the whole paper.
+- The line follows the pen on a canvas. When the pen is lifted it becomes an SVG path, so it stays sharp at any zoom. Never keep it as pixels.
+- Answers stand beside the paper (on a phone they come from below), one closed box for each question. "Got it" and "Missed it" count like any other answer.
 
 ## Words on buttons
 

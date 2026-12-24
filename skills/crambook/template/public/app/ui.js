@@ -117,7 +117,7 @@ export function multi({ label, all, options, value = [], noun, wholes, onchange 
 export const field = (label, control) => h('div.field', h('span.field-label', label), control);
 
 /** A button that opens a list of actions: items() returns [{ label, icon, run, hint, on, remove }]. */
-export function menuButton(button, items, empty = 'Nothing here yet') {
+export function menuButton(button, items, empty = 'Nothing here yet', most) {
   const menu = h('ul.menu.actions', { role: 'menu' }), root = h('div.select.menuwrap', button, menu);
   const away = outside(root, () => hide(false));
   const hide = focus => { if (!root.classList.contains('open')) return; root.classList.remove('open'); button.setAttribute('aria-expanded', 'false'); away.off(); if (focus) button.focus(); };
@@ -125,7 +125,7 @@ export function menuButton(button, items, empty = 'Nothing here yet') {
     const list = items(); light(menu, null, true);
     menu.replaceChildren(...(list.length ? list.map((it, i) => h('li', { role: 'none', class: it.on ? 'now' : '' }, h('button.item', { role: 'menuitem', onclick: () => { hide(true); it.run(); } }, it.icon ? icon(it.icon, 18) : null, h('span', { dir: rtl(it.label) }, it.label, it.hint ? h('small', it.hint) : null)),
       it.remove ? h('button.remove', { 'aria-label': `Delete ${it.label}`, onclick: () => { it.remove(); grow(menu, show); const left = $$('.item', menu); (left[i] || left.at(-1) || button).focus(); } }, icon('trash', 16)) : null)) : [h('li.none', empty)]));
-    place(button, menu); root.classList.add('open'); button.setAttribute('aria-expanded', 'true'); away.on();
+    place(button, menu, most); root.classList.add('open'); button.setAttribute('aria-expanded', 'true'); away.on();
   };
   const rowOf = target => target?.closest?.('.menu > li:not(.none)');                        // the light follows the pointer, and rests on what has the focus
   menu.addEventListener('pointermove', e => { const row = e.pointerType !== 'touch' && rowOf(e.target); if (row) light(menu, row); }); menu.addEventListener('pointerleave', () => light(menu, menu.contains(document.activeElement) ? rowOf(document.activeElement) : null)); menu.addEventListener('focusin', e => light(menu, rowOf(e.target)));
@@ -153,7 +153,7 @@ export function disclosure(head, content, { open = false, cls = '', ontoggle } =
 /** Two to five choices side by side; the pill slides to the chosen one. */
 export function segmented({ label, options, value, onchange }) {
   const pill = h('span.pill');
-  const buttons = options.map(o => h('button', { role: 'radio', 'data-value': o.value, onclick: () => set(o.value, true) }, o.label, o.count !== undefined ? h('span.count', String(o.count)) : null));
+  const buttons = options.map(o => h('button', { role: 'radio', 'data-value': o.value, 'aria-label': o.name, title: o.name, onclick: () => set(o.value, true) }, o.label, o.count !== undefined ? h('span.count', String(o.count)) : null));
   const root = h('div.segmented', { role: 'radiogroup', 'aria-label': label }, pill, buttons);
   const move = () => { const on = buttons.find(b => b.getAttribute('aria-checked') === 'true'); if (!on || !on.offsetWidth) return; pill.style.width = on.offsetWidth + 'px'; pill.style.height = on.offsetHeight + 'px'; pill.style.transform = `translate(${on.offsetLeft}px, ${on.offsetTop}px)`; };
   function set(v, tell) { const changed = v !== value; value = v; buttons.forEach(b => { const on = b.dataset.value === String(v); b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; }); move(); if (tell && changed) onchange?.(v); }

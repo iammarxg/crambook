@@ -4,6 +4,7 @@
 //   node build.mjs --strict          also stop when the writing needs fixing (quality.mjs). Must pass before a site is handed over
 // `wrangler dev` and `wrangler deploy` run this first, so a broken course never goes live.
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -19,6 +20,7 @@ const problems = [], warnings = [];
 const bad = (where, what) => problems.push(`${where}: ${what}`), warn = (where, what) => warnings.push(`${where}: ${what}`);
 
 const [course, topics, questions, exams, drills] = await Promise.all(['course', 'topics', 'questions', 'exams', 'drills'].map(load));
+const originals = existsSync(path.join(root, 'public/course/originals.js')) ? await load('originals') : (bad('originals.js', 'is missing in public/course/. Put it there with: node <skill>/scripts/site.mjs update <site folder>'), []);
 for (const k of ['id', 'code', 'short', 'name', 'exam']) if (!course[k]) bad('course', `has no ${k}`);
 for (const [k, what] of [['chapters', 'a list'], ['papers', 'a list, or [] when there are none']]) if (!Array.isArray(course[k])) { bad('course', `needs ${k}: ${what}`); course[k] = []; }
 const chapters = new Set(course.chapters.map(c => c.id)), papers = new Set(course.papers.map(p => p.id));
@@ -150,6 +152,32 @@ for (const e of exams) {
 }
 for (const q of questions) if (q.paper && !used.has(q.id)) bad(`question ${q.id}`, 'has a paper but is not in exams.js');
 
+/* ---------- the real papers, as pictures to write on ---------- */
+/** What a picture says about itself: { w, h, tells }. tells: it also holds data about the camera, such as the place. */
+function measure(b) {
+  if (b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') {
+    const kind = b.toString('latin1', 12, 16), tells = b.indexOf('EXIF', 12, 'latin1') > 0 && kind === 'VP8X' && !!(b[20] & 8);
+    if (kind === 'VP8 ') return { w: b.readUInt16LE(26) & 0x3fff, h: b.readUInt16LE(28) & 0x3fff }; if (kind === 'VP8L') { const n = b.readUInt32LE(21); return { w: (n & 0x3fff) + 1, h: ((n >> 14) & 0x3fff) + 1 }; } if (kind === 'VP8X') return { w: b.readUIntLE(24, 3) + 1, h: b.readUIntLE(27, 3) + 1, tells };
+  }
+  if (b.readUInt32BE(0) === 0x89504e47) return { w: b.readUInt32BE(16), h: b.readUInt32BE(20), tells: b.includes('eXIf', 0, 'latin1') };
+  if (b[0] === 0xff && b[1] === 0xd8) { let tells = false; for (let i = 2; i < b.length - 9;) { const m = b[i + 1], size = b.readUInt16BE(i + 2); if (m === 0xe1) tells = true; if (m >= 0xc0 && m <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(m)) return { w: b.readUInt16BE(i + 7), h: b.readUInt16BE(i + 5), tells }; i += 2 + size; } }
+  return null;
+}
+unique(originals, 'originals'); const drawn = new Set(); let weight = 0;
+for (const o of originals) {
+  const at = `original ${o.id}`;
+  if (!/^[a-z0-9-]+$/.test(o.id || '')) bad(at, 'the id may only have a-z, 0-9 and -'); if (!o.title || o.title === '…') bad(at, 'has no title'); plainText(at + ' title', o.title); if (o.note === '…') bad(at, 'the note is still empty'); else if (o.note) html(at + ' note', o.note);
+  if (o.paper && !papers.has(o.paper)) bad(at, `unknown paper "${o.paper}"`); if (!Array.isArray(o.pages) || !o.pages.length) { bad(at, 'needs pages'); continue; }
+  for (const [i, p] of o.pages.entries()) {
+    const where = `${at}, page ${i + 1}`, raw = await readFile(path.join(root, 'public/course/papers', String(p.file))).catch(() => null);
+    if (drawn.has(p.file)) bad(where, `the file "${p.file}" is there twice`); drawn.add(p.file); for (const x of p.items || []) { const [id] = [].concat(x); if (!questionById.has(id)) bad(where, `unknown question "${id}"`); }
+    if (!raw) { bad(where, `there is no public/course/papers/${p.file}`); continue; } const real = measure(raw); weight += raw.length;
+    if (!real) { bad(where, `${p.file} is not a WebP, JPEG or PNG picture. Make it with scripts/papers.py`); continue; } if (!Array.isArray(p.size) || p.size[0] !== real.w || p.size[1] !== real.h) bad(where, `size must be [${real.w}, ${real.h}]`);
+    if (real.tells) bad(where, `${p.file} holds data about the camera, maybe also the place and the person. Make it with scripts/papers.py, which leaves that out`); if (raw.length > 1.5e6) warn(where, `${p.file} has ${(raw.length / 1e6).toFixed(1)} MB. Phones load it slowly: make it with scripts/papers.py`);
+  }
+  if (o.paper && !o.pages.some(p => p.items?.length)) warn(at, 'says which paper it is, but no page has items, so students cannot open the answers beside it');
+}
+
 // the same number source as the site (app/util.js), so drills are tested the way students get them
 const random = seed => { const next = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   return { next, int: (a, b, step = 1) => a + step * Math.floor(next() * (Math.floor((b - a) / step) + 1)), pick: list => list[Math.floor(next() * list.length)] }; };
@@ -198,7 +226,7 @@ if (sealed) for (const [file, mark] of Object.entries(sealed)) {
 
 /* ---------- is it well written? ---------- */
 const sources0 = (await readdir(path.join(root, 'knowledge')).catch(() => [])).filter(f => /\.(md|txt)$/.test(f));
-const written = course.id === 'sample' || problems.length ? { fix: [], note: [] } : quality({ course, topics, questions, exams, drills, knowledge: sources0, random });
+const written = course.id === 'sample' || problems.length ? { fix: [], note: [] } : quality({ course, topics, questions, exams, drills, originals, knowledge: sources0, random });
 warnings.push(...written.note);
 for (const f of sources0) { const key = (await readFile(path.join(root, 'knowledge', f), 'utf8')).match(/^\W*((?:answer key|answers|solutions)\b[^?\n]{0,60}?)[\s\-–—=*#:]*$/im); if (key) warn(`knowledge/${f}`, `has answers in it ("${key[1].trim()}"). The AI believes what is written there: correct the wrong ones, or leave them out. The answers on the site reach the AI by themselves`); }
 
@@ -206,7 +234,7 @@ for (const w of warnings) console.log('  note   ' + w);
 for (const w of written.fix) console.log('  FIX    ' + w);
 if (problems.length) { for (const p of problems) console.error('  ERROR  ' + p); console.error(`\n${problems.length} problem${problems.length > 1 ? 's' : ''} in the course files.`); process.exit(1); }
 const some = (list, one) => `${list.length} ${one}${list.length === 1 ? '' : 's'}`;
-console.log(`${course.code}: ${some(topics, 'topic')}, ${some(questions, 'question')}, ${some(exams, 'paper')}, ${some(drills, 'drill')}. All good.`);
+console.log(`${course.code}: ${some(topics, 'topic')}, ${some(questions, 'question')}, ${some(exams, 'paper')}, ${some(drills, 'drill')}${originals.length ? `, ${some(originals, 'real paper')} with ${some([...drawn], 'page')} (${(weight / 1e6).toFixed(1)} MB)` : ''}. All good.`);
 if (course.id === 'sample') console.log('This is still the sample course from the template.');
 if (written.fix.length) { console.log(`${written.fix.length} thing${written.fix.length > 1 ? 's' : ''} to FIX in the writing before this is finished.`); if (strict) process.exit(1); } else if (course.id !== 'sample') console.log('The writing passes every quality check.');
 if (checkOnly) process.exit(0);

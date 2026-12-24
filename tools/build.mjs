@@ -19,7 +19,7 @@ node(path.join(skill, 'scripts/site.mjs'), 'seal');
 const demo = { host: 'cloudflare', ai: 'own', providers: ['deepseek', 'openai', 'anthropic', 'gemini'] };
 if (!existsSync(at('demo/public/course/course.js'))) node(path.join(skill, 'scripts/site.mjs'), 'new', at('demo'), '--name', 'crambook-demo', '--host', demo.host, '--ai', demo.ai, '--providers', demo.providers.join(','));
 else node(path.join(skill, 'scripts/site.mjs'), 'update', at('demo'));
-for (const dir of ['public/course', 'knowledge']) { for (const f of await readdir(at('demo', dir))) await rm(at('demo', dir, f)); await cp(path.join(example, path.basename(dir)), at('demo', dir), { recursive: true }); }
+for (const dir of ['public/course', 'knowledge']) { for (const f of await readdir(at('demo', dir))) await rm(at('demo', dir, f), { recursive: true }); await cp(path.join(example, path.basename(dir)), at('demo', dir), { recursive: true }); }
 await writeFile(at('demo/settings.json'), JSON.stringify({ ...JSON.parse(await readFile(path.join(skill, 'template/settings.json'), 'utf8')), ...demo }, null, 2) + '\n');
 const conf = JSON.parse((await readFile(path.join(skill, 'template/wrangler.jsonc'), 'utf8')).replace(/^\s*\/\/.*$/gm, '')); 
 await writeFile(at('demo/wrangler.jsonc'), JSON.stringify({ ...conf, name: 'crambook-demo', routes: [{ pattern: 'crambook-demo.jeddah.dev', custom_domain: true }], workers_dev: false, preview_urls: false }, null, 2) + '\n');
@@ -63,7 +63,7 @@ for (const f of await readdir(at('site/public'))) await rm(at('site/public', f),
 await cp(at('site/src'), at('site/public'), { recursive: true });
 await cp(path.join(skill, 'template/public/app'), at('site/public/app'), { recursive: true });
 await rename(at('site/public/no-ai.js'), at('site/public/app/ai.js'));                                    // no chat panel on this page
-await cp(path.join(example, 'course'), at('site/public/course'), { recursive: true });
+await cp(path.join(example, 'course'), at('site/public/course'), { recursive: true, filter: f => path.basename(f) !== 'papers' });          // the real paper is only on the example site
 await writeFile(at('site/public/crambook.zip'), Buffer.concat([...parts, list, end]));
 await writeFile(at('site/public/version.json'), JSON.stringify({ version, date, changes, files: marks }) + '\n');   // what scripts/update.mjs asks for
 console.log(`Website ready in site/public. crambook.zip is version ${version} and has ${files.length} files, ${Math.round((offset + list.length) / 1024)} KB.`);

@@ -30,7 +30,7 @@ async def main():
             if await p.evaluate(f'!!({READY})'): break
             await p.wait_for_timeout(50)
         topics = await p.evaluate("[...new Set([...document.querySelectorAll('.topics a')].map(a => a.getAttribute('href').slice(2)))]")
-        papers = await p.evaluate("(async () => (await import(new URL('app/data.js', document.baseURI).href)).exams.map(e => 'papers/' + e.id))()") if await p.evaluate("!!document.querySelector('script[src*=\"app/\"], script[type=importmap], link[href*=\"app/\"]')") else []
+        papers = await p.evaluate("(async () => { const d = await import(new URL('app/data.js', document.baseURI).href); return [...d.exams.map(e => 'papers/' + e.id), ...(d.originals?.length ? ['papers/originals', ...d.originals.map(o => 'papers/originals/' + o.id)] : [])]; })()") if await p.evaluate("!!document.querySelector('script[src*=\"app/\"], script[type=importmap], link[href*=\"app/\"]')") else []
         queue = [*topics, '', 'learn', 'practice', 'practice/drills', 'practice/cards', 'practice/mistakes', 'papers', *papers, 'sheet']; total = len(queue)
         async def student():
             nonlocal seen
@@ -42,7 +42,8 @@ async def main():
                     if await p.evaluate(f'!!({READY})'): break
                     await p.wait_for_timeout(50)
                 await p.wait_for_timeout(200); seen += 1
-                if not await p.evaluate("!!document.querySelector('#main h1')?.textContent.trim() && document.querySelector('#main').innerText.length > 60"): bad.append(f'{at[0] or "home"}: the page is empty')
+                if not await p.evaluate("!!document.querySelector('#main h1')?.textContent.trim() && (document.querySelector('.desk .leaf') || document.querySelector('#main').innerText.length > 60)"): bad.append(f'{at[0] or "home"}: the page is empty')
+                if '/originals/' in at[0] and await p.evaluate("(async () => { const d = await import(new URL('app/data.js', document.baseURI).href), o = d.originals.find(o => location.hash.endsWith('/' + o.id)), all = await Promise.all(o.pages.map(p => p.src ? true : fetch('course/papers/' + p.file, { method: 'HEAD' }).then(r => r.ok && /image/.test(r.headers.get('content-type'))))); return all.includes(false); })()"): bad.append(f'{at[0]}: a page of this paper is missing online')
             await c.close()
         if not topics: bad.append('home: no topics')
         await asyncio.gather(*[student() for _ in range(5)])

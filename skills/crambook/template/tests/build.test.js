@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,11 +14,11 @@ const fill = (id, text, more) => ({ id, type: 'fill', topic: 'fine', q: 'Complet
 const mcq = (id, options, more) => ({ id, type: 'mcq', topic: 'fine', q: 'Which?', options, answer: 0, why: 'So.', ...more });
 const COURSE = { id: 'x', code: 'X-1', short: '1', name: 'X', exam: 'Final', similarity: 'none', chapters: [{ id: 'c', title: 'C', blurb: 'One.' }], papers: [], ask: [] };
 
-async function build(t, { course = COURSE, topics = [topic('fine')], questions = [], exams = [], drills = '[]' }) {
+async function build(t, { course = COURSE, topics = [topic('fine')], questions = [], exams = [], drills = '[]', originals = [], pictures = {} }) {
   const to = await mkdtemp(path.join(tmpdir(), 'study-')); t.after(() => rm(to, { recursive: true, force: true }));
   await cp(here, to, { recursive: true, filter: f => !/[\\/](node_modules|\.wrangler|\.git|dist|\.env|\.dev\.vars)$/.test(f) });
-  for (const [f, v] of Object.entries({ course, topics, questions, exams })) await writeFile(path.join(to, `public/course/${f}.js`), `export default ${JSON.stringify(v)};`);
-  await writeFile(path.join(to, 'public/course/drills.js'), `export default ${drills};`); await writeFile(path.join(to, 'settings.json'), '{"host":"static","ai":"off"}');
+  for (const [f, v] of Object.entries({ course, topics, questions, exams, originals })) await writeFile(path.join(to, `public/course/${f}.js`), `export default ${JSON.stringify(v)};`);
+  await writeFile(path.join(to, 'public/course/drills.js'), `export default ${drills};`); await writeFile(path.join(to, 'settings.json'), '{"host":"static","ai":"off"}'); await mkdir(path.join(to, 'public/course/papers'), { recursive: true }); for (const [f, b] of Object.entries(pictures)) await writeFile(path.join(to, 'public/course/papers', f), b);
   const r = spawnSync(process.execPath, ['build.mjs'], { cwd: to, encoding: 'utf8' }); return { ok: r.status === 0, said: r.stdout + r.stderr, read: f => readFile(path.join(to, f), 'utf8') };
 }
 
@@ -44,4 +44,11 @@ test('a course file with the wrong shape is explained, not a crash', async t => 
 test('code, powers and fractions reach the AI in a readable form', async t => {
   const half = '<span class="frac"><span>1</span><span>2</span></span>', r = await build(t, { topics: [topic('fine', { body: `<p>x = <span class="frac"><span>${half}</span><span>3</span></span> and 10<sup>−3</sup>; <code>undefined</code> is a value</p>` })], questions: [fill('code', 'x = [[arr[0]]] [[||]] y;', { code: 'js' }), calc('small', { answer: 1.6, unit: '× 10⁻¹⁹ C' }, { steps: '<p>= <b>1.6 × 10⁻¹⁹ C</b></p>' })] });
   assert.ok(r.ok, r.said); const known = await r.read('worker/knowledge.js'); assert.ok(known.includes('((1) / (2)) / (3)') && known.includes('10^(−3)'), known.slice(0, 900));
+});
+test('the pages of a real paper are there, have the right size and hold nothing about the camera', async t => {
+  const png = (w, h, more = '') => { const b = Buffer.alloc(33); b.writeUInt32BE(0x89504e47, 0); b.write('IHDR', 12, 'latin1'); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); return Buffer.concat([b, Buffer.from(more, 'latin1')]); }, page = (file, size, items) => ({ file, size, items });
+  const pictures = { 'a.png': png(100, 141), 'b.png': png(100, 141, 'eXIf GPS'), 'c.png': Buffer.from('not a picture, only some words') }, one = (pages, more) => [{ id: 'real', title: 'Real', pages, ...more }], questions = [mcq('q', ['a', 'b'])];
+  const r = await build(t, { questions, pictures, originals: one([page('a.png', [100, 140]), page('b.png', [100, 141], ['nobody']), page('c.png', [1, 1]), page('gone.webp', [1, 1])], { paper: 'x', note: '…' }) }); assert.equal(r.ok, false);
+  for (const [where, what] of [['original real, page 1', 'size must be \\[100, 141\\]'], ['original real, page 2', 'unknown question "nobody"'], ['original real, page 2', 'data about the camera'], ['original real, page 3', 'not a WebP'], ['original real, page 4', 'there is no public/course/papers/gone.webp'], ['original real', 'unknown paper'], ['original real', 'note is still empty']]) assert.match(r.said, new RegExp(`ERROR  ${where}[^\\n]*(${what})`), what);
+  const ok = await build(t, { questions, pictures, originals: one([page('a.png', [100, 141], ['q', ['q', 'Q2']])]) }); assert.ok(ok.ok, ok.said); assert.match(ok.said, /1 real paper with 1 page/);
 });

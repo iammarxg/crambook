@@ -3,7 +3,7 @@
 import { $ } from './util.js';
 
 const root = document.documentElement, view = window.visualViewport;
-const isBox = el => !!el?.matches?.('textarea, input:not([type=file], [type=checkbox], [type=radio])');
+const isBox = el => !!el?.matches?.('textarea, input:not([type=file], [type=checkbox], [type=radio]), [contenteditable]');
 let full = innerHeight, wide = innerWidth, frame = 0, last = '';
 
 function fit() {

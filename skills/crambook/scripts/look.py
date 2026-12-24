@@ -49,10 +49,14 @@ async def main():
         plain = await first.context.new_page(); await plain.goto(BASE + 'course/topics.js')       # beside the site, where no security policy stops the import
         best = await plain.evaluate("""async () => { const t = (await import('/course/topics.js')).default, n = b => ['class="formula', 'class="steps', '<table', '<figure', '<mark', 'class="trap'].filter(x => b.includes(x)).length; return 'learn/' + [...t].sort((a, b) => n(b.body) + !!b.drill - n(a.body) - !!a.drill)[0].id; }""")
         pages = [('home', ''), ('topic', best), ('questions', 'practice'), ('calculations', 'practice/drills'), ('flashcards', 'practice/cards'), ('papers', 'papers'), ('cram sheet', 'sheet')]
+        real = await plain.evaluate("async () => ((await import('/course/originals.js').catch(() => ({}))).default || []).map(o => 'papers/originals/' + o.id)")
+        if real: pages[6:6] = [('real papers', 'papers/originals'), ('the desk', real[0])]
         async def mains(width, height, dark, kind):
             p = await page_for(width, height, dark)
             for name, route in pages:
-                await visit(p, route, f'{name}, {kind}'); main_shots[(kind, name)] = await p.screenshot(type='jpeg', quality=82)
+                await visit(p, route, f'{name}, {kind}')
+                if name in ('real papers', 'the desk'): await stand_in.until(p, "[...document.querySelectorAll('.cover-page img, .leaf img')].slice(0, 1).every(i => i.complete)"); await p.wait_for_timeout(200)
+                main_shots[(kind, name)] = await p.screenshot(type='jpeg', quality=82)
                 if name == 'topic' and width > 700: await p.mouse.wheel(0, 700); await p.wait_for_timeout(200); main_shots[(kind, 'topic, lower')] = await p.screenshot(type='jpeg', quality=82)
             await p.context.close()
         async def all_topics(part):

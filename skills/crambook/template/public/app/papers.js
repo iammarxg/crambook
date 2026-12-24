@@ -1,24 +1,42 @@
 // Past papers: what keeps coming back, and sitting a paper with or without a clock.
-import { h, fill, icon, store, number, plural, plain, turn, $ } from './util.js';
-import { confirmBox, toast } from './ui.js';
-import { course, exams, ordered, questionOf, topicOf, askedIn, marksOf, round } from './data.js';
+import { h, fill, icon, store, number, plural, plain, turn, rtl, go, $ } from './util.js';
+import { confirmBox, segmented, toast } from './ui.js';
+import { course, exams, originals, ordered, questionOf, topicOf, askedIn, marksOf, round } from './data.js';
 import { mount } from './question.js';
 import { ai, askPlain } from './ai.js';
 import { fromAIInto } from './practice.js';
+import { desk, inked, picture } from './desk.js';
 import { enter, grow } from './motion.js';
 
 export function papers(root, [id, mode, extra]) {
-  const e = exams.find(x => x.id === id);
+  const e = exams.find(x => x.id === id), real = id === 'originals' && originals.find(o => o.id === mode);
+  if (real) return desk(root, real);
   if (e && mode === 'timed') return sit(root, e);
   if (e && mode === 'like') return similar(root, e, +extra || 0);
   if (e) return study(root, e);
-  if (!exams.length) { root.append(h('h1', 'Past papers'), h('div.empty', h('p', 'No past papers were available for this course. Use Practice instead.'), h('a.btn', { href: '#/practice' }, 'Practise questions'))); return; }
+  if (!exams.length && !originals.length) { root.append(h('h1', 'Past papers'), h('div.empty', h('p', 'No past papers were available for this course. Use Practice instead.'), h('a.btn', { href: '#/practice' }, 'Practise questions'))); return; }
+  // two lists: the papers as questions, and the real ones to write on. With only one of them there is nothing to choose
+  const body = h('div.papers-body'), both = exams.length && originals.length, known = v => (originals.length && (v === 'originals' || !exams.length) ? 'originals' : 'questions'); let now = known(id);
+  const tabs = both ? segmented({ label: 'Kind of paper', value: now, options: [{ value: 'questions', label: 'Questions' }, { value: 'originals', label: 'Real papers' }], onchange: v => go(v === 'originals' ? 'papers/originals' : 'papers') }) : null;
+  const paint = () => { body.replaceChildren(); (now === 'originals' ? realPapers : typedPapers)(body); };
+  root.append(h('h1', 'Past papers'), tabs || '', body); paint();
+  return { title: 'Past papers', update([to, deeper]) { if (deeper || (to && to !== 'originals')) return false; to = known(to); if (to === now) return true; now = to; tabs.set(to); paint(); for (const el of body.children) enter(el, { x: to === 'originals' ? 20 : -20 }); return true; } };
+}
+
+const realOf = e => originals.find(o => o.paper === e.id), writeOn = o => h('a.btn.ghost', { href: `#/papers/originals/${o.id}` }, icon('pen', 18), 'Write on the real paper');
+function typedPapers(root) {
   const best = store.get('papers', {});
-  root.append(h('h1', 'Past papers'), h('p.lead', course.similarity === 'high' ? 'Exams in this course repeat a lot. Sit each paper once with a clock, then go over what you missed.' : 'Use these for the style and level of the questions.'),
+  root.append(h('p.lead', course.similarity === 'high' ? 'Exams in this course repeat a lot. Sit each paper once with a clock, then go over what you missed.' : 'Use these for the style and level of the questions.'),
     h('div.paper-list', [...exams].reverse().map(e => h('section.paper', h('div', h('h2', h('bdi', e.title)), h('p.muted', `${plural(e.total, 'mark')}, ${plural(e.sections.reduce((n, s) => n + s.items.length, 0), 'question')}${e.minutes ? `, ${e.minutes} minutes` : ''}`), best[e.id] ? h('p', 'Your last try: ', h('b', `${number(best[e.id].score)} of ${number(e.total)}`)) : null),
-      h('div.row', h('a.btn', { href: `#/papers/${e.id}/timed` }, timedLabel(e, 'Sit it with a clock')), h('a.btn.ghost', { href: `#/papers/${e.id}` }, 'Go through it with answers'))))));
+      h('div.row', h('a.btn', { href: `#/papers/${e.id}/timed` }, timedLabel(e, 'Sit it with a clock')), h('a.btn.ghost', { href: `#/papers/${e.id}` }, 'Go through it with answers'), realOf(e) ? writeOn(realOf(e)) : null)))));
   const rows = ordered.filter(t => askedIn.get(t.id).length).sort((a, b) => askedIn.get(b.id).length - askedIn.get(a.id).length || marksOf.get(b.id) - marksOf.get(a.id));
   root.append(h('section', h('h2', 'What was asked'), h('p.muted', 'Marks for each topic on each paper. Topics that came up on more papers are first.'), h('div.tablewrap', turn(h('table.heat', h('thead', h('tr', h('th', 'Topic'), course.papers.map(p => h('th.n', h('bdi', p.label))))), h('tbody', rows.map(t => h('tr', h('td', h('a', { href: '#/learn/' + t.id }, t.title)), course.papers.map(p => { const a = askedIn.get(t.id).find(x => x.paper === p.id); return h('td.n', { 'data-label': p.label }, a ? h('mark', { title: a.where.join(', ') }, number(a.marks)) : h('span.muted', '0')); }))))), ...rows.map(t => t.title)))));
+}
+/** The papers as they were printed. Each one opens on the desk (desk.js), where the student writes on it. */
+function realPapers(root) {
+  root.append(h('p.lead', 'The papers as they looked in the exam. Write on them with a pen, a finger, the mouse or the keyboard. Your writing stays in this browser.'),
+    h('div.paper-list', originals.map(o => { const written = inked(o.id), open = `#/papers/originals/${o.id}`; return h('section.paper.real', h('a.cover-page', { href: open, tabindex: '-1', 'aria-hidden': 'true' }, h('img', { src: picture(o.pages[0]), width: o.pages[0].size[0], height: o.pages[0].size[1], alt: '', loading: 'lazy', decoding: 'async' })),
+      h('div', h('h2', h('bdi', o.title)), h('p.muted', [plural(o.pages.length, 'page'), written ? `you wrote on ${written}` : ''].filter(Boolean).join(', ')), o.note ? h('p.real-note', { html: o.note, dir: rtl(o.note) }) : null, h('div.row', h('a.btn', { href: open }, icon('pen', 18), written ? 'Go on writing' : 'Write on it')))); })));
 }
 
 function sections(e, make, again = ai.on) {
@@ -29,7 +47,7 @@ function sections(e, make, again = ai.on) {
 const back = () => h('a.link.back', { href: '#/papers' }, icon('back', 18), 'All past papers');
 
 function study(root, e) {
-  root.append(back(), h('h1', h('bdi', e.title)), e.note ? turn(h('div.note', { html: e.note }), e.note) : '', h('div.row', h('a.btn.ghost', { href: `#/papers/${e.id}/timed` }, timedLabel(e, 'Sit it with a clock instead'))), ...sections(e, (q, n) => mount(q, { n }).el));
+  root.append(back(), h('h1', h('bdi', e.title)), e.note ? turn(h('div.note', { html: e.note }), e.note) : '', h('div.row', h('a.btn.ghost', { href: `#/papers/${e.id}/timed` }, timedLabel(e, 'Sit it with a clock instead')), realOf(e) ? writeOn(realOf(e)) : null), ...sections(e, (q, n) => mount(q, { n }).el));
   return { title: e.title };
 }
 

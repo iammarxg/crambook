@@ -1,0 +1,25 @@
+<!-- The invented exam paper of the example course. Print it to PDF (A4, no margins), then:
+     python skills/crambook/scripts/papers.py make sample-paper.pdf <a site> sample
+     and copy the pages to skills/crambook/references/example/course/papers/sample/ -->
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>OS-101 Sample final</title>
+<style>@page { size: A4; margin: 0; } body { margin: 0; font: 12.5pt/1.5 Georgia, serif; color: #111; } section { box-sizing: border-box; width: 210mm; height: 297mm; padding: 20mm 20mm 24mm; position: relative; break-after: page; }
+h1 { font-size: 20pt; margin: 0; } .head { border-bottom: 2px solid #111; padding-bottom: 4mm; display: flex; justify-content: space-between; align-items: end; } .who { margin: 6mm 0 8mm; display: flex; gap: 12mm; } h2 { font: 700 12.5pt/1.4 Georgia, serif; background: #dcdcdc; padding: 1.5mm 3mm; margin: 9mm 0 4mm; display: flex; justify-content: space-between; }
+p { margin: 3mm 0; } .q { display: flex; justify-content: space-between; gap: 8mm; } .line { border-bottom: 1px solid #333; display: inline-block; } ol { list-style: upper-alpha; margin: 1mm 0 5mm; columns: 2; } .foot { position: absolute; left: 20mm; right: 20mm; bottom: 12mm; border-top: 1px solid #888; padding-top: 2mm; font-size: 10pt; display: flex; justify-content: space-between; } table { border-collapse: collapse; margin: 3mm 0; } td, th { border: 1px solid #333; padding: 1.5mm 6mm; text-align: center; } .gap { height: 34mm; }</style>
+<section><div class="head"><div><h1>Operating Systems</h1>OS-101, final exam (a sample, invented)</div><div>25 marks, 75 minutes</div></div>
+<div class="who"><span>Name: <span class="line" style="width:70mm">&nbsp;</span></span><span>Section: <span class="line" style="width:25mm">&nbsp;</span></span></div>
+<h2><span>Question 1: true or false</span><span>4 marks</span></h2>
+<p class="q"><span>1. SJF gives the minimum average waiting time.</span><span>( &emsp;&emsp; )</span></p><p class="q"><span>2. Paging suffers from external fragmentation.</span><span>( &emsp;&emsp; )</span></p><p class="q"><span>3. Aging is a solution to starvation.</span><span>( &emsp;&emsp; )</span></p><p class="q"><span>4. Breaking one of the four conditions is enough to prevent deadlock.</span><span>( &emsp;&emsp; )</span></p>
+<h2><span>Question 2: circle the right answer</span><span>3 marks</span></h2>
+<p>1. Short processes waiting behind one long process is called:</p><ol><li>Aging</li><li>Convoy effect</li><li>Starvation</li><li>Dispatch latency</li></ol>
+<p>2. Which strategy picks the smallest hole that is big enough?</p><ol><li>First fit</li><li>Worst fit</li><li>Best fit</li><li>Next fit</li></ol>
+<p>3. With a very large time quantum, round robin behaves like:</p><ol><li>SJF</li><li>FCFS</li><li>Priority scheduling</li><li>SRTF</li></ol>
+<div class="foot"><span>OS-101 sample final</span><span>Page 1 of 3</span></div></section>
+<section><h2 style="margin-top:0"><span>Question 3: scheduling</span><span>6 marks</span></h2>
+<p>Three processes arrive at time 0 in the order P1, P2, P3.</p><table><tr><th>Process</th><td>P1</td><td>P2</td><td>P3</td></tr><tr><th>Burst (ms)</th><td>10</td><td>4</td><td>6</td></tr></table>
+<p class="q"><span>a) Find the average waiting time with FCFS.</span><span>(3)</span></p><div class="gap"></div><p class="q"><span>b) Find the average waiting time with SJF.</span><span>(3)</span></p><div class="gap"></div>
+<h2><span>Question 4: the TLB</span><span>3 marks</span></h2><p>The hit ratio of the TLB is 90%, and a memory access takes 100 ns. Find the effective access time.</p><div class="gap"></div>
+<div class="foot"><span>OS-101 sample final</span><span>Page 2 of 3</span></div></section>
+<section style="break-after:auto"><h2 style="margin-top:0"><span>Question 5: paging</span><span>5 marks</span></h2>
+<p class="q"><span>a) A process of 10,000 bytes runs on a system with pages of 4,096 bytes. How many bytes are lost to internal fragmentation?</span><span>(2)</span></p><div class="gap"></div><p class="q"><span>b) In the same system, page 2 is in frame 7. What is the physical address of logical address 8,200?</span><span>(3)</span></p><div class="gap"></div>
+<h2><span>Question 6: deadlock</span><span>4 marks</span></h2><p>Name the four conditions for deadlock and explain each one in a sentence.</p>
+<div class="foot"><span>OS-101 sample final</span><span>Page 3 of 3</span></div></section></html>

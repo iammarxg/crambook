@@ -47,8 +47,8 @@ follow the steps in order and don't go on until "Done when" is true.
 [ ] 2 Read every file, and every past-paper page as a picture
 [ ] 3 Made plan.md: past-paper questions, topics, equations
 [ ] 4 Wrote knowledge/, course.js, then chapter by chapter: topics + questions + drills
-[ ] 5 Wrote exams.js and solved every paper again
-[ ] 6 build --strict, npm test, look, use, phone, scroll and motion checks all pass; looked at the pictures
+[ ] 5 Wrote exams.js and solved every paper again. If the user wants it: the real papers to write on (originals.js)
+[ ] 6 build --strict, npm test, look, use, desk, phone, scroll and motion checks all pass; looked at the pictures
 [ ] 7 Told the user what repeats, what was guessed, and how to put it online. If it was deployed: check_live.py passes
 ```
 
@@ -82,9 +82,13 @@ Claude Code), otherwise as a short numbered list with the options below, and wai
    - Almost the same questions come back → `similarity: 'high'`
    - Same style and topics, new questions → `'some'`
    - Not useful, or there are none → `'none'`
+
+   When they came as PDF, scans or photos, also ask: "Should students be able to write on the real pages, with a pen or a finger?" Say that anyone with the link can then see the pages. Yes → “The real papers” in step 5.
 2. **What the exam covers, and what it looks like now.** Name the chapters or files you found and ask which are out, and whether the
    instructor stressed anything. Then ask what kinds of questions this semester's exam has, how many and for how many marks. A midterm or quiz by the same
    instructor **from this semester** shows it best. Hints from the instructor beat your own judgement, and this semester's format beats every old paper.
+   **"Not in depth" is not the same as "out".** When the instructor said that something will not be asked deeply, or the user is not sure: keep what one easy question could ask (what it is, what is different, one short command), in one small topic with
+   easy questions, and make the rest `extra` or leave it out. Write the hint into `knowledge/exam-format.md`.
 3. **Where should the site live?**
    - Cloudflare: free for this size, gives a link, needs an account → `--host cloudflare`
    - Another website host for files, such as GitHub Pages, Netlify, Vercel or a university web space → `--host static`
@@ -213,7 +217,22 @@ text and the slides, and only then open `questions.js` and compare. For a differ
 - **Notes and copies without marks** can be a paper of their own, such as "Older finals (typed by students)". Choose marks that add up to the real total, and say in the `note` that the marks are yours.
 - **Never add a practice exam you invented** to `exams.js`. The site counts everything there as "asked before": the yellow marks, the progress bar and the table under Past papers would no longer be true.
 
-**Done when** both rounds agree on every question.
+**The real papers**, when the user wants them (question 1). They get a tab of their own under Past papers, where students write on the pages and open the answers beside them. Two commands make the pages; the format is in
+content-format.md under “originals.js”:
+
+```
+python <skill>/scripts/papers.py look "<paper.pdf, or a folder with photos>" <scratch>/look        # then open every picture
+python <skill>/scripts/papers.py make "<the same>" <site folder> <id> --pages 3,1,2                 # prints the lines for originals.js
+```
+
+- **Empty is best.** Answers that someone typed into a PDF are left out by themselves (notes and highlights lie on top of the page), and `--erase blue` takes out handwriting in blue ink. A shared answer key is often wrong, and students should think first: the answers of
+  the site stand beside the page.
+- **Photos**: give the four corners of each sheet with `--corners`, and the script makes it straight, white and free of what lies around it. Put the pages in the order of the paper, and leave out what is there twice.
+- **Nobody may be recognised.** Open every finished page: no name of a student or an instructor, no student number, no greeting, no face or hand. Cut it off (`--pages 13:0-50`) or make it white (`"blank"`).
+- Only papers that were given back or shared by the instructor or the students. An exam that is still used, or was not meant to be shared, stays out: say so to the user.
+- Give each page its `items`, in the order of the page, or students can't open the answers beside it.
+
+**Done when** both rounds agree on every question, and you have opened every page of every real paper.
 
 ## 6. Check
 
@@ -223,6 +242,7 @@ npm test                    # the same, plus answer checking, the AI's limits an
 npm run dev                 # shows the site on this computer, whatever its host. Leave it running, and in another terminal:
 python <skill>/scripts/look.py http://127.0.0.1:8787/ <scratch>/look     # pictures of every page and topic; text or labels that don't fit
 python <skill>/scripts/check_use.py         # uses the site like a hurried student: types in every answer, leaves and comes back, reloads, two tabs, a bad connection
+python <skill>/scripts/check_desk.py        # only with real papers: writes on one with a mouse, a finger and a pen, zooms, erases, reloads, saves the PDF
 python <skill>/scripts/check_phone.py       # iPhone and Android: the floating address pill, the keyboard, the notch, small screens, large text
 python <skill>/scripts/check_scroll.py      # ugly or unneeded scroll bars
 python <skill>/scripts/check_motion.py      # uses every control and lists anything that jumps instead of moving. Run it on its own
@@ -232,7 +252,7 @@ The Python checks need `pip install playwright` and `playwright install chromium
 automatic checks were not run.
 
 - **Open the pictures** from `look.py` beside [references/pictures/](references/pictures/) and go through the list it prints. The two sets should look like the same website.
-- Finish the build and `npm test` first: they rewrite files, so the local site reloads in the middle of a check. After that, look, use, phone and scroll can run at the same time.
+- Finish the build and `npm test` first: they rewrite files, so the local site reloads in the middle of a check. After that, look, use, desk, phone and scroll can run at the same time, two or three at once.
 - The scripts use port 8787 unless you give another address as the first argument. If a check fails, find the cause. "An answer the site shows is not accepted" is about that question: its blank or number is written in a way nobody can type. Never reorder, shorten or reword the content only to make it pass. If you are sure that the content is right and the check is wrong, leave the content as it is and tell the user which check it was.
 - A fault in one topic (a table that is too wide, a label cut off): fix the content. A fault on every page: the engine was changed, so run `site.mjs update <folder>`.
 - **Use it like a student** for five minutes: one topic, one question of each type answered wrong on purpose, one drill, one flashcard, the cram sheet with "Equations only", dark mode.
@@ -258,7 +278,7 @@ which equations you left out, and every place where you had to guess or correct 
 
 ## Changing a site later
 
-- **A new past paper or slides:** add to `knowledge/`, `course.papers`, `questions.js` and `exams.js`, then do steps 5 and 6 again and deploy. Never change `course.id` or
+- **A new past paper or slides:** add to `knowledge/`, `course.papers`, `questions.js`, `exams.js` and, for the real pages, `originals.js`, then do steps 5 and 6 again and deploy. Never change `course.id` or
   existing ids: saved progress depends on them.
 - **A newer engine:** step 0 updates this skill, not the sites made with it. For a site: `node <skill>/scripts/site.mjs update <folder>`, then `node build.mjs --strict`, test, run the checks in step 6 and deploy.
 - **A new control, page or question type:** read [design.md](references/design.md) first and build it from the parts listed there. Change `template/`, not the site, then run

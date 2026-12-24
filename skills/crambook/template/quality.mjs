@@ -58,8 +58,9 @@ const CLASSES = new Set('frac formula steps note trap slot tablewrap code codehe
 const stem = s => [...new Set(bare(s).toLowerCase().match(/\p{L}{4,}/gu) || [])].map(w => w.replace(/(ing|ed|es|s)$/, '').slice(0, 7));
 function retold(t) { const h = stem(t.hook), rest = new Set(stem([t.title, t.sum, ...(t.keys || []), ...(t.terms || []).flat()].join(' '))); return h.length < 4 || /[“"]|<b>\p{L}{1,3}<\/b>\p{L}/u.test(t.hook) ? 0 : h.filter(w => rest.has(w)).length / h.length; }
 
-export function quality({ course, topics, questions, exams, drills, knowledge = [], random }) {
+export function quality({ course, topics, questions, exams, drills, originals = [], knowledge = [], random }) {
   const fix = [], note = []; const must = (at, what) => fix.push(`${at}: ${what}`), look = (at, what) => note.push(`${at}: ${what}`);
+  if (exams.length && !originals.length) look('originals.js', 'is empty. If the past papers came as PDF, scans or photos, students can also write on the real pages: see “The real papers” in content-format.md. Ask the user first');
   /** Rules for every piece of text. original = copied from a past paper, so its wording stays as it is. */
   function text(at, s, { original = false } = {}) {
     if (!s) return; const t = bare(s), noSvg = String(s).replace(/<svg[\s\S]*?<\/svg>/g, ' ').replace(/<div class="code"[\s\S]*?<\/pre><\/div>/g, ' ');

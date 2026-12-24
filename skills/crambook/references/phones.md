@@ -45,6 +45,22 @@ In Safari the keyboard does not make the page shorter. A box fixed to the bottom
 - **Small and large at once.** The narrowest phone is a folding one, 280 wide when shut, and many people make the text larger. So sizes are in `rem`, widths in `@media` in `em`, a row of buttons may wrap, and a long
   word breaks instead of sticking out. An input is `max(16px, 1rem)`: it grows with the text and never gets under what Safari zooms in on.
 
+## The desk: pens, fingers and a resting hand
+
+`desk.js` handles every touch on a real paper itself. The rules, each of them learned the hard way by writing apps:
+
+- **`touch-action: none`** on the paper, and `touchstart` and `touchmove` are cancelled there. Without the second, an iPad turns handwriting into text (Scribble), shows a magnifier or loses the start of quick strokes. Only while typing are they let through, or the keyboard doesn't open.
+- **Once a pen was seen, fingers never write**, until the student asks for it. A hand on the glass comes as one or more touches, before or after the pen: a pen that lands ends whatever they were doing, and for half a second after it nothing they do counts.
+- **A second finger means zoom.** The line that the first one had begun is thrown away.
+- Two-finger tap: undo. Three: redo. Double tap with the hand: closer, and back.
+- The side button (`buttons` 2) and the other end of a pen (32) erase. The Apple Pencil's double tap and squeeze don't reach a website.
+- `getCoalescedEvents()` has the points between two frames, and `getPredictedEvents()` the next ones: the first makes curves round, the second makes the line catch up with the pen. Both are missing in some browsers.
+- While zooming, the pages are only scaled (`transform`); they are laid out again once the fingers lift, to exactly what was seen.
+- Typed text is 16px and scaled, or Safari zooms in when it is tapped.
+- A Mac's touchpad sends `gesturechange` in Safari, and the wheel with `ctrlKey` in every other browser.
+
+`check_desk.py` does all of this with made-up events. **Try it once with a real pen:** write a sentence with your hand on the glass, zoom in and write small, erase, turn the tablet, reload.
+
 ## Scroll bars
 
 - **Never the browser's own bar**, which on Windows is thick, with arrow buttons. The rules at the top of `style.css` cover everything. Do not
@@ -59,6 +75,7 @@ In Safari the keyboard does not make the page shorter. A box fixed to the bottom
 With `npm run dev` running in the site folder. They can run at the same time:
 
 ```
+python <skill>/scripts/check_desk.py        # writing on a real paper: finger, pen, hand on the glass, mouse, touchpad
 python <skill>/scripts/check_phone.py       # nine screen sizes from 280 to 852 wide, large text, the pill, the keyboard, the notch, in Chrome's and Safari's engines
 python <skill>/scripts/check_scroll.py      # every page and pop-up, with scroll bars switched on (test browsers hide them)
 ```

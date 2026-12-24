@@ -58,7 +58,7 @@ async def main():
                 await go(p, topics[0]); await p.evaluate('scrollTo(0, 420)'); await nap(p, 300); y = await p.evaluate('scrollY'); await p.evaluate("document.querySelector('.prevnext .next').click()"); await nap(p, 350); test(await p.evaluate('scrollY') < 5, 'a new topic does not start at the top', name)
                 await p.go_back(); await nap(p, 400); back = await p.evaluate('scrollY'); test(abs(back - y) < 60, 'Back does not lead to where the student was reading', f'{name}: {y} became {back}')
                 await p.reload(); await stand_in.until(p, READY); await nap(p, 300); back = await p.evaluate('scrollY'); test(abs(back - y) < 60, 'a reload does not lead to where the student was reading', f'{name}: {y} became {back}')
-            for odd in ('%E0%A4%A', 'constructor', 'learn/nothing', 'learn/%', 'papers/nothing/timed', 'practice/nothing'):
+            for odd in ('%E0%A4%A', 'constructor', 'learn/nothing', 'learn/%', 'papers/nothing/timed', 'papers/originals/nothing', 'practice/nothing'):
                 await p.evaluate("x => { location.hash = '#/' + x; }", odd); await nap(p, 150); test(await p.evaluate("document.querySelector('#main').childElementCount > 0"), 'an address that does not exist shows an empty page', f'{name}: #/{odd}')
                 await p.reload(); await nap(p, 100); await stand_in.until(p, READY)
             await go(p, 'learn'); dark = await p.evaluate("document.documentElement.dataset.theme"); await p.evaluate("{ const b = document.querySelector('.theme'); b.click(); setTimeout(() => b.click(), 40); }"); await nap(p, 700); test(await p.evaluate("document.documentElement.dataset.theme") == dark, 'two quick clicks on the light and dark button', name)

@@ -136,6 +136,18 @@ async def main():
                 await p.evaluate("location.hash = document.querySelector('.paper .btn').getAttribute('href')"); await p.wait_for_timeout(400)
                 await check('start the clock', '.btn.big', ('enter', '.exam-bar')); await check('confirm opens', '.exam-bar .btn', ('enter', 'dialog.box')); await check('confirm closes', 'dialog .btn.ghost', ('leave', 'dialog.box'))
                 await p.evaluate("document.querySelector('.exam-bar .btn').click()"); await p.wait_for_timeout(350); await check('hand it in', 'dialog .btn:not(.ghost)', ('enter', '.result'))
+        async def desk(p, go, check):
+            await go('papers')
+            if not await p.locator('.segmented [data-value=originals]').count(): skipped.append('the real papers'); return
+            await check('papers to real papers', '.segmented [data-value=originals]', ('glide', '.segmented .pill'), ('same', '.segmented'), ('enter', '.paper.real')); await check('open a real paper', '.paper.real .btn', ('enter', '.desk-in')); await p.wait_for_timeout(400)
+            await check('another tool', '.desk-tools [data-value=marker]', ('glide', '.desk-tools .segmented .pill'), ('same', '.leaf'), ('stay', '.desk-tools .segmented')); await check('no tool', '.desk-tools [data-value=move]', ('glide', '.desk-tools .segmented .pill'), ('stay', '.steps-btns')); await check('the pen again', '.desk-tools [data-value=pen]', ('glide', '.desk-tools .segmented .pill'))
+            await check('answers open', '.answers-btn', ('glide', '.desk-answers'), ('glide', '.leaf'), ('stay', '.desk-tools')); await check('open one answer', '.answer-card .dis-btn', ('glide', '.answer-card .dis-body'), ('turn', '.answer-card .i-chev')); await check('answers close', '.answers-btn', ('glide', '.leaf'), ('stay', '.desk-tools'))
+            await check('zoom in', lambda: p.keyboard.press('+'), ('glide', '.leaf'), ('same', '.leaf')); await check('fit the width', lambda: p.keyboard.press('0'), ('glide', '.leaf')); await check('list of pages opens', '.page-btn', ('enter', '.desk .select.open .menu')); await p.keyboard.press('Escape'); await p.wait_for_timeout(250)
+        async def desk_phone(p, go, check):
+            await go('papers')
+            if not await p.locator('.segmented [data-value=originals]').count(): return
+            await p.evaluate("document.querySelector('.segmented [data-value=originals]').click()"); await p.wait_for_timeout(350); await p.evaluate("document.querySelector('.paper.real .btn').click()"); await p.wait_for_timeout(500); await p.evaluate("document.querySelector('.desk-tools [data-value=pen]').click()"); await p.wait_for_timeout(300)
+            await check('colours open on a phone', '.dot-btn', ('enter', '.desk-opts')); await check('another colour', '.desk-opts .dot:nth-child(2)', ('same', '.desk-opts .dot')); await check('colours close on a phone', '.dot-btn', ('leave', '.desk-opts')); await check('answers open on a phone', '.answers-btn', ('glide', '.desk-answers'))
         async def ai(p, go, check):
             await go('learn')
             if await p.evaluate("document.documentElement.dataset.ai") != 'on': skipped.append('the AI (this site has none)'); return
@@ -156,7 +168,7 @@ async def main():
             await go('home'); await check('phone tab bar', '.tabbar a[data-view=learn]', ('glide', '.tabbar .nav-mark'), ('enter', '.topic'))
             await check('phone topic list', '.toc-mobile > .dis-btn', ('glide', '.toc-mobile > .dis-body'), ('turn', '.toc-mobile > .dis-btn .i-chev'))
 
-        groups = [group(tabs), group(pages), group(questions), group(boxes), group(ai), group(phone, 390)]
+        groups = [group(tabs), group(pages), group(questions), group(boxes), group(ai), group(phone, 390), group(desk), group(desk_phone, 390)]
         for i in range(0, len(groups), 3): await asyncio.gather(*groups[i:i + 3])      # three at a time, so frames are not lost
         for name in ('webkit', 'firefox'):                                  # Safari and Firefox close things in their own way
             try: other = await getattr(pw, name).launch()

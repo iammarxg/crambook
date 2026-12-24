@@ -26,6 +26,11 @@ test('powers, code and blanks that are written well pass', () => {
   assert.deepEqual(run({ body: topic.body + '<p>About 2 × 10<sup>8</sup> m/s. In C, <code>a^b</code> is XOR.</p>', eqs: ['Hosts = 2<sup>32 − n</sup> − 2'] }), []);
   assert.deepEqual(run({}, { type: 'fill', options: undefined, text: 'First [[SYN]], then the [[transmission]] delay. [[Delay]] adds up, as in SYN-ACK.' }), []);
 });
+test('lines of code, wrapped sentences and pictures with a caption pass', () => {
+  assert.deepEqual(run({}, { type: 'fill', options: undefined, code: 'text', text: 'Mask: [[255]]\nWildcard: [[0]]' }), []);
+  assert.deepEqual(run({}, { type: 'fill', options: undefined, text: 'A long sentence with a [[blank]] that goes on\nin the next line of the file.' }), []);
+  assert.deepEqual(run({}, { q: 'Look. <figure><svg viewBox="0 0 1 1" aria-label="x"></svg><figcaption>A and B are joined.</figcaption></figure>' }), []);
+});
 test('a web or programming course may show tags, styles, colours and code as text', () => {
   const more = s => ({ body: topic.body + s });
   for (const [t, q] of [[more('<p>Write <code>&lt;p style="color:#ff0000" class="box"&gt;</code> for red text.</p>')], [{}, { options: ['&lt;p style="color:red"&gt;', '&lt;p class="red"&gt;', '#ff0000'] }], [{}, { type: 'fill', options: undefined, text: 'The largest heading is [[<h1>]], and [[<font color="red">]] is old.' }],
@@ -37,7 +42,7 @@ test('the usual mistakes of a hurried writer are caught', () => {
     ['Markdown', { body: topic.body + '<p>**Speed** matters</p>' }], ['LaTeX', { body: topic.body + '<p>$$\\frac{a}{b}$$</p>' }], ['own style', { body: topic.body + '<p style="color:red">x</p>' }], ['the class', { body: topic.body + '<div class="card">x</div>' }],
     ['emoji', { hook: 'Fast car 🚗 on a long road' }], ['em dash', { sum: 'Speed — distance over time.' }], ['filler', { body: topic.body + '<p>It is important to note that speed matters.</p>' }], ['hyphen', { body: topic.body + '<p>It is 5 - 3 here.</p>' }],
     ['memory trick', { hook: 'Remember this formula well.' }], ['only', { body: '<p>Speed is distance over time.</p>' }], ['Title Case', { title: 'The Average Speed Formula' }], ['repeats', { hook: topic.keys[1] }], ['no src', { src: '' }], ['with ^', { body: topic.body + '<p>About 2 × 10^8 m/s.</p>' }], ['with ^', { eqs: ['Hosts = 2^(32 − n) − 2'] }], ['calculation is wrong', { first: { steps: [['A', '2 × 4 = 9']] } }], ['fixed colours', { body: topic.body + '<figure><svg viewBox="0 0 1 1" aria-label="x"><path fill="#ff0000"/></svg></figure>' }],
-    ['delay delay', {}, { type: 'fill', options: undefined, text: 'It is the [[transmission delay|transmission]] delay.' }], ['Markdown', {}, { points: ['**One**'] }],
+    ['delay delay', {}, { type: 'fill', options: undefined, text: 'It is the [[transmission delay|transmission]] delay.' }], ['Markdown', {}, { points: ['**One**'] }], ['line breaks', {}, { type: 'fill', options: undefined, text: '1. [[Listen]]\n2. [[Send]]' }], ['line breaks', {}, { type: 'fill', options: undefined, text: 'Mask: [[255]]\nWildcard: [[0]]' }], ['caption', {}, { q: 'Look. <figure><svg viewBox="0 0 1 1" aria-label="x"></svg></figure>' }],
     ['only says', {}, { why: 'This is the correct answer.' }], ['above', {}, { options: ['Distance ÷ time', 'Time', 'All of the above'] }], ['gives it away', {}, { options: ['The whole distance divided by the whole time with stops', 'Time', 'Distance'] }],
     ['no equation', {}, { ...calc, steps: '<ol class="steps"><li>100 ÷ 2 = <b>50</b></li></ol>' }], ['nowhere in the steps', {}, { ...calc, steps: '<ol class="steps"><li>100 ÷ 4 = <b>25</b></li></ol>' }], ['bold', {}, { ...calc, steps: '<ol class="steps"><li>100 ÷ 2 = 50</li></ol>' }], ['calculation is wrong', {}, { ...calc, steps: '<ol class="steps"><li>100 ÷ 2 = 60, so <b>50</b></li></ol>' }]
   ]) { const found = run(t, q); assert.ok(found.some(f => f.includes(what)), `${what}: ${found.join(' | ') || 'nothing found'}`); }

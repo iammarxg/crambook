@@ -1,13 +1,13 @@
-// Controls: dropdown, menu, disclosure, segmented control, switch, dialog, toast.
-import { h, icon, rtl, way, $, $$ } from './util.js';
+// Controls: dropdown, dropdown with tick boxes, menu, disclosure, segmented control, switch, dialog, toast.
+import { h, icon, plural, rtl, way, $, $$ } from './util.js';
 import { grow } from './motion.js';
 import { floor } from './keyboard.js';
 
 let uid = 0;
 /** Opens a menu where it fits. It is measured, not guessed: a guess that is a few pixels short gives a scroll bar for nothing. */
-const place = (button, menu) => {
+const place = (button, menu, most = 380) => {
   menu.style.display = 'block'; menu.style.maxHeight = 'none'; menu.style.left = '';
-  const r = button.getBoundingClientRect(), all = menu.scrollHeight + 2, need = all <= 380 ? all : 320;
+  const r = button.getBoundingClientRect(), all = menu.scrollHeight + 2, need = all <= most ? all : most - 60;
   const below = (button.closest('.ai') ? innerHeight : floor()) - r.bottom, above = r.top - 104, up = below < need && above > below;
   menu.classList.toggle('up', up);
   menu.style.maxHeight = Math.max(120, Math.min(need, up ? above : below)) + 'px';
@@ -16,47 +16,48 @@ const place = (button, menu) => {
   if (over && r.right - wide < 8) menu.style.left = edge - wide - r.left + 'px';
   menu.offsetWidth; menu.style.display = '';   // seen once where it opens, so it moves from there
 };
-const outside = (root, close) => {
-  const out = e => { if (!root.contains(e.target)) close(); };
+/** Closes something when the student presses beside it. calm: that press only closes it. A menu with tick boxes is always closed this way, and the press must not
+ *  answer the question that lies behind it. The controls next to it and the bars work at once. */
+const outside = (root, close, calm) => {
+  const stop = e => { e.preventDefault(); e.stopPropagation(); }, forget = () => setTimeout(() => removeEventListener('click', stop, true), 60);
+  const out = e => {
+    if (root.contains(e.target)) return; close();
+    if (!calm || !root.isConnected || !e.target.closest?.('main') || root.closest('.setup, .sheet-tools')?.contains(e.target)) return;
+    addEventListener('click', stop, true); for (const end of ['pointerup', 'pointercancel']) addEventListener(end, forget, { once: true, capture: true });
+  };
   return { on() { document.addEventListener('pointerdown', out, true); addEventListener('blur', close); }, off() { document.removeEventListener('pointerdown', out, true); removeEventListener('blur', close); } };
 };
 
-/** A dropdown that picks one value. options: [{ value, label, group?, hint? }]. Returns the element, with .value. */
-export function select({ label, options, value, placeholder = 'Choose', onchange, compact }) {
+/** What select() and multi() share: the button, the menu and the keyboard. rows: [{ el, label, group }]. With many, the menu stays open while choosing. */
+function listbox({ label, rows, many, compact, start, pick }) {
   const id = 'sel' + ++uid;
   let open = false, active = 0, typed = '', typedAt = 0;
   const text = h('span.clip');
   const button = h('button.select-btn', { role: 'combobox', 'aria-haspopup': 'listbox', 'aria-expanded': 'false', 'aria-controls': id, onclick: () => (open ? hide() : show()), onkeydown: key }, text, icon('chev', 16));
-  const menu = h('ul.menu', { role: 'listbox', id, 'aria-label': label });
+  const menu = h('ul.menu', { role: 'listbox', id, 'aria-label': label, 'aria-multiselectable': many ? 'true' : null, class: many ? 'many' : '' });
   const root = h('div.select', { class: compact ? 'compact' : '' }, button, menu);
-  const away = outside(root, () => hide());
-  const items = options.map((o, i) => h('li', { role: 'option', id: `${id}-${i}`, onpointermove: () => { if (active !== i) mark(i, false); }, onclick: () => { choose(i); } },
-    h('span', { dir: rtl(o.label) }, o.label, o.hint ? h('small', o.hint) : null), icon('check', 16)));
+  const away = outside(root, () => hide(), many);
   let group = null;
-  options.forEach((o, i) => { if (o.group && o.group !== group) { group = o.group; menu.append(h('li.group', { role: 'presentation' }, h('bdi', group))); } menu.append(items[i]); });
-  function paint() {
-    const now = options.find(o => o.value === value);
-    text.textContent = now ? now.label : placeholder; text.dir = way(text.textContent);
-    button.classList.toggle('unset', !now);
-    button.setAttribute('aria-label', `${label}: ${now ? now.label : placeholder}`);
-    items.forEach((li, i) => li.setAttribute('aria-selected', String(options[i].value === value)));
-  }
+  rows.forEach(({ el, group: g }, i) => {
+    el.id = `${id}-${i}`; el.addEventListener('pointermove', () => { if (active !== i) mark(i, false); }); el.addEventListener('click', () => choose(i));
+    if (g && g !== group) { group = g; menu.append(h('li.group', { role: 'presentation' }, h('bdi', g))); } menu.append(el);
+  });
   function mark(i, scroll = true) {
-    items[active]?.classList.remove('on'); active = i; items[i]?.classList.add('on');
+    rows[active]?.el.classList.remove('on'); active = i; rows[i]?.el.classList.add('on');
     button.setAttribute('aria-activedescendant', `${id}-${i}`);
-    if (scroll) items[i]?.scrollIntoView({ block: 'nearest' });
+    if (scroll) rows[i]?.el.scrollIntoView({ block: 'nearest' });
   }
   function show() {
     if (button.disabled) return;
-    place(button, menu); open = true; root.classList.add('open'); button.setAttribute('aria-expanded', 'true');
-    mark(Math.max(0, options.findIndex(o => o.value === value))); away.on();
+    place(button, menu, many ? 460 : 380); open = true; root.classList.add('open'); button.setAttribute('aria-expanded', 'true');
+    mark(Math.max(0, start())); away.on();
   }
   function hide() { if (!open) return; open = false; root.classList.remove('open'); button.setAttribute('aria-expanded', 'false'); button.removeAttribute('aria-activedescendant'); away.off(); }
-  function choose(i) { hide(); button.focus({ preventScroll: true }); if (!options[i] || options[i].value === value) return; value = options[i].value; paint(); onchange?.(value); }
+  function choose(i) { if (!many) hide(); else mark(i, false); button.focus({ preventScroll: true }); if (rows[i]) pick(i); }
   function key(e) {
     if (e.key.length === 1 && (e.ctrlKey || e.metaKey || e.altKey)) return;             // Ctrl+R and the like are for the browser
     if (!open) { if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) { e.preventDefault(); e.stopPropagation(); show(); } return; }
-    const last = options.length - 1;
+    const last = rows.length - 1;
     if (e.key === 'Tab') return hide();
     e.stopPropagation();
     if (e.key === 'ArrowDown') mark(Math.min(last, active + 1));
@@ -67,13 +68,48 @@ export function select({ label, options, value, placeholder = 'Choose', onchange
     else if (e.key === 'Escape') hide();
     else if (e.key.length === 1) {
       typed = Date.now() - typedAt < 700 ? typed + e.key.toLowerCase() : e.key.toLowerCase(); typedAt = Date.now(); setTimeout(() => { if (Date.now() - typedAt >= 700) typed = ''; }, 720);
-      const from = typed.length === 1 ? active + 1 : active, order = [...options.keys()].slice(from).concat([...options.keys()].slice(0, from));
-      const hit = order.find(i => options[i].label.toLowerCase().startsWith(typed)); if (hit !== undefined) mark(hit);
+      const from = typed.length === 1 ? active + 1 : active, order = [...rows.keys()].slice(from).concat([...rows.keys()].slice(0, from));
+      const hit = order.find(i => rows[i].label.toLowerCase().startsWith(typed)); if (hit !== undefined) mark(hit);
     } else return;
     e.preventDefault();
   }
-  Object.defineProperty(root, 'value', { get: () => value, set: v => { value = v; paint(); } });
+  /** What the closed button says. full: the same without shortening, for a screen reader and as a tooltip. */
+  const say = (now, unset, full = now) => { text.textContent = now; text.dir = way(now); button.classList.toggle('unset', !!unset); button.setAttribute('aria-label', `${label}: ${full}`); if (many) button.title = full === now ? '' : full; };
   root.disable = () => { hide(); button.disabled = true; };
+  return { root, say };
+}
+
+/** A dropdown that picks one value. options: [{ value, label, group?, hint? }]. Returns the element, with .value. */
+export function select({ label, options, value, placeholder = 'Choose', onchange, compact }) {
+  const rows = options.map(o => ({ label: o.label, group: o.group, el: h('li', { role: 'option' }, h('span', { dir: rtl(o.label) }, o.label, o.hint ? h('small', o.hint) : null), icon('check', 16)) }));
+  const at = () => options.findIndex(o => o.value === value);
+  const { root, say } = listbox({ label, rows, compact, start: at, pick: i => { if (options[i].value === value) return; value = options[i].value; paint(); onchange?.(value); } });
+  function paint() { const now = options[at()]; say(now ? now.label : placeholder, !now); rows.forEach((r, i) => r.el.setAttribute('aria-selected', String(options[i].value === value))); }
+  Object.defineProperty(root, 'value', { get: () => value, set: v => { value = v; paint(); } });
+  paint();
+  return root;
+}
+
+/** A dropdown with tick boxes: any number of values. The menu stays open while ticking. Nothing ticked means no filter, and that is what the first row, all, says.
+ *  options: [{ value, label, group? }]. A row with values: [...] instead of value ticks all of them at once, such as a whole chapter.
+ *  noun: what the button counts, 'topic' ("3 topics"); wholes: the same for rows with values, 'chapter' ("2 chapters"). Returns the element, with .value: a list, [] for all. */
+export function multi({ label, all, options, value = [], noun, wholes, onchange }) {
+  const single = options.filter(o => !o.values), whole = options.filter(o => o.values), known = v => single.filter(o => v.includes(o.value)).map(o => o.value);
+  let on = new Set(known(value));
+  const has = o => o.values.filter(v => on.has(v)).length, state = o => (!o ? !on.size : o.values ? (has(o) === o.values.length ? true : has(o) ? 'mixed' : false) : on.has(o.value));
+  const rows = [null, ...options].map(o => ({ label: o ? o.label : all, group: o?.group, el: h('li', { role: 'option' }, tick(), h('span', { dir: rtl(o ? o.label : all) }, o ? o.label : all)) }));
+  const { root, say } = listbox({ label, rows, many: true, start: () => rows.findIndex((_, i) => state(options[i - 1]) === true), pick(i) {
+    const o = options[i - 1], was = state(o);
+    if (!o) { if (!on.size) return; on.clear(); } else for (const v of o.values || [o.value]) was === true ? on.delete(v) : on.add(v);
+    paint(); onchange?.(root.value);
+  } });
+  function paint() {
+    rows.forEach((r, i) => r.el.setAttribute('aria-checked', String(state(options[i - 1]))));
+    const n = on.size, names = single.filter(o => on.has(o.value)).map(o => o.label), full = whole.filter(o => state(o) === true), only = full.length && full.reduce((sum, o) => sum + o.values.length, 0) === n;
+    say(!n || n === single.length ? all : n === 1 ? names[0] : only ? (full.length === 1 ? full[0].label : plural(full.length, wholes)) : plural(n, noun), false, !n || n === single.length ? all : (only ? full.map(o => o.label) : names).join(', '));
+  }
+  // everything ticked is the same as nothing ticked: no filter
+  Object.defineProperty(root, 'value', { get: () => (on.size === single.length ? [] : known([...on])), set: v => { on = new Set(known(v)); paint(); } });
   paint();
   return root;
 }

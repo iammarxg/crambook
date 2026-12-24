@@ -81,3 +81,29 @@ export function graph(label, { x = 'time', y = '', lines, today }) {
   return svg(232, label, () => path(`M${L} ${T - 8}V${B}H${R + 8}`) + (today === undefined ? '' : path(`M${px(today)} ${T - 6}V${B}`, '', { colour: 'line-strong', dashed: true }) + write(px(today), B + 16, 'today', { size: 12 })) + write(R + 8, B + 16, x, { anchor: 'end', colour: 'muted', size: 12 }) + (y ? write(4, 12, y, { anchor: 'start', colour: 'muted', size: 12 }) : '') +
     lines.map(l => path(smooth(l.points), '', { colour: colour(l), wide: l.main ? 3 : 2.25, dashed: l.dashed })).join('') + ends.map(e => write(e.x, e.y + 4, lines[e.i].name, { anchor: e.side, halo: true, colour: colour(lines[e.i]), bold: lines[e.i].main })).join(''));
 }
+
+/** Things joined by lines: routers, a graph with costs, states, a page with links. nodes: { id: [x, y, name?, under?, strong?] }, x from 0 to 400 and y from 14 down;
+ *  under: one or more short lines below the box. links: [from, to, text?, { dashed, arrow, move: [dx, dy] }?]. The text of a link finds its own place beside the line;
+ *  move shifts it. notes: [x, y, text, 'start' | 'middle' | 'end'?] for something small beside a box, such as the address of a port. */
+export function network(label, nodes, links, notes = []) {
+  const all = Object.entries(nodes).map(([id, [x, y, name = id, under = [], strong]]) => ({ id, x, y, name: String(name), under: [].concat(under), strong, w: Math.max(34, String(name).length * 7.6 + 16) })), of = new Map(all.map(n => [n.id, n]));
+  need('network', all, 2, 16);
+  for (const n of all) if (n.x - n.w / 2 < 0 || n.x + n.w / 2 > W || n.y < 14) throw new Error(`network(): "${n.name}" is outside the picture. x goes from ${Math.ceil(n.w / 2)} to ${Math.floor(W - n.w / 2)} for it, y starts at 14`);
+  for (const [a, b] of links) for (const id of [a, b]) if (!of.has(id)) throw new Error(`network(): a link goes to "${id}", which is not a node`);
+  const cx = all.reduce((s, n) => s + n.x, 0) / all.length, cy = all.reduce((s, n) => s + n.y, 0) / all.length;
+  // where the line leaves the box, so an arrow ends at its edge
+  const edge = (n, to, gap = 3) => { const dx = to.x - n.x, dy = to.y - n.y, k = Math.min((n.w / 2 + gap) / (Math.abs(dx) || 1e-6), (14 + gap) / (Math.abs(dy) || 1e-6), 1); return `${+(n.x + dx * k).toFixed(1)} ${+(n.y + dy * k).toFixed(1)}`; };
+  const texts = links.filter(l => l[2] !== undefined && l[2] !== '').map(([a, b, s, { move: [mx, my] = [0, 0] } = {}]) => {
+    // out from the middle of the line, as far as the size of the text needs: so it never lies on its line
+    const p = of.get(a), q = of.get(b), long = Math.hypot(q.x - p.x, q.y - p.y) || 1, wide = String(s).length * 6.6, x = (p.x + q.x) / 2, y = (p.y + q.y) / 2;
+    let nx = (q.y - p.y) / long, ny = (p.x - q.x) / long; const out = nx * (x - cx) + ny * (y - cy); if (Math.abs(out) < 6 ? ny > .01 || (Math.abs(ny) <= .01 && nx < 0) : out < 0) { nx = -nx; ny = -ny; }          // away from the middle of the picture, or upwards
+    const beside = wide > 30 && Math.abs(nx) > .33, far = 6 + Math.abs(nx) * wide / 2 + Math.abs(ny) * 6;                                   // a long text stays level with the middle of a steep line
+    const at = k => (beside ? [x + k * Math.sign(nx) * (6 + wide / 2 + 6 * Math.abs(ny / nx)), y] : [x + k * nx * far, y + k * ny * far]), fits = ([tx, ty]) => tx - wide / 2 >= 0 && tx + wide / 2 <= W && ty > 8, [tx, ty] = fits(at(1)) || !fits(at(-1)) ? at(1) : at(-1);
+    return [tx + mx, ty + 4 + my, s, 'middle'];
+  });
+  const height = Math.max(...all.map(n => n.y + (n.under.length ? 18 + n.under.length * 15 : 16)), ...texts.map(t => t[1] + 5), ...notes.map(n => n[1] + 5));
+  return svg(height, label, id => links.map(([a, b, , { dashed, arrow } = {}]) => path(`M${edge(of.get(a), of.get(b))}L${edge(of.get(b), of.get(a))}`, arrow ? id : '', { dashed })).join('') +
+    texts.map(([x, y, s, anchor]) => write(x, y, s, { anchor, size: 12 })).join('') +
+    all.map(n => rect(n.x - n.w / 2, n.y - 14, n.w, 28, n.strong) + write(n.x, n.y + 4.5, n.name, { bold: true }) + n.under.map((s, i) => write(n.x, n.y + 29 + i * 15, s, { colour: 'muted', size: 12 })).join('')).join('') +
+    notes.map(([x, y, s, anchor = 'middle']) => write(x, y, s, { anchor, colour: 'muted', size: 12 })).join(''));
+}

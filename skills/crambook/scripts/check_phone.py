@@ -51,14 +51,22 @@ async def main():
 
         async def fits(name, engine, w, h):
             p = await page(engine, w, h)
-            for r in ('', 'learn', 'practice', 'practice/drills', 'practice/cards', 'papers', 'sheet'):
-                at = f'{name} {w}x{h} /{r}'; await go(p, r)
+            for r in ('', 'learn', 'practice', 'practice/drills', 'practice/cards', 'practice/mistakes', 'papers', 'sheet'):
+                at = f'{name} {w}x{h} /{r}'
+                if r == 'practice/mistakes':                             # some wrong answers first, or the page is empty
+                    try: await p.evaluate("(async () => { const d = await import(new URL('app/data.js', document.baseURI).href); d.questions.slice(0, 40).forEach(q => d.record(q, false)); })()")
+                    except Exception: pass
+                await go(p, r)
                 if r == 'practice/cards': await p.evaluate(LONGEST)   # the cards are shuffled, so put the longest word of the course on this one
                 test(await p.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth"), 'the page scrolls sideways', at)
+                test(await p.evaluate("(() => { const m = document.querySelector('.setup')?.getBoundingClientRect(); return !m || [...document.querySelectorAll('.setup > *')].every(e => e.getBoundingClientRect().right <= m.right + 1); })()"), 'a control above the questions sticks out of its row', at)
                 if r == 'practice/drills' and await p.locator('.q-eqs').count(): await p.locator('.q-eqs .dis-btn').first.click(); await p.wait_for_timeout(400); test(await p.evaluate("[...document.querySelectorAll('.q-eqs *')].every(e => e.getBoundingClientRect().right <= innerWidth - 8)"), 'an equation in a question is too wide', at)
                 if r == 'practice/drills' and await p.locator('.first-btn').count(): await p.locator('.first-btn').first.click(); await p.wait_for_timeout(400); test(await p.evaluate("[...document.querySelectorAll('.first-tip *')].every(e => e.getBoundingClientRect().right <= innerWidth - 8)"), 'the calculate-first tip is too wide', at)
                 if r == 'sheet' and await p.locator('.switch').count() > 1: await p.locator('.switch').first.click(); await p.wait_for_timeout(120); test(await p.evaluate("[...document.querySelectorAll('.sheet li, .sheet li *')].every(e => e.getBoundingClientRect().right <= innerWidth - 8)"), 'an equation on the cram sheet is too wide', at)
                 spare = await p.evaluate("Math.round(document.documentElement.scrollHeight - Math.max(innerHeight, document.body.getBoundingClientRect().bottom + scrollY))"); test(spare < 5, 'there is empty space after the end of the page', f'{at}: {spare}px')
+                if r in ('practice', 'practice/drills', 'practice/cards', 'practice/mistakes', 'sheet') and await p.locator('main .select-btn:visible').count():
+                    await p.evaluate('scrollTo(0, 0)'); await p.locator('main .select-btn:visible').first.click(); await p.wait_for_timeout(260)
+                    test(await p.evaluate("(() => { const m = document.querySelector('.select.open .menu')?.getBoundingClientRect(), low = document.querySelector('.tabbar')?.getBoundingClientRect(); return !!m && m.left >= 0 && m.right <= innerWidth && m.height >= 100 && m.bottom <= (low?.height ? low.top : innerHeight) + 1 && [...document.querySelectorAll('.select.open [role=option]')].every(o => o.offsetHeight >= 32 && o.scrollWidth <= o.clientWidth); })()"), 'an open dropdown does not fit on the screen', at); await p.keyboard.press('Escape'); await p.wait_for_timeout(200)
                 if w < 700: small = await p.evaluate(SMALL); test(not small, 'too small to tap: ' + ', '.join(sorted(set(small))[:4]), at)
                 zoom = await p.evaluate(ZOOM); test(not (zoom and w < 1000), 'Safari zooms in on a text box under 16px', at)
             await p.context.close()

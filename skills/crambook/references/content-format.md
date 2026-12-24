@@ -31,7 +31,7 @@ Shared helpers come from `../app/kit.js`:
 | `note(html)` | an aside: a correction, or a conflict between sources |
 | `trap(html)` | a common way to lose marks |
 | `slot(html)` | marks the part of a formula that must be calculated first, both where it is worked out and where it goes |
-| `figure(svg, caption)` | a diagram. Get the SVG from `flow`, `cycle`, `tree`, `stairs` or `graph` in `../app/draw.js` (see “Diagrams” in writing.md). Only if none of them fits, draw your own, 400 wide with `viewBox`, `aria-label`, text of 12 or 13, and only `var(--ink)`, `var(--line)`, `var(--pen)`, `var(--pen-soft)`, `var(--sheet)`, `var(--muted)` as colours |
+| `figure(svg, caption)` | a diagram. Get the SVG from `flow`, `cycle`, `tree`, `stairs`, `timeline`, `graph` or `network` in `../app/draw.js` (see “Diagrams” in writing.md). Only if none of them fits, draw your own, 400 wide with `viewBox`, `aria-label`, text of 12 or 13, and only `var(--ink)`, `var(--line)`, `var(--pen)`, `var(--pen-soft)`, `var(--sheet)`, `var(--muted)` as colours |
 
 `<mark>…</mark>` is the highlighter. It means **"this exact thing was asked on a past paper"** and nothing else.
 
@@ -46,7 +46,7 @@ export default {
   papers: [{ id: '2023', label: 'Final 2023' }],     // oldest first
   ask: ['Three or four', 'starter questions', 'for the AI panel'],
   explainIn: 'Arabic',              // optional: adds "Explain it in …" buttons for the AI, in any language. Leave it out for none
-  credit: 'Where the material comes from.'
+  credit: 'Where the material comes from.'                // no names of people: the site is public
 };
 ```
 
@@ -118,7 +118,7 @@ Questions from a past paper also have `paper: '2023'`, `n: 'Q8.4'`, `marks: 0.5`
 | `tf` | `answer: true` |
 | `mcq` | `options: ['…', '…']`, at most 8, `answer: 2` (index from 0). An option that is a tag is written `&lt;p&gt;`, or nothing shows |
 | `multi` | `options`, `answer: [0, 2]` |
-| `fill` | `text: 'EV is also called [[BCWP]].'` Each `[[answer]]` is a blank; other accepted answers after a bar: `[[ACWP\|AC]]`. The first one is shown in the sentence, so it must fit there: `the [[transmission\|transmission delay]] delay`. Add `code: 'js'` when the text is code: line breaks are kept, and every `<` outside a blank is written `&lt;`. See “Blanks” below |
+| `fill` | `text: 'EV is also called [[BCWP]].'` Each `[[answer]]` is a blank; other accepted answers after a bar: `[[ACWP\|AC]]`. The first one is shown in the sentence, so it must fit there: `the [[transmission\|transmission delay]] delay`. **One line for each blank:** write `<br>` between them (`1. [[Listen]]<br>2. [[Send]]`); a line break in the file is not shown. Add `code: 'js'` when the text is code, or `code: 'text'` for commands: line breaks are kept, and every `<` outside a blank is written `&lt;`. See “Blanks” below |
 | `match` | `rows: [['prompt', 'answer'], …]`, `choices: ['…', …]` (every answer, plus distractors if wanted) |
 | `calc` | `parts: [{ label: 'Risk exposure', answer: 20160, pre: '$', unit: '' }]`, `steps: steps([...])`. Optional `layout`: HTML with `{{0}}`, `{{1}}`… where the input boxes go (for "fill the table" questions). Make it with `table()`, one box in a cell and nothing beside it: `$` goes in `pre`, a unit in `unit` or in the row's name, and the site lines the boxes up. Optional `tol` on a part: how far off is still right (default: 0.5%, at least 0.01; 5% for an answer under 0.05). It must be smaller than the answer, or 0 counts as right. Very small or very large: put the power of ten in the unit, `answer: 1.6, unit: '× 10⁻¹⁹ C'`. Optional `first`, see “Hidden steps”. Ask only for what the exam asks for: a box labelled “Components to build” tells the student the step they had to find |
 | `short` | `model: 'model answer'`, `points: ['what earns a mark', …]`, `marks` |
@@ -138,6 +138,8 @@ operator, not two bars. Never open with three brackets: write `arr[ [[0]] ]`, no
 Fill-in answers ignore capitals. If the letters are right but the capitals differ, the site accepts the answer
 and then tells the student the correct capitals. Write each answer with the capitals the student should learn.
 
+**A picture in a question** (`q` can hold `figure(…)`) needs a caption with every fact that is in it: names, numbers, addresses. The AI and a screen reader cannot see the picture. Read the caption again as a student: it must not give the answer away.
+
 Order options so the right answer isn't always in the same place, and keep options about the same length.
 
 ## exams.js
@@ -151,12 +153,13 @@ export default [{
 }];
 ```
 
-The marks of the items in a section must add up to the section, and the sections to `total`.
+The marks of the items in a section must add up to the section, and the sections to `total`. A question can be on one paper only. Only real papers belong here: everything in this file counts as "asked before" on the whole site.
 
 ## drills.js
 
 Calculation questions with new numbers every time. `r` gives random numbers: `r.int(min, max, step)`, `r.pick([...])`.
-Choose ranges that give clean answers, and make the worked steps use the same numbers.
+Choose ranges that give clean answers, and make the worked steps use the same numbers. `pre` and `unit` are one short sign or word: a long one, such as `255.255.255.`, pushes the box off a small phone. Put it in the label:
+`Subnet mask 255.255.255.?`. Students can tick several drills and get them mixed, so the question must say by itself what is asked. An answer that is a name can be a number too: `{ label: 'DR', pre: 'R', answer: 3 }` for R3, with `equations: []`.
 
 ```js
 export default [{
@@ -168,6 +171,29 @@ export default [{
 }];
 ```
 
+## Large courses
+
+With more than about 30 topics, split the files by part of the course. `topics.js` and `questions.js` only join them, in the order of the chapters:
+
+```js
+import security from './topics-security.js';
+import routing from './topics-routing.js';
+export default [...security, ...routing];
+```
+
+Old exam questions stay with their topic, tagged with their paper. Short builders keep a long list readable. Put them in a file of their own, such as `make.js`:
+
+```js
+import { steps } from '../app/kit.js';
+export const mcq = (id, topic, q, options, answer, why, x = {}) => ({ id, type: Array.isArray(answer) ? 'multi' : 'mcq', topic, q, options, answer, why, ...x });
+export const open = (id, topic, q, model, points, why, x = {}) => ({ id, type: 'short', topic, q, model, points, marks: 1, why, ...x });
+export const calc = (id, topic, q, parts, s, why, x = {}) => ({ id, type: 'calc', topic, q, parts, steps: steps(s), why, ...x });
+export const p25 = (n, marks) => ({ paper: '2025', n: 'Q' + n, marks });
+// in questions-security.js: mcq('e25-15', 'port-security', 'Which …?', ['…', '…', '…'], 1, 'Because …', p25(15, 0.5))
+```
+
+Drawings that are used by a topic and by a question go in `figures.js`.
+
 ## knowledge/*.md
 
 The course material as plain text: slides, handouts, past papers. One file per source, starting with `# Title`.
@@ -177,3 +203,5 @@ automatically by the build, so don't copy them here.
 
 **Only right answers.** The AI believes what is written here. When an answer key has mistakes, correct them in the file or leave the key out.
 Equations you left out on purpose go in `not-on-past-papers.md`, one line for each, so the AI doesn't quiz on them.
+
+**`exam-format.md`** says what this semester's exam looks like, in the user's words: kinds of questions, how many, marks, what is covered and what is out. The AI then writes its questions like that. Say in it that it beats the old papers when they differ.

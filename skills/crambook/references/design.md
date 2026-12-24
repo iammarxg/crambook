@@ -87,6 +87,11 @@ How to build them, and what never moves: [motion.md](motion.md).
 - `:focus-visible` has a 2px pen line, 2px away. Everything works with the keyboard: arrows in dropdowns and segmented controls, Escape closes, letters jump to an option, Ctrl K searches.
 - Fields glow softly (3px, 22% pen) when active. On phones their text is 16px, or Safari zooms in.
 - Dropdowns are our own (`select()`), never the browser's. They open up when there is no room below, are as wide as they need, and have a check beside the chosen row. Never a `<select>`, checkbox or radio in the browser's own style.
+- **Where more than one makes sense, more than one can be chosen**: topics, types, papers, calculations, flashcards, the cram sheet. `multi()` has a tick box before each row and stays open while the student ticks. No tick means no filter, and
+  then "All topics" has the tick; ticking everything is the same. A whole chapter is one row, with a dash in its box when only some of its topics are ticked. The button says it in short: the name for one, "2 chapters", "5 topics", with all names as a tooltip.
+  Only the colour of a ticked row changes, because a bolder one would make the open menu wider. Ticks of one kind add up (2023 or 2024), and kinds narrow each other (and not answered yet). Pressing beside the menu only closes it: that press must never answer
+  the question behind it. `select()` stays for things where only one makes sense, such as how many questions, or an answer.
+- When a choice changes and what is on screen still fits it, it stays: a flashcard on the table, a calculation in progress.
 - Scroll bars are thin and rounded without arrows, and the topic list fades at its edge instead of having one.
 - The highlighter has uneven corners (`.5em .15em .45em .2em`), like a real pen stroke.
 - After an answer: the right option is green, the chosen wrong one red, the others fade. The reason is always shown. Wrong text gets a line through it with the right word beside it.
@@ -119,7 +124,9 @@ Use what exists first. All of it is in `public/app/ui.js`, with the keyboard, mo
 ```js
 h('button.btn', { onclick }, 'New set')            // also .btn.ghost (second choice), .btn.big, .btn.small. One filled button per group
 h('button.icon-btn', { 'aria-label': 'Close' }, icon('x'))
-field('Topic', select({ label: 'Topic', value, options: [{ value, label, group, hint }], onchange }))
+field('How many', select({ label: 'How many', value, options: [{ value, label, group, hint }], onchange }))          // exactly one value
+field('Type', multi({ label: 'Type', all: 'All types', noun: 'type', value: [], options: [{ value, label, group }], onchange }))    // any number of values, with tick boxes
+topicPicker({ value: [], onchange, has: t => true })        // in practice.js: whole chapters first, then every topic. The same wherever topics are chosen
 menuButton(button, () => [{ label, icon, run, hint, on, remove }])
 segmented({ label, value, options: [{ value, label, count }], onchange })          // two to five choices, seen at once
 toggle('Equations only', on, onchange)               // works at once, no Save button

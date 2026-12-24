@@ -91,7 +91,7 @@ export function quality({ course, topics, questions, exams, drills, knowledge = 
   (course.ask || []).forEach((s, i) => text(`course.ask ${i + 1}`, s));
   for (const e of exams) { text(`exam ${e.id} note`, e.note); for (const s of e.sections || []) for (const k of ['title', 'intro']) text(`exam ${e.id}, ${s.title}`, s[k], { original: true }); }
   if (!knowledge.length || (knowledge.length === 1 && knowledge[0] === 'sample.md')) must('knowledge/', 'has no course material, so the AI knows nothing beyond the topics. Add one file per slide deck, handout and paper'); else if (knowledge.includes('sample.md')) must('knowledge/sample.md', 'is from the template. Delete it');
-  if (topics.length < 10) look('topics', `only ${topics.length}. Most courses need 25 to 45`); if (topics.length > 50) look('topics', `${topics.length} is too many for one to three days. Merge or drop some`);
+  if (topics.length < 10) look('topics', `only ${topics.length}. Most courses need 25 to 45`); const most = Math.max(50, course.chapters.length * 8); if (topics.length > most) look('topics', `${topics.length} is too many for one to three days (${most} would be plenty for ${course.chapters.length} chapters). Merge or drop some`);
   if (!course.ask || course.ask.length < 3) must('course.ask', 'needs three or four starter questions about this course');
   for (const c of course.chapters) { const n = topics.filter(t => t.ch === c.id).length; if (n > 14) look(`chapter ${c.id}`, `has ${n} topics. Split it`); if (!c.blurb) must(`chapter ${c.id}`, 'has no blurb'); }
 
@@ -117,6 +117,7 @@ export function quality({ course, topics, questions, exams, drills, knowledge = 
     for (const pre of body.match(/<pre>[\s\S]*?<\/pre>/g) || []) for (const l of pre.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&').split('\n')) if (l.length > 33 && /\S\s+(\/\/|\/\*|# |-- )/.test(l)) look(at, `a phone cuts off the comment at the end of this line of code: "${l.trim().slice(0, 44)}…". Put it on the line above`);
     if (asked && !/<mark>/.test(body) && course.similarity !== 'none') look(at, 'was asked on a past paper, but nothing in its body is marked with <mark>');
     if (!t.drill && questions.filter(q => q.topic === t.id && q.type === 'calc').length && /class="formula/.test(body)) look(at, 'has a formula and calculation questions, but no drill');
+    for (const tab of body.match(/<table[\s\S]*?<\/table>/g) || []) if ((tab.match(/<th>/g) || []).length > 2 && [...tab.matchAll(/<tr><td[^>]*>([\s\S]*?)<\/td>/g)].every(m => /^\d+\.?$/.test(bare(m[1]).trim()))) look(at, 'has a table whose first column is only step numbers. On a phone each row becomes a card with the title "1". Put the number and the step in one cell, so that two columns are left, or use steps()');
     for (const svg of body.match(/<svg[\s\S]*?<\/svg>/g) || []) { if (!/viewBox=/.test(svg) || !/aria-label=/.test(svg)) must(at, 'a figure needs viewBox and aria-label'); if (/(fill|stroke)="(?!none|var\(|url\(|currentColor|context-)[^"]+"/.test(svg) || /(fill|stroke):\s*(?!none|var\(|currentColor)[#a-z]/i.test(svg)) must(at, 'a figure has fixed colours, so it breaks in dark mode. Use var(--ink), var(--line), var(--pen)…'); }
   }
   if (topics.length >= 10 && !topics.some(t => /<figure/.test(t.body))) look('topics', 'no figure() in the whole course. Two to six diagrams help: look for steps, a cycle, kinds, levels, a schedule or a curve (flow, cycle, tree, stairs, timeline, graph in ../app/draw.js)');
@@ -128,6 +129,8 @@ export function quality({ course, topics, questions, exams, drills, knowledge = 
     for (const k of ['rows', 'choices', 'points']) (q[k] || []).forEach((s, i) => text(`${at} ${k.slice(0, -1)} ${i + 1}`, [s].flat()[0], { original }));
     (q.parts || []).forEach((p, i) => ['label', 'pre', 'unit'].forEach(k => text(`${at} ${k} ${i + 1}`, p[k], { original })));
     if (q.type === 'fill' && !q.code) blanks(at, String(q.text), original);
+    if (q.type === 'fill' && !q.code && /\n\s*(?:\d+[.)]|\p{L}[.)]\s|[^\n:[]{1,40}:\s*\[\[)/u.test(q.text)) must(at, "has line breaks in text that nobody sees: the lines run into each other. Write <br> between them, or add code: 'text' when it is code");
+    if (/<svg/.test(q.q) && !/<figcaption>/.test(q.q)) must(at, 'has a picture without a caption. The AI and a screen reader cannot see the picture: write its facts in the caption (names, numbers, addresses), but not the answer');
     if (seen.has(key)) must(at, `asks the same as ${seen.get(key)}`); seen.set(key, at);
     if (q.why && (LAZY_WHY.test(bare(q.why)) && words(q.why) < 12 || words(q.why) < 3)) must(at, 'the why only says that it is right. Give the reason, or why the tempting answer is wrong');
     if (words(q.why) > 45) look(at, `the why has ${words(q.why)} words. One or two sentences`);

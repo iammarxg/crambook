@@ -82,6 +82,7 @@ async def main():
             await check('next question', '.stage-foot .btn', ('enter', '.stage .q'), ('same', '.dots button'))
             await check('new set', '.setup-go .btn', ('enter', '.stage .q'))
             await check('dropdown opens', '.setup .select-btn', ('enter', '.select.open .menu'), ('turn', '.setup .select .i-chev'))
+            await check('tick a box in a dropdown', '.setup .select.open [role=option]:nth-child(3)', ('color', '.setup .select.open [role=option]:nth-child(3) .tick'), ('same', '.setup .select.open .menu'))
             await check('dropdown closes', '.setup .select-btn', ('leave', '.setup .select .menu'), ('turn', '.setup .select .i-chev'))
             await p.evaluate("document.querySelector('.dots button:last-child').click()"); await p.wait_for_timeout(350); await check('see the result', '.stage-foot .btn', ('enter', '.result'))
             await go('practice/drills'); await check('new numbers', '.drill > .btn', ('enter', '.drill .q')); await check('what to calculate first', '.first-btn', ('glide', '.drill .q'), ('enter', '.first-tip')); await check('equations open', '.drill .q-eqs .dis-btn', ('glide', '.q-eqs .dis-body'), ('turn', '.q-eqs .i-chev')); await check('show the steps', '.q-actions .btn.ghost', ('glide', '.drill .q'))

@@ -77,7 +77,7 @@ export function cleanQuestion(q) {
 export function quizOptions(body) {
   const count = Math.min(10, Math.max(1, Number(body.count) || 5));
   const types = (Array.isArray(body.types) ? body.types : []).filter(t => TYPES.includes(t));
-  const topics = (Array.isArray(body.topics) ? body.topics : []).filter(t => TOPICS.has(t)).slice(0, 40);
+  const topics = [...new Set(Array.isArray(body.topics) ? body.topics : [])].filter(t => TOPICS.has(t));               // several chapters can be ticked at once
   const lines = (v, n) => (Array.isArray(v) ? v : []).filter(x => typeof x === 'string').slice(-n).map(x => '- ' + x.slice(0, 200)).join('\n');
   const ask = [`Write ${count} question${count > 1 ? 's' : ''}.`,
     body.custom ? `Topic asked for by the student: ${text(body.custom, 200)}` : topics.length ? `Cover: ${topics.map(t => `${TOPICS.get(t)} (${t})`).join('; ')}` : 'Cover what the exam is most likely to ask.',

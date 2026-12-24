@@ -16,7 +16,12 @@ OPEN = {'access-control-allow-origin': '*', 'access-control-allow-headers': '*'}
 async def until(p, what, timeout=9000):
     """Waits until the expression is true. Unlike wait_for_function, it also works on pages with a strict security policy."""
     end = time.monotonic() + timeout / 1000
-    while not await p.evaluate(f'!!({what})'):
+    async def now_true():
+        try: return await p.evaluate(f'!!({what})')
+        except Exception as e:
+            if 'context was destroyed' in str(e) or 'navigat' in str(e): return False          # the page is just being loaded again
+            raise
+    while not await now_true():
         if time.monotonic() > end:
             now = await p.evaluate("`${location.hash || '#'}, ${document.readyState}, ${document.querySelector('#main')?.childElementCount ?? 'no'} things on the page, AI ${document.documentElement.dataset.ai || 'not answered yet'}`")
             raise TimeoutError(f'Waited too long for: {what} (the page is at {now})')

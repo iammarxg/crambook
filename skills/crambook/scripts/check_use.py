@@ -101,10 +101,33 @@ async def main():
                 await p.locator('.rate .btn').last.focus(); await p.keyboard.press('Space'); await nap(p, 350); test(await p.evaluate(t) != first and not await p.locator('.flash.open').count(), 'the space bar on "I knew it" does not go to the next card', name)
             await c.close()
 
+        async def ticking(name, engine):
+            """Dropdowns with tick boxes: several at once, kept after a reload, and a press beside the menu only closes it."""
+            c = await context(engine, name); p = await c.new_page(); await go(p, 'practice'); field = p.locator('.setup .field').first; button = field.locator('.select-btn'); rows = field.locator('[role=option]'); is_open = "() => !!document.querySelector('.select.open')"
+            total = lambda: p.evaluate("Number(document.querySelector('.setup-go .muted').textContent.replace(/,/g, '').match(/\\d+/)?.[0] ?? -1)"); ticked = "() => [...document.querySelector('.setup .field').querySelectorAll('[role=option]')].map(r => r.getAttribute('aria-checked')).join()"
+            whole = await total(); n = await rows.count()
+            if n > 2:
+                await button.click(); await rows.nth(n - 1).click(); one = await total(); await rows.nth(n - 2).click(); two = await total()
+                test(await p.evaluate(is_open), 'a dropdown with tick boxes closes after the first tick', name); test(0 < one < two <= whole, 'two ticked topics do not add up', f'{name}: {one}, then {two} of {whole}'); marks = await p.evaluate(ticked)
+                await p.reload(); await stand_in.until(p, READY); await nap(p); test(marks == await p.evaluate(ticked) and await total() == two, 'ticked topics are gone after a reload', name)
+                await button.click(); await rows.nth(n - 1).click(); await rows.nth(n - 2).click(); test(await rows.first.get_attribute('aria-checked') == 'true' and await total() == whole, 'when the last box is unticked, "All" is not ticked', name)
+                await p.keyboard.press('End'); await p.keyboard.press('Space'); test(await rows.nth(n - 1).get_attribute('aria-checked') == 'true' and await p.evaluate(is_open), 'the space bar does not tick a box', name); await p.keyboard.press('Home'); await p.keyboard.press('Enter'); test(await total() == whole, 'Enter on "All" does not clear the boxes', name)
+                # a press on what lies behind the open menu: it closes, and nothing else happens
+                before = await p.evaluate(SAVED, 'answers'); spot = await p.evaluate("() => { const m = document.querySelector('.select.open .menu').getBoundingClientRect(); for (const e of document.querySelectorAll('.stage .option, .stage-foot button')) { const r = e.getBoundingClientRect(), x = r.right - 12, y = r.top + r.height / 2; if (r.width && y > 90 && y < innerHeight - 90 && document.elementFromPoint(x, y)?.closest('button') === e && !(x > m.left && x < m.right && y > m.top && y < m.bottom)) return [x, y]; } return null; }")
+                if spot: at = await p.evaluate("document.querySelector('.dots [aria-current]')?.textContent"); await p.mouse.click(*spot); await nap(p); test(not await p.evaluate(is_open) and not await p.locator('.stage .q.done').count() and before == await p.evaluate(SAVED, 'answers') and at == await p.evaluate("document.querySelector('.dots [aria-current]')?.textContent"), 'closing a dropdown by pressing beside it answers the question behind it', name); await p.mouse.click(*spot); await nap(p); test(await p.locator('.stage .q.done').count() == 1 or at != await p.evaluate("document.querySelector('.dots [aria-current]')?.textContent") or await p.locator('.stage .option[aria-checked=true], .stage .option[aria-pressed=true]').count() > 0, 'after a dropdown was closed, the next press does nothing', name)
+                # left with Back while a menu is open
+                await go(p, 'sheet'); await go(p, 'practice'); await p.locator('.setup .select-btn').first.click(); await p.go_back(); await nap(p, 350)
+                if await p.locator('.sheet-tools .select-btn').count(): await p.locator('.sheet-tools .select-btn').click(); test(await p.evaluate(is_open), 'after Back with an open menu, the first press is lost', name)
+            # what an older version of the site saved: one word for each choice
+            await go(p, 'practice'); first = await p.evaluate("[...document.querySelectorAll('.setup .field')][2].querySelectorAll('[role=option]')[1]?.textContent"); kind = {'True or false': 'tf', 'Multiple choice': 'mcq', 'Choose several': 'multi', 'Fill in the blank': 'fill', 'Matching': 'match', 'Calculation': 'calc', 'Written answer': 'short'}.get(first)
+            await p.evaluate("k => { const s = document.title && Object.keys(localStorage).find(x => x.endsWith('.quiz')); if (s) localStorage.setItem(s, JSON.stringify({ topic: 'all', source: 'new', type: k, count: '5' })); }", kind)
+            if await p.evaluate("Object.keys(localStorage).some(x => x.endsWith('.quiz'))"): await p.reload(); await stand_in.until(p, READY); await nap(p); test(await p.evaluate("[...document.querySelectorAll('.setup .clip')].map(e => e.textContent)") == ['All topics', 'Not answered yet', first, '5'], 'choices that an older version saved are lost', name)
+            await c.close()
+
         async def practice(name, engine):
             c = await context(engine, name); p = await c.new_page(); await go(p, 'practice'); kinds = p.locator('.setup .field').nth(2); await kinds.locator('.select-btn').click(); quick = kinds.locator('[role=option]').filter(has_text=re.compile('^(True or false|Multiple choice)$')).first
             if not await quick.count(): notes.add('No true or false and no multiple choice questions, so a practice set was not checked'); await c.close(); return
-            await quick.click(); await p.click('.setup-go .btn'); await nap(p, 350); n = await p.locator('.dots button').count()
+            await quick.click(); await p.keyboard.press('Escape'); await p.click('.setup-go .btn'); await nap(p, 350); n = await p.locator('.dots button').count()
             for i in range(n):                                                                     # always the first option, so some are wrong
                 await p.keyboard.press('1'); await nap(p, 120)
                 if i == 0 and await p.locator('.stage .q-meta a').count():
@@ -177,7 +200,7 @@ async def main():
 
         jobs = []
         for name, e in engines:
-            jobs += [moving(name, e), twice(name, e), two_tabs(name, e), slow_start(name, e), bad_line(name, e)] + ([practice(name, e)] if 'questions' in tabs else []) + [paper(name, e, r) for r in papers[:2]] + ([helper(name, e)] if has_ai else [])
+            jobs += [moving(name, e), twice(name, e), two_tabs(name, e), slow_start(name, e), bad_line(name, e)] + ([practice(name, e), ticking(name, e)] if 'questions' in tabs else []) + [paper(name, e, r) for r in papers[:2]] + ([helper(name, e)] if has_ai else [])
         jobs.append(sides('chromium', engines[0][1])); part = -(-len(topics) // 4); jobs += [answers('chromium', engines[0][1], topics[i:i + part]) for i in range(0, len(topics), part)]
         gate = asyncio.Semaphore(6)
         async def run(j):

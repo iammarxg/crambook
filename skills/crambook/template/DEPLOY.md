@@ -63,6 +63,11 @@ The build writes `dist/<course>.html`, about half a megabyte. Send it by e-mail,
 - Progress is saved in the browser for that file, so a new version may start from zero if it is opened from another place.
 - A new version means sending the file again.
 
+## After every deploy
+
+Open the site on your phone, and one topic. With the Crambook skill at hand, `python <skill>/scripts/check_live.py https://your-address/` in this folder opens every page online, checks that the newest version is there, that the AI answers,
+and that nobody can download the course material.
+
 ## The API key
 
 - **Never** write a key in a chat with an agent, in `settings.json`, in a course file or in git. The build looks for keys in the project and stops if it finds one.

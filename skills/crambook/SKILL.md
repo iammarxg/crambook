@@ -48,7 +48,7 @@ follow the steps in order and don't go on until "Done when" is true.
 [ ] 4 Wrote knowledge/, course.js, then chapter by chapter: topics + questions + drills
 [ ] 5 Wrote exams.js and solved every paper again
 [ ] 6 build --strict, npm test, look, use, phone, scroll and motion checks all pass; looked at the pictures
-[ ] 7 Told the user what repeats, what was guessed, and how to put it online
+[ ] 7 Told the user what repeats, what was guessed, and how to put it online. If it was deployed: check_live.py passes
 ```
 
 ## 1. Look, then ask
@@ -65,8 +65,9 @@ Claude Code), otherwise as a short numbered list with the options below, and wai
    - Almost the same questions come back → `similarity: 'high'`
    - Same style and topics, new questions → `'some'`
    - Not useful, or there are none → `'none'`
-2. **What the exam covers.** Name the chapters or files you found and ask which are out, and whether the
-   instructor stressed anything. Hints from the instructor beat your own judgement.
+2. **What the exam covers, and what it looks like now.** Name the chapters or files you found and ask which are out, and whether the
+   instructor stressed anything. Then ask what kinds of questions this semester's exam has, how many and for how many marks. A midterm or quiz by the same
+   instructor **from this semester** shows it best. Hints from the instructor beat your own judgement, and this semester's format beats every old paper.
 3. **Where should the site live?**
    - Cloudflare: free for this size, gives a link, needs an account → `--host cloudflare`
    - Another website host for files, such as GitHub Pages, Netlify, Vercel or a university web space → `--host static`
@@ -103,11 +104,20 @@ powershell -ExecutionPolicy Bypass -File <skill>/scripts/slides.ps1 "<course fol
 
 `slides.ps1` is for Windows with PowerPoint: it reads old `.ppt` files and makes a picture of every slide. Elsewhere, ask the user to export those slides to PDF.
 
+`material.py` also writes, when it finds something:
+
+- `highlights/`: the words an instructor put **in another colour** on the slides. Nobody does that for nothing: read them before you decide what is `must`.
+- `knowledge/`: a first draft of each source file for the AI, with footers and page numbers taken out and the slide numbers kept. Read it, add in words what the pictures show, and correct slips
+  of the slides in a line that starts with "Remark:". Then it can go into the site's `knowledge/`.
+
+It also prints which pages have pictures worth opening. Then:
+
 - Read every text file in full. Do not sample. Long file: read it in parts until the end, and write down each part before going on.
 - Open the page pictures for slides whose meaning is in a diagram, for scanned pages, and for **every past-paper page**, because tables and
   marks are often lost in the text (a paper that only exists as plain text has no picture: use the text). If you can't open pictures, tell the user which pages you could not see and ask what is on them.
 - Unpack archives (`.zip`, `.rar`) into the scratch folder and compare: they often hold the same files plus one or two extra.
-- Check answer keys. They are often written by students. Recalculate every number and compare each claim with the slides. Leave its wrong
+- Student notes and photos of papers are worth reading, but they are not papers: words are missing, and there are seldom marks. Look at each photo, also when a typed copy exists.
+- Check answer keys. They are often written by students. Two keys for the same paper often disagree: the slides decide. Recalculate every number and compare each claim with the slides. Leave its wrong
   answers out of the site and out of `knowledge/` (the AI would believe them), and say in the paper's `note` which ones you corrected.
 
 **Done when** every file in the folder is either read or on a list of files you could not read, which the user gets.
@@ -119,7 +129,8 @@ Write `<scratch>/plan.md` with three tables. Writing topics without it leads to 
 1. **Past-paper questions:** paper, number, marks, type, short text, your own answer, the slide that answers it, topic id. Every question is in it. The marks add up to the paper's total.
 2. **Topics:** id, chapter, title, level, past-paper marks, which slides, the shape (table, steps, list, diagram, code), drill or not. 25 to 45 rows for a normal course, 3 to 8 chapters.
    A short course has fewer: never add a topic to reach a number.
-   `must` = asked on a paper or singled out by the instructor. `likely` = the same shape as something asked, or a definition or list an exam would ask for. `extra` = read once. No topic for history, motivation or an introduction.
+   For a final over six or more big chapters it may be up to 8 small topics for each chapter: two short pages are learned faster than one long one.
+   `must` = asked on a paper or singled out by the instructor (also in colour on the slides). `likely` = the same shape as something asked, or a definition or list an exam would ask for. `extra` = read once. No topic for history, motivation or an introduction.
 3. **Equations:** each equation, which paper question or drill needs it, keep or leave out. And for each calculation: does the question give every number in the formula? If not, what is worked out first?
 
 **Done when** each past-paper question has a topic, each `must` topic has a reason, and no topic is there only because a slide exists.
@@ -139,6 +150,7 @@ Read content-format.md and writing.md now. Replace **all** the sample files in `
 
 **Order:** `knowledge/` → `course.js` → then one chapter at a time: its topics, its past-paper questions, its extra questions, its drills. Run
 `node build.mjs` after each chapter and fix everything it prints while the slides are still open. Don't write all the topics first and check at the end.
+With more than about 30 topics, use one file for each part of the course: `topics-security.js`, `questions-security.js` and so on, and let `topics.js` and `questions.js` only join them (“Large courses” in content-format.md).
 Keep the last chapter as careful as the first: if you notice shorter bodies or lazier hooks, stop and compare with references/example/.
 
 What makes it good:
@@ -164,9 +176,11 @@ What makes it good:
   away. With three or more of these in a course, add one topic that lists them all and a mixed drill that only asks for the last answer
   (its result has `first: 'the-topic-with-that-step'`).
 - **Calculations get a drill**, and worked steps that show every line a marker looks for.
-- **Practice beyond the papers:** at least two questions for every `must` and `likely` topic, in the paper's own style,
-  with wrong options that are real confusions. With `'high'`, write near-copies of past questions with changed
+- **Practice in the format of the coming exam:** at least two questions for every `must` and `likely` topic, in the paper's own style, with wrong options that are real confusions. When the user told you that
+  this semester is different, use that format instead: for "list the steps, compare X and Y, 1 mark each", every topic gets a `short` question like that with `marks: 1`. Write what they said into `knowledge/exam-format.md`, so the AI writes and marks in that format too. With `'high'`, write near-copies of past questions with changed
   numbers. With `'some'` or `'none'`, cover the slides evenly.
+- **Question banks and other websites** only when the user allows it: for ideas about what is asked, never as a source of facts. Check every answer against the slides, and say it on the page when something is not in them.
+- **No names.** The site is public: not the instructor's name, not the student's, no student number. "Written from the OS-101 slides" is enough.
 - **Be honest.** When an answer is yours because there was no key, when wording was rebuilt, when sources disagree or
   when something is not in the slides, say so on the page with `note()` or the paper's `note`.
 
@@ -177,6 +191,10 @@ those that are right.
 
 Write `exams.js`. Then **solve every past paper a second time**: copy only the questions into `<scratch>/again.md`, write out the full solution of each one from its
 text and the slides, and only then open `questions.js` and compare. For a different result, go back to the slide. Do the same for five drills: work one out by hand with the numbers the page shows.
+
+- **The same question on two papers** can be on one of them only. Put it on the newest, and say in the other paper's `note` which ones came back: that is what students want to know.
+- **Notes and copies without marks** can be a paper of their own, such as "Older finals (typed by students)". Choose marks that add up to the real total, and say in the `note` that the marks are yours.
+- **Never add a practice exam you invented** to `exams.js`. The site counts everything there as "asked before": the yellow marks, the progress bar and the table under Past papers would no longer be true.
 
 **Done when** both rounds agree on every question.
 
@@ -209,7 +227,16 @@ automatic checks were not run.
 
 ## 7. Hand over
 
-`DEPLOY.md` in the site folder has the steps for each host: follow only the part for theirs. Deploy only if the user asks. Tell the user, briefly: how to put it online or where the file is, what the papers showed (what repeats),
+`DEPLOY.md` in the site folder has the steps for each host: follow only the part for theirs. Deploy only if the user asks. After every deploy, run this in the site folder: a page can work on your computer and be broken online.
+
+```
+python <skill>/scripts/check_live.py https://the-address/
+```
+
+With `shared`, the key comes last. If your tool has a **private field for secrets** (not the chat), you may open it and pass what it gives straight to the host's secret store (piped into `npx wrangler@4 secret put AI_API_KEY`), without printing it. Otherwise the user types it in.
+Then ask the real AI one question on the site, and let it mark one written answer.
+
+Tell the user, briefly: how to put it online or where the file is, what the papers showed (what repeats),
 which equations you left out, and every place where you had to guess or correct something, so they can ask the instructor.
 
 ## Changing a site later

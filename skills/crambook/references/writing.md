@@ -38,10 +38,15 @@ the detail as a table, list, steps or diagram → what earns or loses marks. Lea
 | A calculation | `formula()`, then `steps()` with the slide's numbers, then `trap()` |
 | Steps in a fixed order | `steps()`, or a `flow()` diagram for 3 to 8 short names |
 | A set with no order | `<ul>` with 3 to 7 short lines, the key word in `<b>` first |
-| Levels, a cycle, a split into kinds, lines over time | a ready-made diagram (below) |
+| Levels, a cycle, a split into kinds, lines over time, things joined by links | a ready-made diagram (below) |
 | Who runs when, a plan with dates | a `timeline()` |
 | Code | `code()`, then one line about the part that is easy to get wrong |
 | A definition the exam asks for word by word | one `<p>` with exactly that sentence |
+
+**Two columns stay a table on a phone.** With three or more, each row becomes a card with the headings repeated, which is good for a comparison and long for everything else. So put a step number or a small fact in the same cell:
+`['1 <b>Enable</b> it', '<code>ip dhcp snooping</code>']`, not `['1', 'Enable it', '<code>…</code>']`. Two procedures side by side are two `steps()` lists, not a table with a column for each.
+
+**Commands** that are longer than about 35 characters are cut off in a `code()` block on a phone, often exactly where they differ. A few of them go in a table or a list with `<code>`, which wraps. Leave prompts such as `R1(config-if)#` out and say in words where the command belongs.
 
 `<b>` is for the two to five words in a paragraph that carry it, and for results. A whole bold sentence helps nobody.
 Say each thing once: not in a table and again in a list below it.
@@ -143,7 +148,7 @@ normal). Mix the types, and use the types the past papers use most.
 | `fill` | exact words, abbreviations, code | One clear answer per gap. List every other fair answer after a bar |
 | `match` | 4 to 6 pairs | One extra wrong choice makes it harder in a good way |
 | `calc` | any formula | Ask only what the exam asks. Clean numbers |
-| `short` | "explain", "compare", "list with examples" | `model` is what a full-mark answer looks like, in full. `points` has one line per mark |
+| `short` | "explain", "compare", "list the steps in order", "list four types" | `model` is what a full-mark answer looks like, in full. `points` has one line per mark |
 
 **`why`** has 4 to 28 words and says why the answer is right **or** why the tempting one is wrong. For a calculation, name the result of the usual mistake:
 
@@ -194,7 +199,7 @@ Draw only what a picture explains better than words: usually two to six in a who
 text, work in dark mode and on phones, and look like the rest. For every topic ask: are there steps, a cycle, kinds, levels, a schedule or a curve in it? A course with none at all is rare:
 
 ```js
-import { flow, cycle, tree, stairs, timeline, graph } from '../app/draw.js';          // the first argument is a sentence for people who can't see the picture
+import { flow, cycle, tree, stairs, timeline, graph, network } from '../app/draw.js';          // the first argument is a sentence for people who can't see the picture
 
 figure(flow('The six steps of process improvement', ['Assessment', 'Gap analysis', ['Training', true], 'Selection', 'Installation', 'Evaluation']), 'Training comes before you choose tools.')   // 2–8, true = stands out
 figure(cycle('A sprint goes round', ['Plan', 'Build', 'Review', 'Improve'], 'Two weeks'))                                         // 3–6, a word in the middle
@@ -203,9 +208,11 @@ figure(stairs('The CMMI levels', [['Initial', 'chaos, depends on heroes'], ['Man
 figure(timeline('FCFS with three processes', [['P1', 0, 24], ['P2', 24, 27], ['P3', 27, 30]], { unit: 'ms' }), 'P2 and P3 wait behind the long P1.')   // 2–12 of [name, from, to]: one row, or a row for each when they overlap (a project plan)
 figure(graph('Earned value over time', { y: 'cost', today: 0.5, lines: [
   { name: 'PV (planned)', points: [[0, 0], [0.3, 0.2], [0.5, 0.5], [1, 0.95]] }, { name: 'EV (earned)', main: true, points: [[0, 0], [0.5, 0.35]] }, { name: 'AC (spent)', dashed: true, points: [[0, 0], [0.5, 0.7]] }] }))   // x and y from 0 to 1
+figure(network('R1 and R3 are both joined to R2', { R1: [60, 90, 'R1', '10.0.1.0/24'], R2: [200, 20], R3: [340, 90, 'R3', '10.0.3.0/24', true] }, [['R1', 'R2', 'cost 10'], ['R2', 'R3', 'cost 1'], ['R1', 'R3', 'cost 30', { dashed: true }]]), 'R1–R2 costs 10, R2–R3 costs 1, R1–R3 costs 30.')
+    // routers, a graph with costs, states of a machine (with { arrow: true }): 2–16 of name: [x, y, text?, line below?, stands out?], x from 0 to 400. The text of a link finds its own place
 ```
 
-Labels have one to three words. The caption says what to notice, not what the picture is. Add a "how to read it" sentence only when it's needed.
+Labels have one to three words. The caption says what to notice, not what the picture is. For a `network()` it also holds the facts, because the AI cannot see the picture. Add a "how to read it" sentence only when it's needed.
 
 ## Other kinds of course
 

@@ -1,7 +1,7 @@
 // Practice: questions one at a time, calculations with new numbers, flashcards, and your mistakes.
 import { h, fill, icon, shuffle, store, plural, number, random, plain, go, turn, rtl, way, $, reduced } from './util.js';
-import { select, field, segmented, toggle, toast } from './ui.js';
-import { course, chapters, topics, questions, drills, drillOf, exams, cards, cardBox, isDue, rateCard, mistakeList, weakTopics, topicOf, lastAnswer, marksOf, TYPE_NAMES, paperOf } from './data.js';
+import { select, multi, field, segmented, toggle, toast } from './ui.js';
+import { course, chapters, topics, questions, drills, exams, cards, cardBox, isDue, rateCard, mistakeList, weakTopics, topicOf, lastAnswer, TYPE_NAMES } from './data.js';
 import { mount, fromAI } from './question.js';
 import { enter, grow } from './motion.js';
 import { ai, writeQuestions, askAbout, askPlain } from './ai.js';
@@ -14,7 +14,7 @@ export function practice(root, [tab]) {
   const tabs = segmented({ label: 'Kind of practice', options, value: now, onchange: v => go('practice/' + v) });
   const paint = () => { body.replaceChildren(); view = { questions: quizView, drills: drillView, cards: cardView, mistakes: mistakeView }[now](body) || {}; };
   root.append(h('h1', 'Practice'), tabs, body); paint();
-  return { title: 'Practice', key: e => view.key?.(e), context: () => view.context?.(), progress: () => { const c = $('.count', tabs); if (c) c.textContent = mistakeList().length || ''; },
+  return { title: 'Practice', key: e => view.key?.(e), context: () => view.context?.(), progress: () => { const c = $('.count', tabs); if (c) c.textContent = mistakeList().length || ''; view.paint?.(); },
     // the tabs stay, so the pill slides; the content comes in from the side of the tab
     update([to]) { to = known(to); if (to === now) return true; const side = Math.sign(place(to) - place(now)); now = to; tabs.set(to); paint(); for (const el of body.children) enter(el, { x: side * 20 }); return true; } };
 }
@@ -57,35 +57,49 @@ export function session(host, list, { again, title } = {}) {
   };
 }
 
+/** Any number of topics, whole chapters first. Used wherever a student picks topics, so it is the same everywhere. has: leaves out topics with nothing to show. */
+export function topicPicker({ value, onchange, has = () => true }) {
+  const list = chapters.map(c => ({ c, topics: c.topics.filter(has) })).filter(x => x.topics.length);
+  return multi({ label: 'Topic', all: 'All topics', noun: 'topic', wholes: 'chapter', value, onchange, options: [
+    ...(list.length > 1 ? list.map(({ c, topics }) => ({ label: c.title, values: topics.map(t => t.id), group: 'Whole chapters' })) : []),
+    ...list.flatMap(({ c, topics }) => topics.map(t => ({ label: t.title, value: t.id, group: c.title })))] });
+}
+
 let quiz = null;                                       // the set in progress stays in memory: opening its topic and going back does not lose it
+const RESULTS = [['new', 'Not answered yet'], ['wrong', 'Got wrong'], ['right', 'Got right']], result = q => { const a = lastAnswer(q.id); return !a ? 'new' : a.ok ? 'right' : 'wrong'; };
+const origin = q => (q.paper ? 'paper:' + q.paper : 'extra');
+/** The choices from last time. Before a student could tick several, each one was a single word. */
+function lastChoices() {
+  const s = store.get('quiz', {}), list = (v, one) => (Array.isArray(v) ? v : one && one !== 'all' ? [one].flat() : []);
+  return { count: ['5', '10', '20'].includes(s.count) ? s.count : '10', topics: list(s.topics, s.topic?.startsWith('ch:') ? topics.filter(t => 'ch:' + t.ch === s.topic).map(t => t.id) : s.topic), from: list(s.from, s.source === 'papers' ? course.papers.map(p => 'paper:' + p.id) : s.source), types: list(s.types, s.type) };
+}
 function quizView(root) {
   if (quiz?.ai === ai.on) { root.append(...quiz.nodes); quiz.paint(); return quiz; }
-  const set = { topic: 'all', source: 'all', type: 'all', count: '10', ai: false, ...store.get('quiz', {}) };
-  // choices from before the course changed
-  if (set.topic !== 'all' && !topicOf.has(set.topic) && !chapters.some(c => 'ch:' + c.id === set.topic)) set.topic = 'all';
-  if (!questions.some(q => q.type === set.type)) set.type = 'all';
-  if (!['all', 'new', ...(exams.length ? ['papers', 'extra'] : [])].includes(set.source)) set.source = 'all';
-  if (!['5', '10', '20'].includes(set.count)) set.count = '10';
-  const keep = (k, v) => { set[k] = v; store.set('quiz', { ...set, ai: false }); paint(); };
+  const old = lastChoices(), set = { count: old.count, ai: false };
+  const places = exams.length ? [...course.papers.map(p => ['paper:' + p.id, p.label]), ['extra', 'Not on past papers']] : [];
+  const save = () => { store.set('quiz', { count: set.count, topics: topic.value, from: from.value, types: type.value }); paint(); };
+  const topic = topicPicker({ value: old.topics, onchange: save });
+  const from = multi({ label: 'From', all: 'Everything', noun: 'choice', value: old.from, onchange: save, options: [...places.map(([value, label]) => ({ value, label, group: 'Where it was asked' })), ...RESULTS.map(([value, label]) => ({ value, label, group: 'Your last answer' }))] });
+  const type = multi({ label: 'Type', all: 'All types', noun: 'type', value: old.types, onchange: save, options: Object.entries(TYPE_NAMES).filter(([t]) => questions.some(q => q.type === t)).map(([value, label]) => ({ value, label })) });
   const stage = h('div'), note = h('span.muted'), start = h('button.btn', { onclick: () => run() }); let view = {};
-  const inTopic = q => set.topic === 'all' || (set.topic.startsWith('ch:') ? topicOf.get(q.topic).ch === set.topic.slice(3) : q.topic === set.topic);
-  const pool = () => questions.filter(q => inTopic(q) && (set.type === 'all' || q.type === set.type) && (set.source === 'all' || (set.source === 'papers' ? q.paper : set.source === 'new' ? !lastAnswer(q.id) : !q.paper)));
+  // Ticks of one kind add up, and the kinds narrow each other: (2023 or 2024) and (not answered yet or wrong)
+  const pool = () => {
+    const t = topic.value, k = type.value, f = from.value, where = f.filter(v => places.some(p => p[0] === v)), how = f.filter(v => !where.includes(v)), ok = (list, v) => !list.length || list.includes(v);
+    return questions.filter(q => ok(t, q.topic) && ok(k, q.type) && ok(where, origin(q)) && ok(how, result(q)));
+  };
   function paint() { const n = pool().length; note.textContent = set.ai ? `New questions in the style of the ${exams.length ? 'past papers' : 'exam'}${+set.count > 10 ? ', 10 at a time' : ''}` :`${plural(n, 'question')} to draw from`; start.textContent = set.ai ? 'Write my questions' : 'New set'; start.disabled = !set.ai && !n; source.classList.toggle('off', set.ai); source.inert = set.ai; }
-  const source = field('From', select({ label: 'From', value: set.source, options: [{ value: 'all', label: 'Everything' }, ...(exams.length ? [{ value: 'papers', label: 'Past papers only' }, { value: 'extra', label: 'Not on past papers' }] : []), { value: 'new', label: 'Not answered yet' }], onchange: v => keep('source', v) }));
-  root.append(h('div.setup',
-    field('Topic', select({ label: 'Topic', value: set.topic, options: [{ value: 'all', label: 'All topics' }, ...chapters.flatMap(c => [{ value: 'ch:' + c.id, label: 'Whole chapter', group: c.title, hint: c.title }, ...c.topics.map(t => ({ value: t.id, label: t.title, group: c.title }))])].map(o => (o.value.startsWith('ch:') ? { ...o, label: `All of ${o.hint}`, hint: null } : o)), onchange: v => keep('topic', v) })),
-    source, field('Type', select({ label: 'Type', value: set.type, options: [{ value: 'all', label: 'Mixed' }, ...Object.entries(TYPE_NAMES).filter(([t]) => questions.some(q => q.type === t)).map(([value, label]) => ({ value, label }))], onchange: v => keep('type', v) })),
-    field('How many', select({ label: 'How many', value: set.count, options: ['5', '10', '20'].map(v => ({ value: v, label: v })), onchange: v => keep('count', v) })),
+  const source = field('From', from);
+  root.append(h('div.setup', field('Topic', topic), source, field('Type', type),
+    field('How many', select({ label: 'How many', value: set.count, options: ['5', '10', '20'].map(v => ({ value: v, label: v })), onchange: v => { set.count = v; save(); } })),
     h('div.setup-go', start, ai.on ? toggle('Write new ones with AI', set.ai, v => { set.ai = v; paint(); }) : null, note)), stage);
   async function run() {
     if (!set.ai) {
       // unseen and past-paper questions first, then chance
       const list = shuffle(pool()).map(q => ({ q, w: (lastAnswer(q.id) ? (lastAnswer(q.id).ok ? 2 : 0) : 0.5) + (q.paper ? 0 : 0.6) + Math.random() * 1.6 })).sort((a, b) => a.w - b.w).slice(0, +set.count).map(x => x.q);
-      if (!list.length) { stage.replaceChildren(h('p.empty', 'No questions match. Choose a different topic, type or source.')); view = {}; return; }
+      if (!list.length) { stage.replaceChildren(h('p.empty', 'No questions match. Tick more topics, types or places.')); view = {}; return; }
       view = session(stage, shuffle(list), { again: run }); return;
     }
-    const topicsWanted = set.topic === 'all' ? [] : set.topic.startsWith('ch:') ? topics.filter(t => t.ch === set.topic.slice(3)).map(t => t.id) : [set.topic];
-    await fromAIInto(stage, { count: Math.min(10, +set.count), topics: topicsWanted, types: set.type === 'all' ? [] : [set.type], seen: shuffle(pool()).slice(0, 20).map(q => plain(q.q)) }, s => { view = s; }, run, start);
+    await fromAIInto(stage, { count: Math.min(10, +set.count), topics: topic.value, types: type.value, seen: shuffle(pool()).slice(0, 20).map(q => plain(q.q)) }, s => { view = s; }, run, start);
   }
   paint(); if (pool().length) run();
   return quiz = { ai: ai.on, nodes: [...root.children], paint, key: e => view.key?.(e), context: () => view.context?.() };
@@ -98,31 +112,40 @@ export async function fromAIInto(stage, body, onready, again, button) {
   finally { if (button) button.disabled = false; }
 }
 
-/** On a topic page (learn) the equations are open. Each place remembers if the student closed or opened them. */
-export function drillBox(drill, learn = false) {
-  const key = learn ? 'equations-learn' : 'equations-practice';
+/** One or several drills. With several, each press on "New numbers" brings a different one, and the student has to see which rule it needs, as in the exam.
+ *  On a topic page (learn) the equations are open. Each place remembers if the student closed or opened them. */
+export function drillBox(drills, learn = false) {
+  const key = learn ? 'equations-learn' : 'equations-practice'; let list = [drills].flat(), now = null;
   const stage = h('div'), host = h('div.drill', stage, h('button.btn.ghost', { onclick: () => { fresh(); $('input', stage)?.focus({ preventScroll: true }); } }, icon('shuffle', 18), 'New numbers'));
   const fresh = () => {
-    const q = { ...drill.make(random()), id: 'drill', drill: drill.id, type: 'calc', topic: drill.topic };
-    const run = mount(q, { showTopic: false, equations: store.get(key, learn), onequations: on => store.set(key, on) }); grow(stage, () => stage.replaceChildren(run.el)); enter(run.el, { x: 24 });
+    const others = list.filter(d => d !== now), r = random(); now = r.pick(others.length ? others : list);
+    const q = { ...now.make(r), id: 'drill', drill: now.id, type: 'calc', topic: now.topic };
+    const run = mount(q, { showTopic: list.length > 1, equations: store.get(key, learn), onequations: on => store.set(key, on) }); grow(stage, () => stage.replaceChildren(run.el)); enter(run.el, { x: 24 });
   };
+  host.use = to => { list = to; if (!list.includes(now)) fresh(); };             // a question that still fits stays
   fresh(); return host;
 }
 function drillView(root) {
-  let id = store.get('drill', drills[0].id); if (!drillOf.has(id)) id = drills[0].id;
-  const stage = h('div.drill-stage'), blurb = h('p.muted');
-  const paint = () => { const d = drillOf.get(id); blurb.replaceChildren(d.blurb + '. ', h('a', { href: '#/learn/' + d.topic }, 'Read the topic')); turn(blurb, d.blurb); const box = drillBox(d); grow(stage, () => stage.replaceChildren(box)); enter(box, { y: 8 }); };
-  root.append(h('div.setup', field('Calculation', select({ label: 'Calculation', value: id, options: drills.map(d => ({ value: d.id, label: d.title })), onchange: v => { id = v; store.set('drill', v); paint(); } })), blurb), stage);
-  paint(); return { context: () => stage.innerText };
+  const blurb = h('p.muted'), pick = multi({ label: 'Calculation', all: 'All calculations', noun: 'calculation', value: [store.get('drill', drills[0].id)].flat(), options: drills.map(d => ({ value: d.id, label: d.title })), onchange: v => { store.set('drill', v); paint(); box.use(chosen()); } });
+  const chosen = () => { const v = pick.value; return v.length ? drills.filter(d => v.includes(d.id)) : drills; };
+  const paint = () => { const list = chosen(), d = list[0]; if (list.length > 1) blurb.replaceChildren('A different one each time'); else { blurb.replaceChildren(d.blurb + '. ', h('a', { href: '#/learn/' + d.topic }, 'Read the topic')); turn(blurb, d.blurb); } };
+  const box = drillBox(chosen()); paint();
+  root.append(h('div.setup', field('Calculation', pick), blurb), h('div.drill-stage', box));
+  return { context: () => box.innerText };
 }
 
 function cardView(root) {
-  let ch = 'all', deck = [], open = false; const stage = h('div.card-stage'), count = h('span.muted');
-  const deal = () => { deck = shuffle(cards.filter(c => (ch === 'all' || topicOf.get(c.topic).ch === ch) && isDue(c.id))).sort((a, b) => cardBox(a.id) - cardBox(b.id)); next(); };
-  const inDeck = () => cards.filter(c => ch === 'all' || topicOf.get(c.topic).ch === ch);
+  let deck = [], open = false; const stage = h('div.card-stage'), count = h('span.muted');
+  const topic = topicPicker({ value: store.get('card-topics', []), has: t => t.terms?.length, onchange: v => { store.set('card-topics', v); deal(); } });
+  const inDeck = () => { const v = topic.value; return cards.filter(c => !v.length || v.includes(c.topic)); };
+  const tell = () => { const all = inDeck(); count.textContent = `${all.filter(c => cardBox(c.id) > 0).length} of ${all.length} known`; };
+  function deal() {
+    const top = deck[0]; deck = shuffle(inDeck().filter(c => isDue(c.id))).sort((a, b) => cardBox(a.id) - cardBox(b.id));
+    if (top && deck.includes(top)) { deck = [top, ...deck.filter(c => c !== top)]; tell(); } else next();          // the card on the table stays when it still fits
+  }
   const rate = knew => { const c = deck.shift(); rateCard(c.id, knew); if (!knew) deck.splice(Math.min(deck.length, 3), 0, c); next(); };
   function next() {
-    open = false; const all = inDeck(), known = all.filter(c => cardBox(c.id) > 0).length; count.textContent = `${known} of ${all.length} known`;
+    open = false; tell();
     const c = deck[0];
     if (!c) { fill(stage, h('div.empty', h('p', 'No cards are due. The ones you know come back later today.'), h('button.btn.ghost', { onclick: () => { deck = shuffle(inDeck()); next(); } }, 'Go through them again'))); enter(stage.firstChild, { y: 8 }); return; }
     const card = h('button.flash', { onclick: () => flip() }, h('span.flash-in', h('span.flash-side', h('b', { html: c.term, dir: way(c.term) }), h('small', 'Say it out loud, then turn the card')), h('span.flash-side.back', { 'aria-hidden': 'true' }, h('span', { html: c.meaning, dir: way(c.meaning) }))));
@@ -132,7 +155,7 @@ function cardView(root) {
     const flip = () => { open = !open; card.classList.toggle('open', open); $('.back', card).setAttribute('aria-hidden', String(!open)); $('.flash-side', card).setAttribute('aria-hidden', String(open)); rateRow.inert = !open; };
     stage.flip = flip;
   }
-  root.append(h('div.setup', field('Chapter', select({ label: 'Chapter', value: ch, options: [{ value: 'all', label: 'All chapters' }, ...chapters.filter(c => cards.some(k => topicOf.get(k.topic).ch === c.id)).map(c => ({ value: c.id, label: c.title }))], onchange: v => { ch = v; deal(); } })), count), stage);
+  root.append(h('div.setup', field('Topic', topic), count), stage);
   deal();
   return { key(e) { if (!deck[0]) return; if ((e.key === ' ' || e.key === 'Enter') && !e.target.closest('button, a')) { e.preventDefault(); stage.flip(); } if (open && e.key === '1') rate(false); if (open && e.key === '2') rate(true); }, context: () => deck[0] && `Flashcard: ${plain(deck[0].term)} = ${plain(deck[0].meaning)}` };
 }
@@ -140,9 +163,11 @@ function cardView(root) {
 function mistakeView(root) {
   let view = {}; const list = mistakeList();
   if (!list.length) { root.append(h('div.empty', h('p', 'Questions you get wrong are kept here until you get them right.'), h('a.btn', { href: '#/practice/questions' }, 'Practise questions'))); return; }
-  const weak = weakTopics().slice(0, 4), stage = h('div');
+  const weak = weakTopics().slice(0, 4), stage = h('div'), many = new Set(list.map(q => q.topic)).size > 1;
+  const topic = topicPicker({ value: [], has: t => list.some(q => q.topic === t.id), onchange: () => begin() }), wanted = () => { const v = topic.value; return list.filter(q => !v.length || v.includes(q.topic)); };
+  const begin = () => { view = session(stage, shuffle(wanted()).slice(0, 20)); };
   root.append(weak.length ? h('p.muted', 'Weakest so far: ', weak.map((w, i) => [i ? ', ' : '', h('a', { href: '#/learn/' + w.topic.id, dir: rtl(w.topic.title) }, w.topic.title)]), '.') : '',
-    ai.on ? h('div.row', h('button.btn.ghost', { onclick: e => fromAIInto(stage, { count: Math.min(8, list.length + 2), topics: [...new Set(list.map(q => q.topic).filter(Boolean))], missed: list.map(q => plain(q.q)) }, s => { view = s; }, null, e.currentTarget) }, icon('spark', 18), 'Write new questions on my mistakes')) : '', stage);
-  view = session(stage, shuffle(list).slice(0, 20));
+    many || ai.on ? h('div.setup', many ? field('Topic', topic) : null, ai.on ? h('button.btn.ghost', { onclick: e => { const l = wanted(); fromAIInto(stage, { count: Math.min(8, l.length + 2), topics: [...new Set(l.map(q => q.topic).filter(Boolean))], missed: l.map(q => plain(q.q)) }, s => { view = s; }, null, e.currentTarget); } }, icon('spark', 18), 'Write new questions on my mistakes') : null) : '', stage);
+  begin();
   return { key: e => view.key?.(e), context: () => view.context?.() };
 }

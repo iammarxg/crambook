@@ -8,5 +8,5 @@ export default {
   ],
   papers: [{ id: 'sample', label: 'Sample final' }],
   ask: ['Why does SJF give the lowest waiting time?', 'Give me a new round robin question', 'Give me an address to translate, then check my answer', 'Quiz me on deadlock'],
-  credit: 'An invented course that shows what Crambook (crambook.jeddah.dev) makes. The lectures and the past paper were written for this example.'
+  credit: 'An invented course that shows what Crambook (crambook.com) makes. The lectures and the past paper were written for this example.'
 };

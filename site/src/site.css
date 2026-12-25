@@ -38,3 +38,4 @@
 .paste > .where { margin: 8px 0 0; font-weight: 400; } .paste > .where b { color: var(--ink); font-weight: 600; }
 /* very small phones and large text: the example is one button further down too */
 @media (max-width: 23.125em) { .links-top a:first-child { display: none; } }
+@media (max-width: 19em) { .bar { padding-inline: 14px; } .brand { margin-right: 6px; } }

@@ -1,6 +1,7 @@
 // Everything that talks to the AI, and the chat panel.
-import { h, icon, md, inline, store, plain, touch, roomy, photoData, plural, turn, rtl, $, $$ } from './util.js';
+import { h, icon, md, inline, store, plain, number, touch, roomy, photoData, plural, turn, rtl, $, $$ } from './util.js';
 import { floor } from './keyboard.js';
+import { joined } from './ink.js';
 import { menuButton, dialog, toast, confirmBox, select, field, toggle } from './ui.js';
 import { course, exams, mine } from './data.js';
 import { enter, glide, show, stretch } from './motion.js';
@@ -65,7 +66,7 @@ async function post(path, body, signal) {
   let res;
   try { res = await fetch('api/' + path, { method: 'POST', signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); }
   catch (e) { if (signal?.aborted) throw e; throw new Error('No connection. Check your internet and try again.'); }
-  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `The server answered with an error (${res.status}). Try again.`);
+  if (!res.ok) { const said = await res.json().catch(() => ({})); throw Object.assign(new Error(said.error || `The server answered with an error (${res.status}). Try again.`), { wait: said.wait || 0 }); }
   return res;
 }
 export const gradeAnswer = async body => (own ? ownTask('grade', body) : (await post('grade', body)).json());
@@ -85,13 +86,16 @@ let picked = null, photos = [], busy = null, room = null;
 let talk = { items: [] };                          // the conversation on screen: { id, title, items }. It gets its id when it is saved
 let chats = store.get('chats', []); const saved = () => (chats = store.get('chats', chats));         // read again each time: another tab saves chats too
 
-const history = menuButton(h('button.icon-btn', { 'aria-label': 'Your chats' }, icon('history')), () => saved().map(c => ({
+const history = menuButton(h('button.icon-btn', { 'aria-label': 'Your chats' }, icon('history')), () => [...rooms().map(r => ({ label: `Shared chat ${r.code}`, hint: r.owner ? 'You started it' : 'You joined it', on: room?.code === r.code, icon: 'share', run: () => backTo(r.code), remove: () => { forgetRoom(r.code); if (room?.code === r.code) newChat(); } })), ...saved().map(c => ({
   label: c.title, hint: new Date(c.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), on: c.id === talk.id, run: () => openChat(c),
   remove: () => { chats = saved().filter(x => x.id !== c.id); store.set('chats', chats); if (c.id === talk.id) { talk.gone = true; newChat(); } }
-})), 'Your chats will be listed here.');
+}))], 'Your chats will be listed here.');
+const backTo = async code => { if (room?.code === code) return; const error = await join(code); if (error) { toast(error); if (/No chat has that code/.test(error)) forgetRoom(code); } };
+// the shared chats of this browser, so that nobody needs the code again after a reload
+const rooms = () => store.get('rooms', []), forgetRoom = code => store.set('rooms', rooms().filter(r => r.code !== code)), keepRoom = r => store.set('rooms', [{ code: r.code, owner: !!r.owner }, ...rooms().filter(x => x.code !== r.code)].slice(0, 8));
 const share = menuButton(h('button.icon-btn', { 'aria-label': 'Study together' }, icon('share')), () => room
   ? [{ label: 'Copy the link', hint: `Code ${room.code}`, icon: 'share', run: copyLink }, room.owner ? { label: 'End for everyone', hint: 'Deletes the shared chat', icon: 'x', run: endRoom } : { label: 'Leave this chat', icon: 'x', run: () => newChat() }]
-  : [{ label: 'Share this chat', hint: 'Friends see it live and can ask too', icon: 'share', run: startRoom }, { label: 'Join with a code', icon: 'next', run: askCode }]);
+  : [...rooms().slice(0, 3).map(x => ({ label: `Back to ${x.code}`, hint: x.owner ? 'The shared chat you started' : 'A shared chat you joined', icon: 'back', run: () => backTo(x.code) })), { label: 'Share this chat', hint: 'Friends see it live and can ask too', icon: 'share', run: startRoom }, { label: 'Join with a code', icon: 'next', run: askCode }]);
 
 const newKey = () => { busy?.stop(); keyForm(); enter(log); };
 const keys = menuButton(h('button.icon-btn', { 'aria-label': 'Your AI key' }, icon('key')), () => own.key
@@ -103,21 +107,31 @@ panel.append(h('div.ai-head', h('h2', 'Ask AI'), h('button.icon-btn', { 'aria-la
 export function openAI(focus = true) {
   attach.hidden = !ai.vision || !!room;
   if (own && !own.key) { if (!$('.key-form', log)) keyForm(); } else if (!log.childElementCount) empty();
-  dock(true); panel.inert = false;
+  dock(true); panel.inert = false; cover(!roomy());
   $$('[data-ai-toggle]').forEach(b => b.setAttribute('aria-expanded', 'true'));
   const ready = setupAI();                                                           // asks again after a bad connection
   if (focus && !touch()) setTimeout(() => ready.then(() => { if (ai.on && !panel.inert) input.focus({ preventScroll: true }); }), 60);
+  else if (!roomy()) panel.focus({ preventScroll: true });
 }
+// where the panel lies over the page, nothing behind it can be reached with Tab or by a screen reader
+let covered = [];
+function cover(on) {
+  for (const el of covered) el.inert = false;
+  covered = on ? [...document.body.children].filter(el => ![panel, scrim, bar, $('#toast')].includes(el) && !el.inert && !el.matches('dialog, [popover], script')) : [];
+  for (const el of covered) el.inert = true;
+}
+matchMedia('(min-width: 73.75em)').addEventListener('change', () => cover(document.body.classList.contains('ai-open') && !roomy()));
 // the page makes room for the panel: its columns slide over instead of jumping
 const dock = on => { if (document.body.classList.contains('ai-open') === on) return; const change = () => document.body.classList.toggle('ai-open', on); !roomy() ? change() : stretch($('.progress'), () => glide([...$('.bar').children, ...($('.reader') ? $('.reader').children : $('#main').children)], change)); };
 export function closeAI() {
   const inside = panel.contains(document.activeElement), toggles = $$('[data-ai-toggle]');
-  dock(false); panel.inert = true; toggles.forEach(b => b.setAttribute('aria-expanded', 'false'));
+  dock(false); panel.inert = true; cover(false); toggles.forEach(b => b.setAttribute('aria-expanded', 'false'));
   if (inside) toggles.find(b => b.getClientRects().length)?.focus({ preventScroll: true });            // someone with a keyboard goes on from the button
 }
 export const toggleAI = () => (document.body.classList.contains('ai-open') ? closeAI() : openAI());
 scrim.addEventListener('click', closeAI);
-panel.addEventListener('keydown', e => { if (e.key === 'Escape') closeAI(); });
+panel.tabIndex = -1; panel.addEventListener('keydown', e => { if (e.key === 'Escape') closeAI(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && (covered.length || (document.activeElement === document.body && document.body.classList.contains('ai-open'))) && !$('dialog[open]')) closeAI(); });
 
 function empty() {
   if (own && !own.key) return keyForm();
@@ -132,7 +146,9 @@ function empty() {
 }
 function setPicked(p) { picked = p; show(quote, !!p); if (p) quote.replaceChildren(h('span.clip2', { dir: rtl(p.label) }, p.label), h('button', { type: 'button', 'aria-label': 'Remove', onclick: () => setPicked(null) }, icon('x', 16))); }
 function paintPhotos() { thumbs.replaceChildren(...photos.map((u, i) => h('div.thumb', h('img', { src: u, alt: '' }), h('button', { type: 'button', 'aria-label': 'Remove photo', onclick: () => { photos.splice(i, 1); paintPhotos(); } }, icon('x', 14))))); }
-async function addPhotos(files) { for (const f of files) { if (photos.length >= 4) { toast('Four photos at most.'); break; } if (f.type.startsWith('image/')) try { photos.push(await photoData(f)); } catch { toast('That photo could not be opened.'); } } paintPhotos(); }
+let adding = null;                                 // a photo that is still being made smaller: sending waits for it
+const addPhotos = files => { const last = adding, now = adding = (async () => { await last; await takePhotos(files); if (adding === now) adding = null; })(); return now; };
+async function takePhotos(files) { for (const f of files) { if (photos.length >= 4) { toast('Four photos at most.'); break; } if (f.type.startsWith('image/')) try { const data = await photoData(f); photos.push(data); } catch { toast('That photo could not be opened.'); } } paintPhotos(); }
 file.addEventListener('change', () => { addPhotos([...file.files]); file.value = ''; });
 input.addEventListener('paste', e => { const f = [...e.clipboardData.files]; if (f.length && ai.vision && !room) { e.preventDefault(); addPhotos(f); } });
 const grow = () => { input.style.height = 'auto'; input.style.height = Math.min(160, input.scrollHeight + 2) + 'px'; };
@@ -158,31 +174,40 @@ function bubble(m, still) {
 }
 function setBusy(b) { busy = b; panel.classList.toggle('busy', !!b); sendBtn.setAttribute('aria-label', b ? 'Stop' : 'Send'); }
 
+/* Safari on a phone makes no click of a tap when the page changes under it, so Stop and Close did nothing while an answer came in. It waits while a finger is on the panel, and a moment longer. */
+let quiet = 0;
+panel.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') quiet = performance.now() + 2500; }, true); for (const end of ['pointerup', 'pointercancel']) addEventListener(end, e => { if (e.pointerType === 'touch' && quiet > performance.now()) quiet = performance.now() + 350; }, true);
 /** Writes an answer into a bubble as it streams, at most once a frame. */
 function writer() {
-  const m = bubble({ role: 'assistant', content: '' }); m.el.classList.add('typing'); let frame = 0;
-  const draw = () => { frame = 0; const stick = nearEnd(); write(m.body, m.content); if (stick) toEnd(); };
-  return { m, add(t) { m.content += t; frame ||= requestAnimationFrame(draw); }, end(error) { cancelAnimationFrame(frame); draw(); m.el.classList.remove('typing'); if (error) { m.el.append(h('p.msg-error', error)); toEnd(); } } };
+  const m = bubble({ role: 'assistant', content: '' }); m.el.classList.add('typing'); let frame = 0, later = 0;
+  const draw = done => { frame = 0; const rest = quiet - performance.now(); if (rest > 0 && done !== true) { later ||= setTimeout(() => { later = 0; frame ||= requestAnimationFrame(draw); }, Math.min(rest, 120)); return; } const stick = nearEnd(); write(m.body, m.content); if (stick) toEnd(); };
+  return { m, add(t) { m.content += t; frame ||= requestAnimationFrame(draw); }, end(error) { cancelAnimationFrame(frame); clearTimeout(later); later = 0; draw(true); m.el.classList.remove('typing'); if (error) { m.el.append(h('p.msg-error', error)); toEnd(); } } };
 }
 async function submit(textArg) {
   const typed = typeof textArg !== 'string';
-  if (busy) return typed ? busy.stop() : toast('Wait for the answer to finish.');
+  if (adding) await adding;
+  // a second click right after sending is not meant for Stop, which is now in the same place. In a shared chat a question that is ready waits for a friend's answer
+  if (busy) return !typed || (room && input.value.trim()) ? toast('Wait for the answer to finish.') : Date.now() - busy.at < 700 ? null : busy.stop();
   const content = (typed ? input.value : textArg).trim();
   if (!ai.on || (!content && !photos.length)) return;
+  if (content.length > LONGEST) return toast(`That is ${number(content.length)} characters. The AI reads ${number(LONGEST)} at most, so send it in parts.`);
   if (own && !own.key) { openAI(false); return keyForm(() => submit(textArg)); }
   const at = page(), sel = picked;
   const body = { page: at.page, context: at.context, ...(sel ? { selection: sel.text, around: sel.around } : {}) };
-  if (room) { if (!say({ t: 'ask', content, ...body })) return; room.sent = typed ? content : ''; }
+  if (room) { if (!say({ t: 'ask', content, ...body })) return; room.sent = content; room.same = timesAsked(room, talk.items); room.check(); }
   if (typed) { input.value = ''; grow(); }
   setPicked(null);
   if (room) return;
   // The student may open another chat while this answer is written: it stops, and what is there is saved with its own chat
-  const t = talk, mine = bubble({ role: 'user', content, images: photos, selection: sel?.text, label: sel?.label }); photos = []; paintPhotos(); t.items.push(mine);
-  const control = new AbortController(), now = { stop: () => control.abort() }; setBusy(now);
+  const t = talk, mine = bubble({ role: 'user', content, images: photos, selection: sel?.text, label: sel?.label }); photos = []; paintPhotos(); t.items.push(mine); save(t);
+  const control = new AbortController(), now = { stop: () => control.abort(), at: Date.now() }; setBusy(now);
   const w = writer(); let error = '';
+  const answered = () => (i => [...t.items.slice(0, i), w.m, ...t.items.slice(i)])(t.items.indexOf(mine) + 1);                                             // right after its question
+  const leaving = () => { if (w.m.content.trim()) save({ ...t, items: answered() }); }; addEventListener('pagehide', leaving);          // the page closes while it writes
   try {
     // an earlier highlight stays with its question, so follow-ups still make sense
-    const messages = t.items.map(m => ({ role: m.role, content: m.selection && m !== mine ? `[About: """${m.selection}"""]\n${m.content}` : m.content, images: m.images }));
+    // up to this question, and without one that another tab is still waiting for
+    const until = t.items.slice(0, t.items.indexOf(mine) + 1), messages = until.filter((m, i) => m === mine || m.role !== 'user' || until[i + 1]?.role === 'assistant').map(m => ({ role: m.role, content: m.selection && m !== mine ? `[About: """${m.selection}"""]\n${m.content}` : m.content, images: m.images }));
     if (own) await ownTask('chat', { messages, ...body }, piece => w.add(piece), control.signal); else {
     const res = await post('chat', { messages, ...body }, control.signal);
     const reader = res.body.pipeThrough(new TextDecoderStream()).getReader(); let buffer = '';
@@ -193,9 +218,16 @@ async function submit(textArg) {
     } }
   } catch (e) { if (!control.signal.aborted) error = e.message; }
   w.end(error || (w.m.content.trim() ? '' : control.signal.aborted ? 'Stopped.' : NOTHING)); if (busy === now) setBusy(null);
-  if (w.m.content.trim()) t.items.push(w.m); else t.items = t.items.filter(m => m !== mine);
+  removeEventListener('pagehide', leaving);
+  if (w.m.content.trim()) t.items = answered(); else {
+    t.items = t.items.filter(m => m !== mine); (t.out ||= new Set()).add(mine.n);
+    if (t === talk && !input.value && !photos.length) { input.value = content; grow(); photos = mine.images || []; paintPhotos(); if (sel) setPicked(sel); }        // back in the box, to send again
+  }
   save(t);
 }
+/** How often this student already asked what was just sent. */
+const timesAsked = (r, items) => items.filter(x => x.by === r.you && x.content === r.sent).length;
+const LONGEST = 6000;                              // what worker/chat.js lets through
 const NOTHING = 'No answer came back. Try again.';
 /** Asks a ready-made question about something on the page. */
 export function askAbout(question, text, label) { if (busy) { openAI(false); return toast('Wait for the answer to finish.'); } openAI(false); setPicked({ text, label: 'About ' + label }); submit(question); }
@@ -203,17 +235,23 @@ export function startAsk(text, around) { openAI(); setPicked({ text, around, lab
 export function askPlain(question) { openAI(false); submit(question); }
 
 /* ---------- saved chats (in this browser) ---------- */
+/** Chats from before the names: the place is the name. */
+const numbered = items => items.map((m, i) => (m.n ? m : { ...m, n: 'o' + i }));
 function save(t) {
-  if (t.gone || !t.items.length) return;
+  if (t.gone) return;
+  // the same chat may go on in another tab: what was added there stays
+  for (const m of t.items) m.n ||= Math.random().toString(36).slice(2, 9);
+  const there = t.id && saved().find(c => c.id === t.id); if (there) t.items = joined(numbered(there.items), t.items, t.out);
+  if (!t.items.length) { if (t.id) { chats = saved().filter(c => c.id !== t.id); store.set('chats', chats); t.id = t.title = undefined; } return; }
   t.id ||= Date.now(); t.title ||= (t.items[0].content || 'A photo').slice(0, 60);
-  const chat = { id: t.id, title: t.title, at: Date.now(), items: t.items.map(({ role, content, selection, label }) => ({ role, content, selection, label })) };       // photos are not kept: they would fill the browser's storage
+  const chat = { id: t.id, title: t.title, at: Date.now(), items: t.items.map(({ n, role, content, selection, label }) => ({ n, role, content, selection, label })) };       // photos are not kept: they would fill the browser's storage
   chats = [chat, ...saved().filter(c => c.id !== t.id)].slice(0, 25);
   const fit = [...chats]; while (!store.set('chats', fit) && fit.length > 1) fit.pop();
 }
 /** Puts another conversation on screen. An answer that is being written stops, but not in a shared chat: the others are still reading it. */
 function change(next = { items: [] }) { if (!room) busy?.stop(); leave(); setBusy(null); talk = next; photos = []; paintPhotos(); setPicked(null); }
 function newChat() { change(); empty(); enter(log); }
-function openChat(c) { change({ id: c.id, title: c.title, items: c.items.map(m => ({ ...m })) }); if (ai.on) awake(); log.replaceChildren(); talk.items.forEach(m => bubble(m, true)); enter(log); }
+function openChat(c) { change({ id: c.id, title: c.title, items: numbered(c.items).map(m => ({ ...m })) }); if (ai.on) awake(); log.replaceChildren(); talk.items.forEach(m => bubble(m, true)); enter(log); }
 
 /* ---------- studying together: a code opens the same chat, live ---------- */
 const link = () => `${location.origin}${location.pathname}?chat=${room.code}`;
@@ -252,25 +290,30 @@ function connect(code, fresh) {
   const status = h('span', 'Connecting'), stop = () => say({ t: 'stop' });
   roomBar.replaceChildren(h('b', code), status, h('button.link', { onclick: copyLink }, 'Copy link')); show(roomBar, true);
   let w = null;                                    // the answer that is being written
-  const live = (text = '') => { w = writer(); w.add(text); setBusy({ stop }); };
+  const live = (text = '') => { w = writer(); w.add(text); setBusy({ stop, at: Date.now() }); };
+  // Wi-Fi that looks connected and is not: a question that got no answer in time, or a ping without a pong, means connecting again
+  let heard = true; const again = () => { const old = r.ws; old.onclose = old.onmessage = null; try { old.close(); } catch { /* closed */ } lostIt(); };
+  r.check = () => { const ws = r.ws, asked = r.sent; setTimeout(() => { if (r === room && r.ws === ws && r.sent === asked && asked) again(); }, 8000); };
+  const lostIt = () => { if (r.over || r !== room) return; status.textContent = 'Reconnecting'; if (++r.tries > 6) { leave(); toast('Lost the connection to the shared chat.'); } else setTimeout(() => { if (r === room) open(); }, 600 * r.tries); };
+  const back = () => { if (r.sent && !input.value) { input.value = r.sent; grow(); } r.sent = ''; };
   r.done = error => { if (w) { w.end(error || (w.m.content.trim() ? '' : NOTHING)); if (w.m.content.trim()) talk.items.push(w.m); } w = null; setBusy(null); };
   const open = () => {
-    const ws = r.ws = new WebSocket(new URL('api/room/' + code, location.href.split(/[?#]/)[0]).href.replace(/^http/, 'ws'));
+    heard = true; const ws = r.ws = new WebSocket(new URL('api/room/' + code, location.href.split(/[?#]/)[0]).href.replace(/^http/, 'ws'));
     ws.onmessage = e => {
-      if (e.data === 'pong' || r !== room) return;
+      heard = true; if (e.data === 'pong' || r !== room) return;
       const m = JSON.parse(e.data);
-      if (m.t === 'init') { r.you = m.you; r.owner = m.owner; r.tries = 0; log.replaceChildren(); talk.items = m.items; m.items.forEach(x => bubble(x, true)); enter(log); if (!m.items.length) empty(); w = null; setBusy(null); if (m.live) live(m.live.text); if (fresh) { fresh = false; copyLink(); } }
+      if (m.t === 'init') { r.you = m.you; r.owner = m.owner; r.tries = 0; log.replaceChildren(); talk.items = m.items; m.items.forEach(x => bubble(x, true)); enter(log); if (!m.items.length) empty(); w = null; setBusy(null); if (m.live) live(m.live.text); keepRoom(r); if (r.sent) { if (timesAsked(r, m.items) > (r.same || 0)) r.sent = ''; else { back(); toast('Your question did not arrive. Send it again.'); } } if (fresh) { fresh = false; copyLink(); } }
       if (m.t === 'online') status.textContent = m.n > 1 ? `${plural(m.n, 'person', 'people')} here` : 'Only you are here';
       if (m.t === 'add') { talk.items.push(bubble(m.item)); if (m.item.by === r.you) r.sent = ''; }
       if (m.t === 'live') live();
       if (m.t === 'piece') w?.add(m.d);
       if (m.t === 'done') r.done(m.error);
-      if (m.t === 'no') { toast(m.error); if (r.sent && !input.value) { input.value = r.sent; grow(); } r.sent = ''; }              // it was not asked, so it goes back in the box
-      if (m.t === 'gone') { leave(); status.textContent = ''; toast('This shared chat has ended.'); }
+      if (m.t === 'no') { toast(m.error); back(); }              // it was not asked, so it goes back in the box
+      if (m.t === 'gone') { forgetRoom(code); leave(); status.textContent = ''; toast('This shared chat has ended.'); }
     };
-    ws.onclose = () => { if (r.over || r !== room) return; status.textContent = 'Reconnecting'; if (++r.tries > 6) { leave(); toast('Lost the connection to the shared chat.'); } else setTimeout(() => { if (r === room) open(); }, 600 * r.tries); };
+    ws.onclose = lostIt;
   };
-  open(); r.beat = setInterval(() => { if (r.ws.readyState === 1) r.ws.send('ping'); }, 25000);
+  open(); r.beat = setInterval(() => { if (r.ws.readyState !== 1) return; if (!heard) return again(); heard = false; r.ws.send('ping'); }, 25000);
 }
 
 /* ---------- select any text to ask about it ---------- */

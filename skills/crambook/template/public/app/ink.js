@@ -22,6 +22,20 @@ export function simplify(pts, close = 0.25) {
   }
   return pts.filter((_, i) => keep.has(i));
 }
+/* ---------- what is on a page, as a list of things with a name (i) of their own. A change says which ones went and which ones came, so two tabs can change the same page and nothing of either is lost. ---------- */
+/** Pages from before the names: the place in the list is the name. */
+export const withNames = list => list.map((it, n) => (it.i ? it : { ...it, i: 'o' + n }));
+/** Doing the same changes a second time makes no difference. */
+export const applied = (list, changes) => {
+  for (const { gone, come } of changes) { const out = new Set(gone); list = list.filter(it => !out.has(it.i)); const there = new Set(list.map(it => it.i)); list.push(...come.filter(it => !there.has(it.i))); }
+  return list;
+};
+/** A conversation that went on in two tabs: what is saved, with this tab's own items (n is their name) in it. What is new stands right after the item it follows here, so an answer stays with its question. */
+export const joined = (saved, mine, gone = new Set()) => {
+  const out = saved.filter(m => !gone.has(m.n)); let last = -1;
+  for (const m of mine) { const at = out.findIndex(x => x.n === m.n); if (at >= 0) { out[at] = m; last = at; } else out.splice(++last, 0, m); }
+  return out;
+};
 export const pack = pts => pts.flatMap(([x, y, p]) => [Math.round(x * 10), Math.round(y * 10), Math.round(p * 100)]);
 export const unpack = list => Array.from({ length: Math.floor(list.length / 3) }, (_, i) => [list[i * 3] / 10, list[i * 3 + 1] / 10, list[i * 3 + 2] / 100]);
 

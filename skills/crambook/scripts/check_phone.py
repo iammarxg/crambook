@@ -21,7 +21,7 @@ LARGE = [(393, 714), (820, 1100), (1280, 800)]   # with the text of the browser 
 # (name, layout height, visible height, how far Safari moved the visible part down)
 KEYBOARDS = [('iOS 27, page keeps its height', 552, 270, 29), ('iOS 27.3, page shrinks', 272, 174, 0), ('Android', 714, 380, 0)]
 FAKE = """(() => { const v = new EventTarget(); let s = null; for (const k of ['height', 'width', 'offsetTop', 'offsetLeft', 'scale', 'pageTop', 'pageLeft'])
-  Object.defineProperty(v, k, { get: () => s?.[k] ?? { height: innerHeight, width: innerWidth, offsetTop: 0, offsetLeft: 0, scale: 1, pageTop: scrollY, pageLeft: 0 }[k] });
+  Object.defineProperty(v, k, { get: () => s?.[k] ?? { height: innerHeight, width: innerWidth, offsetTop: 0, offsetLeft: 0, scale: 1, pageTop: scrollY + (s?.offsetTop ?? 0), pageLeft: 0 }[k] });
   Object.defineProperty(window, 'visualViewport', { value: v, configurable: true });
   window.__keyboard = x => { s = x; v.dispatchEvent(new Event('resize')); v.dispatchEvent(new Event('scroll')); }; })()"""
 READY = "document.querySelector('#main')?.childElementCount > 0 && document.documentElement.dataset.ai"

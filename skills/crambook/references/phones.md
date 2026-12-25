@@ -35,6 +35,9 @@ In Safari the keyboard does not make the page shorter. A box fixed to the bottom
   not a smaller height, or the page shows through behind the pill.
 - Do not put `interactive-widget` in the viewport tag. It only works from iOS 27.3, and there it behaves differently and leaves an empty band
   under the box. Without it every phone does the same thing.
+- **A phone on its side** has less than 100 pixels left above the keyboard. Under 150, `html` also has the class `squeezed`: bars and headers go, only the box and its Send button stay. Never give up the button that closes a panel for more room than that.
+- **A box can be made while the keyboard is still coming up.** Bring it into sight when the size has changed, not only when it is made or after a fixed time.
+- A computer has no such keyboard: a window that gets lower while someone types is not one. `keyboard.js` only believes it on a touch screen.
 - Text boxes are at least 16px, or Safari zooms in. Never open the keyboard unasked on a phone: check `touch()` before `focus()`.
 
 ## The rest
@@ -44,6 +47,18 @@ In Safari the keyboard does not make the page shorter. A box fixed to the bottom
 - Things to tap are at least 32px high, and 44px for the main controls. Extra padding with the same negative margin does it without moving anything.
 - **Small and large at once.** The narrowest phone is a folding one, 280 wide when shut, and many people make the text larger. So sizes are in `rem`, widths in `@media` in `em`, a row of buttons may wrap, and a long
   word breaks instead of sticking out. An input is `max(16px, 1rem)`: it grows with the text and never gets under what Safari zooms in on.
+
+## What only a real Safari on a phone does
+
+Measured in the simulators of Xcode (iOS 18.3) in December 2026. No test browser on a computer shows any of it.
+
+- **`scrollBy()` on a box moves twice as far.** Set `scrollTop` instead. Otherwise the text that is brought into sight flies past, and correcting it makes the page flicker.
+- **A tap makes no click when the page changes under it.** An answer that is written piece by piece blocks Stop and Close. While a finger is on the panel, and 350 ms after, `writer()` in `ai.js` doesn't draw.
+- **It scrolls by itself** when the keyboard comes and after each letter, often too far. Look again after its scroll events, but only for a moment, so that a finger can still move the paper.
+- **`getBoundingClientRect()` begins at what can be seen**, so `visualViewport.offsetTop` must not be added to it. `seenFrom()` in `keyboard.js` is right on every phone.
+- **`innerHeight` changes while the keyboard is coming up.** Measure something that is fixed to both edges.
+- **A page that was left is frozen, not closed.** An open database transaction in it blocks the next page. Close the database in `pagehide`.
+- The first letter after a line break has two boxes in `getClientRects()`: the last one is right.
 
 ## The desk: pens, fingers and a resting hand
 
@@ -81,5 +96,8 @@ python <skill>/scripts/check_scroll.py      # every page and pop-up, with scroll
 ```
 
 Add a folder as the second argument, after the address, to get pictures. **Added a panel or text box? Add it to `typing` in `check_phone.py`.**
+**Real browsers find what these don't.** If the computer has the Android emulator (`emulator -list-avds`), open the site in its Chrome with Google's own keyboard: `adb reverse tcp:8787 tcp:8787`, then http://127.0.0.1:8787. `adb shell wm size 1600x2560` and `wm density 320` make a tablet of it (`wm size reset` afterwards). On a Mac with Xcode, the iPhone and
+iPad simulators have the real Safari. Type a question and a text on a paper there, upright and on the side.
+
 Only a real iPhone shows the real pill and keyboard, so ask the user to try this once after deploying: scroll a topic, open and close
 Ask AI, type a question, answer a calculation, switch dark mode. New iOS versions change these rules, so look them up again when something looks off.

@@ -1,6 +1,7 @@
 import { h, fill, icon, $, $$, plain, go, number, turn, roomy } from './util.js';
 import { course, chapters, topics, ordered, chapterOf, isLearned, marksOf, learnedMarks, totalMarks, round, LEVELS } from './data.js';
 import { ai, setupAI, toggleAI, closeAI, setPage, askPlain, joinLink } from './ai.js';
+import { toast } from './ui.js';
 import { home } from './home.js';
 import { enter, grow, light, roll, together } from './motion.js';
 import { learn } from './learn.js';
@@ -60,6 +61,7 @@ function route(first) {
   // The same page with something else on it: the page changes itself, so what stays on screen can move. 'top' means it reads from the top again.
   const kept = !first && current?.name === view && current.update?.(parts);
   if (kept) { document.title = `${current.title}, ${course.code} ${course.exam}`; if (kept === 'top') land(); place = null; return; }
+  if (!first && !roomy()) closeAI();                                       // before the new page is built: a paper switches the rest of the site off itself
   current?.leave?.();
   $$('[data-view]').forEach(a => (a.dataset.view === view ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'))); moveMark();
   main.className = 'view-' + view; document.documentElement.dataset.page = view; main.replaceChildren();
@@ -69,7 +71,12 @@ function route(first) {
 }
 function land() { scrollTo(0, place || 0); place = null; main.focus({ preventScroll: true }); if (!roomy()) closeAI(); }
 addEventListener('hashchange', () => route());
+addEventListener('unsaved', () => toast('This browser can’t save your progress any more: its storage for this site is full or switched off. Delete some old AI chats.'));
 addEventListener('progress', () => { paintProgress(); current?.progress?.(); });
+
+// On paper a text box can't scroll, so what was written in it is printed as text
+addEventListener('beforeprint', () => $$('main textarea').forEach(t => { if (t.value.trim()) t.after(h('div.written', { dir: 'auto' }, t.value)); }));
+addEventListener('afterprint', () => $$('main .written').forEach(el => el.remove()));
 
 setPage(() => {
   let text = current?.context?.();

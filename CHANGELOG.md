@@ -3,6 +3,19 @@
 The build reads this file. A new version starts with `## <number> (<date>)` and has one short line for each thing a user would notice. When the skill is used, the agent tells
 the user about these lines, so write them in plain words.
 
+## 7 (2026-12-25)
+
+- A paper that was handed in is still there after a reload, with all answers and marks. Photos of answers survive a reload too.
+- Writing on a real paper is saved at once, also when the tab is closed the next moment. Two tabs with the same paper no longer undo each other's work.
+- Full marks on every question now give exactly the marks of the paper, never more.
+- Fairer marking: a wrong IP address, a wrong unit or "Router E" instead of "Router D" no longer counts as right. "0.008 s" is right where 8 ms is asked, and sums such as "(3 + 4) / 2" are worked out.
+- On a phone you always see what you type on a paper, also when it lies on its side. A tap with two fingers takes back, also when one finger lifts a little earlier.
+- On iPads, the pen tools are as large as they should be.
+- Ask AI: a question that failed goes back into the box, a double click no longer stops the answer, and a chat shared with friends can be found again after a reload.
+- In Safari, a paper no longer comes back empty after you left it while typing. Typed words are in the right place in a PDF saved there, the eraser takes them with one quick move, and long answers are printed completely.
+- Crambook has its own address now: crambook.com, with the example site on demo.crambook.com. The old addresses lead there.
+- With only a keyboard, nothing behind the AI panel can be reached any more.
+
 ## 6 (2026-12-24)
 
 - The check of a site that is online also works with real papers when each student uses their own AI key.

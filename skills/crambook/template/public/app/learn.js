@@ -48,7 +48,7 @@ function topicPage(t) {
   // a few questions now, the rest on request, so the page stays short
   const list = h('div.q-list'); let shown = 0;
   const more = h('button.btn.ghost', { onclick: () => grow(more.parentNode, () => add(5)) });
-  const add = n => { mine.slice(shown, shown + n).forEach(q => { const { el } = mount(q, { showTopic: false }); list.append(el); enter(el, { y: 8 }); }); shown = Math.min(mine.length, shown + n); more.hidden = shown >= mine.length; more.textContent = `Show ${mine.length - shown} more`; };
+  const add = n => { mine.slice(shown, shown + n).forEach(q => { const { el } = mount(q, { showTopic: false, draft: true }); list.append(el); enter(el, { y: 8 }); }); shown = Math.min(mine.length, shown + n); more.hidden = shown >= mine.length; more.textContent = `Show ${mine.length - shown} more`; };
   add(4);
 
   const prev = ordered[at - 1], next = ordered[at + 1];

@@ -93,13 +93,14 @@ export function gradeOptions(env, body) {
   const photo = provider(env).vision ? images(body.images).slice(0, 2) : [];
   const answer = text(body.answer, 6000).trim();
   if (!answer && !photo.length) return null;
-  const marks = Math.min(20, Math.max(0.5, Number(body.marks) || 2));
+  const marks = Math.min(20, Math.max(0.25, Number(body.marks) || 2));
   const points = (Array.isArray(body.points) ? body.points : []).slice(0, 10).map(p => '- ' + text(p, 300)).join('\n');
   return { marks, options: { system: [MATERIAL, GRADE], max: 900, temperature: 0.1, messages: [{ role: 'user', images: photo,
     content: `Question:\n${text(body.q, 3000)}\n\nModel answer:\n${text(body.model, 4000)}\n\nWhat earns marks:\n${points || '(use the model answer)'}\n\nMarks available: ${marks}\n\nThe student's answer:\n"""${answer || '(see the photo)'}"""` }] } };
 }
 export function cleanGrade(g, marks) {
   if (!g || !Number.isFinite(Number(g.score))) return null;
+  const step = marks >= 1 && Number.isInteger(marks * 2) ? 2 : 4;                    // the same steps as earned() in data.js
   const list = v => (Array.isArray(v) ? v : []).slice(0, 8).map(x => text(String(x), 300)).filter(Boolean);
-  return { score: Math.round(Math.min(marks, Math.max(0, Number(g.score))) * 2) / 2, max: marks, got: list(g.got), missing: list(g.missing), tip: text(g.tip, 400) };
+  return { score: Math.min(marks, Math.round(Math.max(0, Number(g.score)) * step) / step), max: marks, got: list(g.got), missing: list(g.missing), tip: text(g.tip, 400) };
 }

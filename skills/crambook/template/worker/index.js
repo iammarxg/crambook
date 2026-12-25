@@ -13,7 +13,7 @@ export { Limiter } from './limits.js';
 export { Room } from './room.js';
 
 const json = (status, body, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers } });
-const tooMany = r => json(429, { error: limitText(r) }, { 'retry-after': String(r.wait) });
+const tooMany = r => json(429, { error: limitText(r), wait: r.wait }, { 'retry-after': String(r.wait) });
 
 async function chat(env, body, ctx) {
   const { readable, writable } = new TransformStream();

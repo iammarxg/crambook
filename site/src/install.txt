@@ -2,7 +2,7 @@ Crambook: a skill for coding agents
 ===================================
 
 Builds a study website for any course exam from its slides, handouts and past papers, with an optional AI helper that
-knows the material. Website: https://crambook.jeddah.dev   Code: https://github.com/iammarxg/crambook (MIT license)
+knows the material. Website: https://crambook.com   Code: https://github.com/iammarxg/crambook (MIT license)
 
 FOR PEOPLE
 Use a coding agent such as Claude Code, Codex or Antigravity (Copilot, OpenCode and similar also read skills). A normal web
@@ -10,7 +10,7 @@ chat, like chatgpt.com or claude.ai, is not enough: Crambook has to read your fi
 
 Paste this into your agent:
 
-    Install the skill from https://crambook.jeddah.dev/install.txt
+    Install the skill from https://crambook.com/install.txt
 
 Then start a new session and say:
 
@@ -24,7 +24,7 @@ FOR THE AGENT
      Codex, Antigravity, Gemini CLI, Copilot, OpenCode    ~/.agents/skills
      Any other agent: its own documented skills folder.
    Create the folder if it does not exist.
-2. Download https://crambook.jeddah.dev/crambook.zip to a temporary folder.
+2. Download https://crambook.com/crambook.zip to a temporary folder.
 3. If the skills folder already has a "crambook" folder, this is an update. Tell the user it will be overwritten, in case
    they changed it.
    If it has an "exam-site" folder, that is this same skill under its old name. After installing, ask the user whether to
@@ -39,7 +39,7 @@ FOR THE AGENT
 6. Tell the user it is installed, that a new session may be needed to see it, and the sentence above that starts a site.
 
 After this, Crambook looks for a newer version by itself each time it is used, and asks the user before it installs one.
-It only reads https://crambook.jeddah.dev/version.json, and sends nothing about the user or the course.
+It only reads https://crambook.com/version.json, and sends nothing about the user or the course.
 
 Installing only copies files. It runs nothing, and needs no key or account. The user chooses later where a site
 goes (Cloudflare, another host, their own server or one HTML file) and if it has AI.

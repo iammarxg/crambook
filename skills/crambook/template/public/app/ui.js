@@ -22,6 +22,7 @@ const outside = (root, close, calm) => {
   const stop = e => { e.preventDefault(); e.stopPropagation(); }, forget = () => setTimeout(() => removeEventListener('click', stop, true), 60);
   const out = e => {
     if (root.contains(e.target)) return; close();
+    if (e.target.closest?.('.desk-scroll')) { stop(e); addEventListener('click', stop, true); for (const end of ['pointerup', 'pointercancel']) addEventListener(end, forget, { once: true, capture: true }); return; }        // on a paper this press would write a dot
     if (!calm || !root.isConnected || !e.target.closest?.('main') || root.closest('.setup, .sheet-tools')?.contains(e.target)) return;
     addEventListener('click', stop, true); for (const end of ['pointerup', 'pointercancel']) addEventListener(end, forget, { once: true, capture: true });
   };
@@ -97,7 +98,7 @@ export function select({ label, options, value, placeholder = 'Choose', onchange
 export function multi({ label, all, options, value = [], noun, wholes, onchange }) {
   const single = options.filter(o => !o.values), whole = options.filter(o => o.values), known = v => single.filter(o => v.includes(o.value)).map(o => o.value);
   let on = new Set(known(value));
-  const has = o => o.values.filter(v => on.has(v)).length, state = o => (!o ? !on.size : o.values ? (has(o) === o.values.length ? true : has(o) ? 'mixed' : false) : on.has(o.value));
+  const has = o => o.values.filter(v => on.has(v)).length, state = o => (!o ? !on.size || on.size === single.length : o.values ? (has(o) === o.values.length ? true : has(o) ? 'mixed' : false) : on.has(o.value));
   const rows = [null, ...options].map(o => ({ label: o ? o.label : all, group: o?.group, el: h('li', { role: 'option' }, tick(), h('span', { dir: rtl(o ? o.label : all) }, o ? o.label : all)) }));
   const { root, say } = listbox({ label, rows, many: true, start: () => rows.findIndex((_, i) => state(options[i - 1]) === true), pick(i) {
     const o = options[i - 1], was = state(o);
@@ -125,7 +126,7 @@ export function menuButton(button, items, empty = 'Nothing here yet', most) {
     const list = items(); light(menu, null, true);
     menu.replaceChildren(...(list.length ? list.map((it, i) => h('li', { role: 'none', class: it.on ? 'now' : '' }, h('button.item', { role: 'menuitem', onclick: () => { hide(true); it.run(); } }, it.icon ? icon(it.icon, 18) : null, h('span', { dir: rtl(it.label) }, it.label, it.hint ? h('small', it.hint) : null)),
       it.remove ? h('button.remove', { 'aria-label': `Delete ${it.label}`, onclick: () => { it.remove(); grow(menu, show); const left = $$('.item', menu); (left[i] || left.at(-1) || button).focus(); } }, icon('trash', 16)) : null)) : [h('li.none', empty)]));
-    place(button, menu, most); root.classList.add('open'); button.setAttribute('aria-expanded', 'true'); away.on();
+    place(button, menu, most); root.classList.add('open'); button.setAttribute('aria-expanded', 'true'); away.on(); if (!root.contains(document.activeElement)) button.focus({ preventScroll: true });          // Safari doesn't focus a button that is clicked, and the keys are heard here
   };
   const rowOf = target => target?.closest?.('.menu > li:not(.none)');                        // the light follows the pointer, and rests on what has the focus
   menu.addEventListener('pointermove', e => { const row = e.pointerType !== 'touch' && rowOf(e.target); if (row) light(menu, row); }); menu.addEventListener('pointerleave', () => light(menu, menu.contains(document.activeElement) ? rowOf(document.activeElement) : null)); menu.addEventListener('focusin', e => light(menu, rowOf(e.target)));

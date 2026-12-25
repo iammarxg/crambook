@@ -289,4 +289,4 @@ which equations you left out, and every place where you had to guess or correct 
 
 **The look** is paper grey, indigo ink, and a yellow highlighter that only ever means "asked before". All of it, with every size, colour and movement, is in [design.md](references/design.md).
 
-To update this skill itself: step 0. If that fails, follow https://crambook.jeddah.dev/install.txt again. Problems and ideas: https://github.com/iammarxg/crambook/issues
+To update this skill itself: step 0. If that fails, follow https://crambook.com/install.txt again. Problems and ideas: https://github.com/iammarxg/crambook/issues

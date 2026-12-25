@@ -26,6 +26,9 @@
       Promise.all(performance.getEntriesByType('resource').map(function (r) { return fetch(r.name, { cache: 'reload' }).catch(function () {}); })).then(again);
     };
   }, 2000); }
+  /* the design or a picture that did not arrive is asked for again, a few times */
+  function retry(el, key) { var n = +(el.getAttribute('data-tries') || 0), url = el[key]; if (n > 4 || !/^http/.test(url)) return; el.setAttribute('data-tries', n + 1); setTimeout(function () { url = url.replace(/[?&]again=\d+/, ''); el[key] = url + (url.indexOf('?') < 0 ? '?' : '&') + 'again=' + (n + 1); }, 800 * Math.pow(2, n)); }
+  addEventListener('error', function (e) { var t = e.target.tagName; if (t === 'IMG') retry(e.target, 'src'); if (t === 'LINK' && e.target.rel === 'stylesheet') retry(e.target, 'href'); }, true);
   addEventListener('error', function (e) { if (e.target === window || e.target.tagName === 'SCRIPT') look(); }, true); addEventListener('unhandledrejection', look);
 })();</script>
 <link rel="preload" href="app/fonts/next.woff2" as="font" type="font/woff2" crossorigin>

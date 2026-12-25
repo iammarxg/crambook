@@ -41,16 +41,22 @@ for (const q of questions) {
 for (const list of askedIn.values()) list.sort((a, b) => course.papers.findIndex(p => p.id === a.paper) - course.papers.findIndex(p => p.id === b.paper));
 export const totalMarks = [...marksOf.values()].reduce((a, b) => a + b, 0);
 export const round = n => Math.round(n * 2) / 2;
+/** The marks for a part of a question: in halves, or in quarters when the question itself is worth 1.25 or 0.5. Never more than there are. */
+export const earned = (share, marks) => { const step = marks >= 1 && Number.isInteger(marks * 2) ? 2 : 4; return share >= 0.99 ? marks : Math.min(marks, Math.round(share * marks * step) / step); };
+export const exact = n => Math.round(n * 100) / 100;
 
 /* ---------- progress ----------
    Read again before every change, and when another tab changes it, so two open tabs never undo each other's work. */
 const changed = () => dispatchEvent(new Event('progress'));
 let learned = {}, answers = {}, mistakes = {}, boxes = {};
-const read = () => { learned = store.get('learned', learned); answers = store.get('answers', answers); mistakes = store.get('mistakes', mistakes); boxes = store.get('cards', boxes); };
+const unsaved = new Set();      // the browser's storage is full: for these, what is on screen is newer than what is saved
+const keep = (key, value) => { if (store.set(key, value)) return unsaved.delete(key); if (!unsaved.size) dispatchEvent(new Event('unsaved')); unsaved.add(key); };
+const saved = (key, now) => (unsaved.has(key) ? now : store.get(key, now));
+const read = () => { learned = saved('learned', learned); answers = saved('answers', answers); mistakes = saved('mistakes', mistakes); boxes = saved('cards', boxes); };
 read();
 addEventListener('storage', e => { if (['learned', 'answers', 'mistakes', 'cards'].some(k => e.key === `${course.id}.${k}`)) { read(); changed(); } });
 export const isLearned = id => !!learned[id];
-export function setLearned(id, on) { read(); if (on) learned[id] = Date.now(); else delete learned[id]; store.set('learned', learned); changed(); }
+export function setLearned(id, on) { read(); if (on) learned[id] = Date.now(); else delete learned[id]; keep('learned', learned); changed(); }
 export const learnedCount = () => topics.filter(t => learned[t.id]).length;
 export const learnedMarks = list => list.reduce((sum, t) => sum + (learned[t.id] ? marksOf.get(t.id) : 0), 0);
 
@@ -60,9 +66,9 @@ export function record(q, ok) {
   if (!q.drill) {
     answers[q.id] = { ok, n: (answers[q.id]?.n || 0) + 1, topic: q.topic };
     const ids = Object.keys(answers); if (ids.length > 800) ids.filter(i => !questionOf.has(i)).slice(0, 200).forEach(i => delete answers[i]);
-    store.set('answers', answers);
+    keep('answers', answers);
     if (ok) delete mistakes[q.id]; else mistakes[q.id] = questionOf.has(q.id) ? 1 : q;
-    store.set('mistakes', mistakes);
+    keep('mistakes', mistakes);
   }
   changed();
 }
@@ -80,4 +86,4 @@ export const cards = topics.flatMap(t => (t.terms || []).map(([term, meaning]) =
 const WAIT = [0, 10 * 60e3, 4 * 3600e3, 20 * 3600e3];
 export const cardBox = id => boxes[id]?.box || 0;
 export const isDue = id => !boxes[id] || Date.now() >= boxes[id].at + WAIT[boxes[id].box];
-export function rateCard(id, knew) { read(); boxes[id] = { box: knew ? Math.min(3, cardBox(id) + 1) : 0, at: Date.now() }; store.set('cards', boxes); changed(); }
+export function rateCard(id, knew) { read(); boxes[id] = { box: knew ? Math.min(3, cardBox(id) + 1) : 0, at: Date.now() }; keep('cards', boxes); changed(); }

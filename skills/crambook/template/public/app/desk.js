@@ -10,7 +10,8 @@ import { course, originals, questionOf, topicOf, record } from './data.js';
 import { ai, setupAI, askAbout, toggleAI, closeAI, gradeAnswer } from './ai.js';
 import { solution } from './question.js';
 import { enter, grow } from './motion.js';
-import { smooth, simplify, pack, unpack, shape, touches, rub, straight, pdf } from './ink.js';
+import { seenFrom } from './keyboard.js';
+import { smooth, simplify, pack, unpack, shape, touches, rub, straight, pdf, withNames, applied } from './ink.js';
 
 // sizes in units of the page (it is 1000 wide), the eraser in pixels of the screen: zoom in to rub out something small
 const COLORS = { pen: { black: '#1c2130', blue: '#2344c8', red: '#c8281e', green: '#0b7a4b' }, marker: { yellow: '#ffe14d', green: '#a6efb0', pink: '#ffb6da', blue: '#a6daff' } }; COLORS.text = COLORS.pen;
@@ -22,14 +23,25 @@ const asked = page => (page.items || []).map(x => { const [id, own] = [].concat(
 export const picture = page => page.src || 'course/papers/' + page.file;
 
 /* ---------- saved in this browser: one entry per page ---------- */
-const notes = (() => {
-  let opened; const spare = new Map();                                             // a private window may have no storage: then it lasts until the page closes
-  const open = () => opened ||= new Promise((done, fail) => { const r = indexedDB.open(course.id + '.papers', 1); r.onupgradeneeded = () => r.result.createObjectStore('pages'); r.onsuccess = () => { r.result.onversionchange = () => { r.result.close(); opened = null; }; done(r.result); }; r.onerror = () => fail(r.error); });
+const CTRL = /Mac|iP/.test(navigator.platform) ? '⌘' : 'Ctrl';
+export const notes = (() => {
+  let opened, db; const spare = new Map();                                             // a private window may have no storage: then it lasts until the page closes
+  const open = () => opened ||= new Promise((done, fail) => { const r = indexedDB.open(course.id + '.papers', 1); r.onupgradeneeded = () => r.result.createObjectStore('pages'); r.onsuccess = () => { r.result.onversionchange = () => { r.result.close(); opened = null; }; done(db = r.result); }; r.onerror = () => fail(r.error); });
   const run = async (mode, work) => { const db = await open(); return new Promise((done, fail) => { const t = db.transaction('pages', mode), r = work(t.objectStore('pages')); t.oncomplete = () => done(r.result); t.onerror = t.onabort = () => fail(t.error); }); };
+  // Safari keeps a page that was left for the Back button, as it is. A transaction that is still open in it then blocks the next page for good
+  addEventListener('pagehide', () => { db?.close(); db = opened = null; });
   return { kept: true,
     async get(key) { try { return await run('readonly', s => s.get(key)); } catch { this.kept = false; return spare.get(key); } },
+    /** Reads and writes in one go, so that nothing another tab wrote in between is lost. */
+    async alter(key, work) {
+      try { const db = await open(); return await new Promise((done, fail) => { let items = []; const t = db.transaction('pages', 'readwrite'), s = t.objectStore('pages'), r = s.get(key); r.onsuccess = () => { try { items = work(r.result || []); items.length ? s.put(items, key) : s.delete(key); } catch (e) { fail(e); t.abort(); } }; t.oncomplete = () => { spare.set(key, items); done({ ok: true, items }); }; t.onerror = t.onabort = () => fail(t.error); }); }
+      catch { this.kept = false; const items = work(spare.get(key) || []); spare.set(key, items); return { ok: false, items }; }
+    },
     async set(key, items) { spare.set(key, items); try { await run('readwrite', s => (items.length ? s.put(items, key) : s.delete(key))); return true; } catch { this.kept = false; return false; } } };
 })();
+/* What was changed a moment ago and is not in the database yet. It is written at once, also when the tab is being closed, and picked up when the paper is opened again. */
+const journal = () => store.get('desk-changes', []), cross = done => { const names = new Set(done.map(c => c.n)); store.set('desk-changes', journal().filter(c => !names.has(c.n))); };
+const newName = () => Math.random().toString(36).slice(2, 10);
 let others = null; try { others = new BroadcastChannel(course.id + '.papers'); } catch { /* old browser: two open tabs do not see each other */ }
 /** How many pages of each paper have something on them, for the list of papers. */
 export const inked = id => Object.values(store.get('inked', {})[id] || {}).filter(Boolean).length;
@@ -39,6 +51,7 @@ const places = new Map();                                                       
 
 export function desk(root, paper) {
   const set = settings(), save = () => store.set('desk', set), n = paper.pages.length;
+  let closed = false;                                                               // the page is going away: from here on only the journal is written
   let tool = touch() && !set.pens ? 'move' : 'pen', last = tool === 'move' ? 'pen' : tool, w = 0, fit = 0, shown = 0, over = false;
   const color = (t = tool) => (COLORS[t] ? (COLORS[t][set.color[t]] ? set.color[t] : Object.keys(COLORS[t])[0]) : ''), size = (t = tool) => SIZES[t]?.[set.size[t] ?? 1] || 0;
 
@@ -62,25 +75,52 @@ export function desk(root, paper) {
   const done = [], undone = [];
   /** Every change goes through here, so that all of it can be taken back and is saved. */
   function change(sheet, gone, come, step = true) {
-    gone.forEach(it => drop(sheet, it)); come.forEach(it => { sheet.items.push(it); put(sheet, it); });
+    for (const it of come) if (!it.i || gone.some(x => x.i === it.i)) it.i = newName();
+    if (gone.length === 1 && come.length === 1 && step) come[0].from = gone[0].i;
+    gone.forEach(it => drop(sheet, it)); come.forEach(it => { if (sheet.items.includes(it)) return; sheet.items.push(it); put(sheet, it); });
     if (step) { done.push({ sheet, gone, come }); if (done.length > 300) done.shift(); undone.length = 0; }
-    keep(sheet); paintSteps();
+    note(sheet, gone, come); paintSteps();
   }
-  const step = (from, to, back) => { const s = from.pop(); if (!s) return false; endTyping(); change(s.sheet, back ? s.come : s.gone, back ? s.gone : s.come, false); to.push(s); paintSteps(); const r = s.sheet.el.getBoundingClientRect(), a = scroll.getBoundingClientRect(); if (r.bottom < a.top + 40 || r.top > a.bottom - 40) toPage(s.sheet.i); return true; };
+  const step = (from, to, back) => {
+    endTyping(); const s = from.pop(); if (!s) return false;
+    const there = new Set(s.sheet.items.map(it => it.i)); if ((back ? s.come : s.gone).some(it => !there.has(it.i))) { paintSteps(); toast('That was changed in another tab, so it stays as it is.'); return true; }
+    change(s.sheet, back ? s.come : s.gone, back ? s.gone : s.come, false); to.push(s); paintSteps(); const r = s.sheet.el.getBoundingClientRect(), a = scroll.getBoundingClientRect(); if (r.bottom < a.top + 40 || r.top > a.bottom - 40) toPage(s.sheet.i); return true; };
   const undo = () => step(done, undone, true), redo = () => step(undone, done, false);
   const thin = it => (it.pts ? { ...it, pts: pack(it.pts) } : it), thick = it => (it.pts ? { ...it, pts: unpack(it.pts) } : it);
-  function keep(sheet) { clearTimeout(sheet.timer); sheet.timer = setTimeout(() => write(sheet), 250); }
+  function note(sheet, gone, come) {
+    const c = { n: newName(), key: sheet.key, gone: gone.map(it => it.i), come: come.map(thin) }; (sheet.changes ||= []).push(c); const noted = store.set('desk-changes', [...journal(), c]);
+    clearTimeout(sheet.timer); if (!closed) sheet.timer = setTimeout(() => write(sheet), noted ? 250 : 0);
+  }
   async function write(sheet) {
     clearTimeout(sheet.timer); sheet.timer = 0; await sheet.ready;                     // never over something that was not read yet
-    const all = store.get('inked', {}); store.set('inked', { ...all, [paper.id]: { ...all[paper.id], [sheet.page.file]: sheet.items.length } });
-    const ok = await notes.set(sheet.key, sheet.items.map(thin)); others?.postMessage({ key: sheet.key });
-    if (!ok && !write.told) { write.told = true; toast('This browser does not keep your writing. Save it as a PDF before you close the page.'); }
-    if (ok && !write.asked) { write.asked = true; navigator.storage?.persist?.().catch(() => {}); }
+    const changes = sheet.changes || []; if (!changes.length) return; sheet.changes = []; sheet.saving = [...(sheet.saving || []), ...changes];        // what is on its way is not in the database yet
+    const { ok, items } = await notes.alter(sheet.key, list => applied(withNames(list), changes)); sheet.saving = sheet.saving.filter(c => !changes.includes(c));
+    if (!ok) {                                                                        // nothing is given up: it stays in the journal and is tried again, with the next change or in a moment
+      sheet.changes = [...changes, ...sheet.changes]; if (!sheet.timer && !closed && (write.tries = (write.tries || 0) + 1) < 20) sheet.timer = setTimeout(() => write(sheet), 3000);
+      if (!write.told) { write.told = true; toast('This browser does not keep your writing. Save it as a PDF before you close the page.'); } return;
+    }
+    cross(changes); write.tries = 0; others?.postMessage({ key: sheet.key });
+    const all = store.get('inked', {}); store.set('inked', { ...all, [paper.id]: { ...all[paper.id], [sheet.page.file]: items.length } }); merge(sheet, items);
+    if (!write.asked) { write.asked = true; navigator.storage?.persist?.().catch(() => {}); }
   }
   const flush = () => sheets.forEach(s => { if (s.timer) write(s); });
   /** first: when the paper opens. What the student wrote in the meantime stays. */
-  async function read(sheet, first) { const items = (await notes.get(sheet.key) || []).map(thick); if (!first) { if (sheet.timer || now?.sheet === sheet) return; sheet.items.slice().forEach(it => drop(sheet, it)); } items.forEach(it => { try { put(sheet, it); sheet.items.push(it); } catch { /* from a newer version */ } }); }
-  const heard = e => { const s = sheets.find(s => s.key === e.data?.key); if (!s) return; read(s); for (const list of [done, undone]) for (let i = list.length; i--;) if (list[i].sheet === s) list.splice(i, 1); paintSteps(); };
+  async function read(sheet, first) {
+    const left = first ? journal().filter(c => c.key === sheet.key) : []; let items;                  // the tab was closed before these were saved
+    if (left.length) { const saved = await notes.alter(sheet.key, list => applied(withNames(list), left)); items = saved.items; if (saved.ok) cross(left); else sheet.changes = [...left, ...(sheet.changes || [])]; const all = store.get('inked', {}); store.set('inked', { ...all, [paper.id]: { ...all[paper.id], [sheet.page.file]: items.length } }); } else items = withNames(await notes.get(sheet.key) || []);
+    merge(sheet, items);
+  }
+  /** Brings a page to what is saved, with what is not saved yet on top. What stays is not touched, so it can still be edited or taken back. */
+  function merge(sheet, saved) {
+    if (now?.sheet === sheet) { sheet.stale = true; return; }                       // after this line
+    const items = applied([...saved], [...(sheet.saving || []), ...(sheet.changes || [])]), names = new Set(items.map(it => it.i)), have = new Set(sheet.items.map(it => it.i));
+    for (const it of [...sheet.items]) if (!names.has(it.i)) drop(sheet, it);
+    for (const it of items) if (!have.has(it.i)) try { const x = thick(it); put(sheet, x); sheet.items.push(x); } catch { /* from a newer version */ }
+    if (typing?.sheet === sheet && typing.old && !names.has(typing.old.i)) {                  // the text that is open here was moved there: go on with that one
+      const next = sheet.items.find(it => it.from === typing.old.i); if (next) { typing.old = next; typing.item = { ...typing.item, x: next.x, y: next.y }; sheet.els.get(next).hidden = true; typing.el.style.setProperty('--x', next.x); typing.el.style.setProperty('--y', next.y / sheet.tall * 100 + '%'); }
+    }
+  }
+  const heard = e => { const s = sheets.find(s => s.key === e.data?.key); if (s) read(s); };
   others?.addEventListener('message', heard);
 
   /* ---------- where the paper is: w is the width of a page on the screen ---------- */
@@ -102,9 +142,20 @@ export function desk(root, paper) {
   const middle = to => zoomTo(across() / 2, down() / 2, to), stop = () => { cancelAnimationFrame(run); run = 0; };
   const toPage = i => { stop(); settle(); scroll.scrollTo({ top: sheets[i].el.offsetTop + box.offsetTop - 12, behavior: reduced() ? 'auto' : 'smooth' }); };
   function left() { places.set(paper.id, { y: scroll.scrollTop / w, zoom: w / fit }); }
+  let room = 0;                                                                     // how wide it was the last time
   function refit() {
-    const was = fit, at = see().y / (see().w || 1), ratio = was ? see().w / was : places.get(paper.id)?.zoom || 1; stop(); moving = null; box.style.transform = '';
-    fit = Math.max(120, Math.min(across() - (across() > 620 ? 48 : 0), 940)); width(clamp(fit * ratio, narrow(), most())); scroll.scrollTop = (was ? at : places.get(paper.id)?.y || 0) * w; fitWet(); cursor(); current();
+    const was = fit, at = see().y / (see().w || 1), ratio = was ? see().w / was : places.get(paper.id)?.zoom || 1, mid = was ? (see().x + room / 2 - Math.max(0, (room - see().w) / 2)) / see().w : 0.5; stop(); moving = null; box.style.transform = '';
+    fit = Math.max(120, Math.min(across() - (across() > 620 ? 48 : 0), 940)); width(clamp(fit * ratio, narrow(), most())); scroll.scrollTop = (was ? at : places.get(paper.id)?.y || 0) * w; scroll.scrollLeft = mid * w + side(w) - across() / 2; room = across(); fitWet(); cursor(); current(); if (now) { now.rect = now.sheet.el.getBoundingClientRect(); soon(); }
+    if (typing) { const readable = 15000 / typing.item.s; if (touch() && w < readable) width(readable); mind(800); inSight(); }           // the keyboard came up or the tablet was turned
+  }
+  /** Brings the text that is being typed between the bar and the keyboard. */
+  let minding = 0;                                                                  // until when. Safari on a phone scrolls the paper by itself, after the keyboard came and after each letter, and often too far
+  const mind = ms => { minding = Math.max(minding, performance.now() + ms); };
+  function inSight(smooth) {
+    if (!typing) return; const b = typing.el.getBoundingClientRect(), a = scroll.getBoundingClientRect(), view = window.visualViewport, low = Math.min(a.bottom, view ? seenFrom() + view.height : innerHeight), room = low - a.top, edge = Math.min(24, Math.max(4, (room - b.height) / 2));
+    const y = b.bottom > low - edge ? Math.min(b.bottom - low + Math.min(90, Math.max(edge, room - b.height - edge)), b.top - a.top - edge) : b.top < a.top + 4 ? b.top - a.top - edge : 0, x = b.left < a.left + 4 ? b.left - a.left - 16 : b.left > a.right - 60 ? b.left - a.right + 140 : 0;
+    // never scrollBy(): Safari on a phone does that twice, and the text jumps up and down
+    if (y || x) { const to = { top: scroll.scrollTop + y, left: scroll.scrollLeft + x }; if (smooth && !reduced()) scroll.scrollTo({ ...to, behavior: 'smooth' }); else { scroll.scrollTop = to.top; if (x) scroll.scrollLeft = to.left; } }
   }
   function current() { const mid = scroll.scrollTop + down() * 0.4, i = Math.max(0, sheets.findLastIndex(s => s.el.offsetTop + box.offsetTop <= mid)); if (i === shown && pageNo.textContent) return; shown = i; pageNo.textContent = `${i + 1} / ${n}`; pageBtn.setAttribute('aria-label', `Page ${i + 1} of ${n}. Go to a page`); if (answersOpen()) paintAnswers(true); }
 
@@ -146,15 +197,20 @@ export function desk(root, paper) {
   function erase(at) {
     const { sheet, r } = now, from = now.at; now.at = at;
     for (const it of [...sheet.items]) {
-      if (it.k === 'text') { const b = sheet.els.get(it).getBoundingClientRect(), x = now.rect.left + at[0] * now.rect.width / 1000, y = now.rect.top + at[1] * now.rect.width / 1000; if (x > b.left && x < b.right && y > b.top && y < b.bottom) drop(sheet, it); continue; }
+      if (it.k === 'text') {
+        const b = sheet.els.get(it).getBoundingClientRect(), z = 1000 / now.rect.width, box = [b.left - now.rect.left, b.top - now.rect.top, b.right - now.rect.left, b.bottom - now.rect.top].map(v => v * z), steps = Math.ceil(Math.hypot(at[0] - from[0], at[1] - from[1]) / r * 2) || 1;
+        for (let k = 0; k <= steps; k++) { const x = from[0] + (at[0] - from[0]) * k / steps, y = from[1] + (at[1] - from[1]) * k / steps; if (Math.hypot(Math.max(box[0] - x, 0, x - box[2]), Math.max(box[1] - y, 0, y - box[3])) < r) { drop(sheet, it); break; } }
+        continue;
+      }
       if (!touches(it, from, at, r)) continue;
-      drop(sheet, it); if (set.eraser === 'part') rub(it, from, at, r + it.s / 2).forEach(pts => { const piece = { ...it, pts }; sheet.items.push(piece); put(sheet, piece); });
+      drop(sheet, it); if (set.eraser === 'part') rub(it, from, at, r + it.s / 2).forEach(pts => { const piece = { ...it, pts, i: newName() }; sheet.items.push(piece); put(sheet, piece); });
     }
   }
   function finish(keepIt = true) {
     const s = now; now = null; if (!s) return; clearTimeout(s.timer);
-    if (s.kind === 'erase') { const after = new Set(s.sheet.items), gone = [...s.before].filter(x => !after.has(x)), come = s.sheet.items.filter(x => !s.before.has(x)); if (gone.length) { done.push({ sheet: s.sheet, gone, come }); undone.length = 0; keep(s.sheet); paintSteps(); } }
+    if (s.kind === 'erase') { const after = new Set(s.sheet.items), gone = [...s.before].filter(x => !after.has(x)), come = s.sheet.items.filter(x => !s.before.has(x)); if (gone.length) { done.push({ sheet: s.sheet, gone, come }); undone.length = 0; note(s.sheet, gone, come); paintSteps(); } }
     else if (keepIt && s.raw.length) change(s.sheet, [], [{ k: s.k, c: s.c, s: s.s, pts: s.line ? s.raw : simplify(smooth(s.raw, s.steady)) }]);
+    if (s.sheet.stale) { s.sheet.stale = false; read(s.sheet); }
     soon();
   }
 
@@ -181,7 +237,7 @@ export function desk(root, paper) {
       if (tool !== 'text') { e.preventDefault(); catchIt(e); endTyping(); start(e, e.buttons & 34 || e.button === 5 ? 'eraser' : tool); return; }
     } else if (kind === 'touch') {
       if (now?.by === 'pen' || performance.now() - penAt < 500 || (set.pens && Math.max(e.width, e.height) > 60)) return;       // a hand that rests on the glass
-      if (now?.by === 'touch') { if (performance.now() - now.since > 350 && now.raw?.length > 12) return; const first = now; finish(false); fingers.set(first.id, { x: first.x, y: first.y }); }       // a second finger: they want to zoom
+      if (now?.by === 'touch') { if (performance.now() - now.since > 350 && now.raw?.length > 12) return; const first = now; finish(false); fingers.set(first.id, { x: first.x, y: first.y, x0: first.x, y0: first.y }); }       // a second finger: they want to zoom
       else if (!fingers.size && writes() && (!set.pens || set.finger)) { catchIt(e); endTyping(); if (start(e, tool)) { tap = { n: 1, at: performance.now(), x: e.clientX, y: e.clientY, far: false }; return; } }
       if (tap && performance.now() - tap.at < 250) tap.n = Math.max(tap.n, fingers.size + 1); else tap = { n: 1, at: performance.now(), x: e.clientX, y: e.clientY, far: false };
     } else {
@@ -191,7 +247,7 @@ export function desk(root, paper) {
       if (e.button === 1) e.preventDefault(); scroll.classList.add('grabbed');
     }
     if (tool === 'text' && lift(e)) return;
-    if (tool !== 'text') catchIt(e); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); regrip();
+    if (tool !== 'text') catchIt(e); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY }); regrip();
   }
   const catchIt = e => { try { scroll.setPointerCapture(e.pointerId); } catch { /* it has gone already */ } };
   function move1(e) {
@@ -199,7 +255,7 @@ export function desk(root, paper) {
     if (carry?.id === e.pointerId) return drag(e);
     if (e.pointerType === 'pen' && !e.buttons) { penAt = performance.now(); hover = { x: e.clientX, y: e.clientY }; return soon(); }
     const f = fingers.get(e.pointerId); if (!f || !grab) return; f.x = e.clientX; f.y = e.clientY;
-    if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 9 && fingers.size === 1) tap.far = true;
+    if (tap && Math.hypot(f.x - f.x0, f.y - f.y0) > 9 && fingers.size === 1) tap.far = true;                     // from where this finger came down: of two, one always lifts first
     const c = centre(); if (fingers.size > 1) { if (tap && (Math.abs(c.d - grab.at.d) > 12 || Math.hypot(c.x - grab.at.x, c.y - grab.at.y) > 12)) tap.far = true; return zoom(about(c.x, c.y, grab.from.w * c.d / (grab.at.d || 1), grab.from, grab.at.x, grab.at.y)); }
     if (tap && !tap.far && e.pointerType === 'touch') return;                                                  // a finger is never quite still
     scroll.scrollLeft = grab.from.x - (c.x - grab.at.x); scroll.scrollTop = grab.from.y - (c.y - grab.at.y); grab.track.push({ x: c.x, y: c.y, t: performance.now() }); if (grab.track.length > 12) grab.track.shift();
@@ -221,14 +277,17 @@ export function desk(root, paper) {
   scroll.addEventListener('dblclick', e => { if (tool !== 'move' || touch()) return; const a = scroll.getBoundingClientRect(); zoomTo(e.clientX - a.left, e.clientY - a.top, w > fit * 1.3 ? fit : fit * 2.2); });
   scroll.addEventListener('wheel', e => { if (now) return e.preventDefault(); stop(); if (!e.ctrlKey && !e.metaKey) return void settle(); e.preventDefault(); const a = scroll.getBoundingClientRect(); zoom(about(e.clientX - a.left, e.clientY - a.top, see().w * Math.exp(-clamp(e.deltaY, -24, 24) * 0.011))); clearTimeout(settling); settling = setTimeout(settle, 160); }, { passive: false });
   let pinch = null; for (const type of ['gesturestart', 'gesturechange', 'gestureend']) scroll.addEventListener(type, e => { e.preventDefault(); if (fingers.size || now) return; const a = scroll.getBoundingClientRect(); if (type === 'gesturestart') pinch = { from: { ...see() }, x: e.clientX - a.left, y: e.clientY - a.top }; else if (pinch) { zoom(about(pinch.x, pinch.y, pinch.from.w * e.scale, pinch.from)); if (type === 'gestureend') { pinch = null; settle(); } } });       // the touchpad of a Mac in Safari
-  scroll.addEventListener('scroll', () => { current(); if (!moving) left(); }, { passive: true });
+  scroll.addEventListener('scroll', () => { if (typing && !fingers.size && performance.now() < minding) requestAnimationFrame(() => { if (typing && !fingers.size) inSight(); }); if (now) { now.rect = now.sheet.el.getBoundingClientRect(); soon(); } current(); if (!moving) left(); }, { passive: true });
 
   /* ---------- typing ---------- */
   let typing = null, carry = null;                                                   // typing: { sheet, item, el } the text with the cursor in it. carry: a text that is being moved
   function lift(e) { const el = e.target.closest?.('.typed-text'); if (!el || el === typing?.el) return false; const sheet = sheets.find(s => s.typed.contains(el)); carry = { id: e.pointerId, el, sheet, item: el.item, x: e.clientX, y: e.clientY, far: false }; return true; }
   function drag(e) { const c = carry, dx = e.clientX - c.x, dy = e.clientY - c.y; if (!c.far && Math.hypot(dx, dy) < 6) return; if (!c.far) { c.far = true; catchIt(e); } c.el.style.translate = `${dx}px ${dy}px`; }
   function land(e) { const c = carry; carry = null; if (!c.far || e.type === 'pointercancel') { c.el.style.translate = ''; return; } const z = 1000 / w; change(c.sheet, [c.item], [{ ...c.item, x: Math.round(clamp(c.item.x + (e.clientX - c.x) * z, 0, 970)), y: Math.round(clamp(c.item.y + (e.clientY - c.y) * z, 0, c.sheet.tall - 20)) }]); land.at = performance.now(); }
+  let ended = false, from = null; scroll.addEventListener('pointerdown', e => { ended = !!typing && !typing.el.contains(e.target); from = [e.clientX, e.clientY]; }, true); scroll.addEventListener('pointermove', e => { if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 9) from = null; }, true);          // the text loses the focus before the click comes
   scroll.addEventListener('click', e => {
+    if (!from) { ended = false; return; }                                             // the paper was moved. Safari still calls that a click when it was short
+    if (ended) { ended = false; return endTyping(); }
     if (tool !== 'text' || held || performance.now() - (land.at || -1e9) < 80 || typing?.el.contains(e.target)) return;
     if (typing) return endTyping(); const old = e.target.closest('.typed-text'); if (old) return type(sheets.find(s => s.typed.contains(old)), old.item);
     const sheet = under(e); if (!sheet) return; const [x, y] = spot(e, sheet.el.getBoundingClientRect()), s = size('text'); type(sheet, null, { k: 'text', c: color('text'), s, x: Math.round(Math.min(x, 940)), y: Math.round(Math.max(0, y - s * 0.8)), text: '' });
@@ -240,10 +299,10 @@ export function desk(root, paper) {
     sheet.typed.append(el); typing = { sheet, old, item, el }; el.focus({ preventScroll: true }); getSelection().selectAllChildren(el); getSelection().collapseToEnd();
     el.addEventListener('blur', () => endTyping()); el.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); endTyping(); scroll.focus({ preventScroll: true }); } });
     const small = 15 / (item.s * w / 1000); if (touch() && small > 1.05) { const a = scroll.getBoundingClientRect(), b = el.getBoundingClientRect(); zoomTo(b.left - a.left, b.top - a.top, w * small); }       // large enough to read while the keyboard is up
-    setTimeout(() => { if (typing?.el !== el) return; const b = el.getBoundingClientRect(), a = scroll.getBoundingClientRect(), low = Math.min(a.bottom, (window.visualViewport?.offsetTop || 0) + (window.visualViewport?.height || innerHeight)); if (b.bottom > low - 24) scroll.scrollBy({ top: b.bottom - low + 90, behavior: reduced() ? 'auto' : 'smooth' }); }, 420);
+    mind(1600); for (const ms of [420, 800, 1300]) setTimeout(() => { if (typing?.el === el) inSight(ms === 420 && !touch()); }, ms); el.addEventListener('input', () => { mind(500); inSight(); });
   }
   function endTyping() {
-    const t = typing; if (!t) return; typing = null; const text = t.el.innerText.replace(/\u00a0/g, ' ').replace(/\s+$/, ''); t.el.remove(); if (t.old) t.sheet.els.get(t.old).hidden = false;
+    const t = typing; if (!t) return; typing = null; const text = t.el.innerText.replace(/\u00a0/g, ' ').replace(/\s+$/, ''); t.el.remove(); const was = t.old && t.sheet.els.get(t.old); if (was) was.hidden = false;          // it may have been taken away in another tab
     if (t.old ? text === t.old.text : !text) return; change(t.sheet, t.old ? [t.old] : [], text ? [{ ...t.item, text }] : []);
   }
 
@@ -251,9 +310,9 @@ export function desk(root, paper) {
   const named = (cls, label, ic, onclick, props = {}) => h('button.icon-btn' + cls, { 'aria-label': label, title: label, onclick, ...props }, icon(ic));
   const tools = segmented({ label: 'Tool', value: tool, options: TOOLS.map(([value, name, ic, key]) => ({ value, name: `${name} (${key})`, label: icon(ic, 21) })), onchange: v => choose(v) });
   tools.addEventListener('click', e => { const b = e.target.closest('button'); if (b && tools.was === b.dataset.value) options(!opts.classList.contains('open')); }); tools.addEventListener('pointerdown', () => { tools.was = tool; }, true);
-  const opts = h('div.desk-opts'), dotBtn = named('.dot-btn', 'Colour and thickness', 'x', () => options(!opts.classList.contains('open')), { 'aria-expanded': 'false' }), undoBtn = named('', 'Undo (Ctrl Z)', 'undo', () => undo()), redoBtn = named('', 'Redo (Ctrl Y)', 'redo', () => redo());
+  const opts = h('div.desk-opts'), dotBtn = named('.dot-btn', 'Colour and thickness', 'x', () => options(!opts.classList.contains('open')), { 'aria-expanded': 'false' }), undoBtn = named('', `Undo (${CTRL} Z)`, 'undo', () => undo()), redoBtn = named('', `Redo (${CTRL} ${CTRL === 'Ctrl' ? 'Y' : '⇧ Z'})`, 'redo', () => redo());
   const paintSteps = () => { undoBtn.disabled = !done.length; redoBtn.disabled = !undone.length; };
-  function options(on) { opts.classList.toggle('open', on); dotBtn.setAttribute('aria-expanded', String(on)); }
+  function options(on) { if (on) $('#toast').classList.remove('on'); opts.classList.toggle('open', on); dotBtn.setAttribute('aria-expanded', String(on)); }
   function choose(t) { if (t === tool) return; endTyping(); tool = t; if (t !== 'move') last = t; tools.set(t); paintOpts(); cursor(); }
   const radio = (label, list, value, pick, draw) => h('div.dots-row', { role: 'radiogroup', 'aria-label': label }, list.map(([v, name]) => h('button.dot', { role: 'radio', 'aria-checked': String(v === value), 'aria-label': name, title: name, onclick: e => { $$('.dot', e.currentTarget.parentNode).forEach(b => b.setAttribute('aria-checked', String(b === e.currentTarget))); pick(v); save(); cursor(); paintDot(); } }, draw(v))));
   const blob = (c, d) => h('span.blob', { style: `background:${c};width:${d}px;height:${d}px` }), paintDot = () => { const t = tool === 'move' ? last : tool; dotBtn.replaceChildren(t === 'eraser' ? h('span.blob.ring', { style: `width:${10 + (set.size.eraser ?? 1) * 5}px;height:${10 + (set.size.eraser ?? 1) * 5}px` }) : blob(COLORS[t][color(t)], 12 + (set.size[t] ?? 1) * 4)); };
@@ -264,7 +323,7 @@ export function desk(root, paper) {
     if (opts.isConnected) enter(opts.firstChild, { x: 6 }), enter(opts.lastChild, { x: 6 });
   }
   /** A text that is open takes the new colour and size at once. */
-  const restyle = () => { if (!typing) return; Object.assign(typing.item, { c: color('text'), s: size('text') }); typing.el.style.setProperty('--s', typing.item.s); typing.el.style.color = COLORS.text[typing.item.c]; if (typing.old && (typing.old.c !== typing.item.c || typing.old.s !== typing.item.s)) { const t = typing, item = { ...t.item, text: t.old.text }; t.sheet.els.get(t.old).hidden = false; change(t.sheet, [t.old], [item]); t.old = item; t.sheet.els.get(item).hidden = true; } };
+  const restyle = () => { if (!typing) return; Object.assign(typing.item, { c: color('text'), s: size('text') }); typing.el.style.setProperty('--s', typing.item.s); typing.el.style.color = COLORS.text[typing.item.c]; if (typing.old && (typing.old.c !== typing.item.c || typing.old.s !== typing.item.s)) { const t = typing, item = { ...t.item, text: t.old.text }, was = t.sheet.els.get(t.old); if (!was) return; was.hidden = false; change(t.sheet, [t.old], [item]); t.old = item; t.sheet.els.get(item).hidden = true; } };
   function cursor() {
     if (tool === 'move' || held) return void (scroll.style.cursor = ''); if (tool === 'text') return void (scroll.style.cursor = 'text'); const eraser = tool === 'eraser', d = eraser ? size() : clamp(size() * w / 1000, 5, 60), r = d / 2, a = Math.ceil(d) + 4;
     scroll.style.cursor = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${a}" height="${a}"><circle cx="${a / 2}" cy="${a / 2}" r="${r}" fill="${eraser ? '#fff' : COLORS[tool][color()]}" fill-opacity="${eraser ? 0.6 : 0.85}" stroke="${eraser ? '#5b6270' : '#fff'}" stroke-width="1"/></svg>`)}") ${a / 2} ${a / 2}, crosshair`;
@@ -298,7 +357,7 @@ export function desk(root, paper) {
     return c.toDataURL('image/jpeg', quality);
   }
   /** The lines of a text exactly as the browser broke them. */
-  function rowsOf(el) { const rows = [], range = document.createRange(), walk = document.createTreeWalker(el, 4); for (let t; (t = walk.nextNode());) for (let i = 0; i < t.length; i++) { range.setStart(t, i); range.setEnd(t, i + 1); const r = range.getBoundingClientRect(), row = rows.at(-1); if (t.data[i] === '\n' || !r.height) continue; if (row && Math.abs(row[1].top - r.top) < r.height / 2) { row[0] += t.data[i]; row[1] = { left: Math.min(row[1].left, r.left), top: row[1].top, bottom: row[1].bottom }; } else rows.push([t.data[i], { left: r.left, top: r.top, bottom: r.bottom }]); } return rows; }
+  function rowsOf(el) { const rows = [], range = document.createRange(), walk = document.createTreeWalker(el, 4); for (let t; (t = walk.nextNode());) for (let i = 0; i < t.length; i++) { range.setStart(t, i); range.setEnd(t, i + 1); const boxes = [...range.getClientRects()], r = boxes.findLast(b => b.width) || boxes.at(-1) || { height: 0 }, row = rows.at(-1);      /* Safari also counts the end of the line before */ if (t.data[i] === '\n' || !r.height) continue; if (row && Math.abs(row[1].top - r.top) < r.height / 2) { row[0] += t.data[i]; row[1] = { left: Math.min(row[1].left, r.left), top: row[1].top, bottom: row[1].bottom }; } else rows.push([t.data[i], { left: r.left, top: r.top, bottom: r.bottom }]); } return rows; }
   async function savePdf(clean) {
     endTyping(); settle(); const state = h('p', { role: 'status' }, 'Page 1'), buttons = h('div.row.end', h('button.btn.ghost', { onclick: () => made.close() }, 'Cancel')), made = dialog('Save as PDF', h('div.confirm', h('h2', 'Making your PDF'), state, buttons)); let stopped = false; made.addEventListener('close', () => { stopped = true; });
     try {
@@ -311,7 +370,7 @@ export function desk(root, paper) {
 
   /* ---------- put together ---------- */
   const pageNo = h('span'), pageBtn = h('button.page-btn', pageNo, icon('chev', 15)), pages = menuButton(pageBtn, () => sheets.map((s, i) => { const list = asked(s.page).map(x => x.n).filter(Boolean); return { label: `Page ${i + 1}`, hint: [list.length ? (list.length > 1 ? `${list[0]} to ${list.at(-1)}` : list[0]) : '', s.items.length ? 'you wrote here' : ''].filter(Boolean).join(', '), on: i === shown, run: () => toPage(i) }; }), '', 560);
-  const more = menuButton(named('', 'More', 'dots'), () => [...(ai.mode !== 'off' && !aiBtn.offsetWidth ? [{ label: 'Ask AI', hint: 'It knows which page you are on', icon: 'spark', run: () => aiBtn.click() }] : []), { label: 'Zoom in', hint: touch() ? 'Or with two fingers' : 'Or Ctrl and the wheel', icon: 'plus', run: () => middle(w * 1.4) }, { label: 'Zoom out', icon: 'minus', run: () => middle(w / 1.4) }, { label: 'Fit the width', icon: 'fit', run: () => middle(fit) },
+  const more = menuButton(named('', 'More', 'dots'), () => [...(ai.mode !== 'off' && !aiBtn.offsetWidth ? [{ label: 'Ask AI', hint: 'It knows which page you are on', icon: 'spark', run: () => aiBtn.click() }] : []), { label: 'Zoom in', hint: touch() ? 'Or with two fingers' : `Or ${CTRL} and the wheel`, icon: 'plus', run: () => middle(w * 1.4) }, { label: 'Zoom out', icon: 'minus', run: () => middle(w / 1.4) }, { label: 'Fit the width', icon: 'fit', run: () => middle(fit) },
     ...(navigator.maxTouchPoints ? [{ label: set.pens && !set.finger ? 'Write with a finger too' : set.pens ? 'Fingers only move the page' : 'I have a pen', hint: set.pens ? 'Your pen always writes' : 'Fingers then only move the page', icon: 'hand', run: () => { if (set.pens) set.finger = !set.finger; else { set.pens = true; choose(last); } save(); } }] : []),
     { label: 'Save as PDF', hint: 'The paper with your writing', icon: 'print', run: () => savePdf() }, { label: 'Save the empty paper', hint: 'A PDF to print', icon: 'papers', run: () => savePdf(true) },
     { label: 'Clear this page', icon: 'trash', run: () => { const s = sheets[shown]; if (!s.items.length) return toast('Nothing is written on this page.'); change(s, [...s.items], []); toast('Page cleared. Undo brings it back.'); } }, { label: 'Clear the whole paper', icon: 'trash', run: async () => { if (!await confirmBox('Clear the whole paper?', `Everything you wrote on its ${n} pages is deleted from this browser.`, 'Clear it')) return; sheets.forEach(s => { if (s.items.length) change(s, [...s.items], []); }); toast('The paper is empty again.'); } }], '', 640);
@@ -329,14 +388,15 @@ export function desk(root, paper) {
     if (t) { e.preventDefault(); choose(t[0]); } else if (key === '+' || key === '=') middle(w * 1.25); else if (key === '-') middle(w / 1.25); else if (key === '0') middle(fit); else if (key === 'escape') { if (opts.classList.contains('open')) options(false); else if (answersOpen()) showAnswers(false); }
     else if (key === ' ' && !e.target.closest?.('button, a')) { e.preventDefault(); if (!held) { held = true; scroll.classList.add('held'); cursor(); } }
   };
-  const up2 = e => { if (e.key === ' ' && held) { held = false; scroll.classList.remove('held'); cursor(); } }, away = () => { if (document.hidden) { endTyping(); flush(); } };
-  document.addEventListener('keydown', down1); document.addEventListener('keyup', up2); document.addEventListener('visibilitychange', away); addEventListener('pagehide', flush);
-  let sizing = 0; const sized = new ResizeObserver(() => { sizing ||= requestAnimationFrame(() => { sizing = 0; if (across()) refit(); }); });
+  const up2 = e => { if (e.key === ' ' && held) { held = false; scroll.classList.remove('held'); cursor(); } }, away = () => { if (document.hidden) { endTyping(); if (now) finish(); if (!closed) flush(); } };
+  document.addEventListener('keydown', down1); document.addEventListener('keyup', up2); document.addEventListener('visibilitychange', away); const closing = () => { endTyping(); if (now) finish(); closed = true; for (const s of sheets) { clearTimeout(s.timer); s.timer = 0; } }, again = () => { if (!closed) return; closed = false; for (const s of sheets) if (s.changes?.length) write(s); else read(s, true); };        // again: Back brought the same page back
+  addEventListener('pagehide', closing); addEventListener('pageshow', again);
+  let sizing = 0, outer = ''; const sized = new ResizeObserver(() => { sizing ||= requestAnimationFrame(() => { sizing = 0; if (!across()) return; const size = scroll.offsetWidth + ' ' + scroll.offsetHeight; if (size === outer) return fitWet(); outer = size; refit(); }); });        // the same size with less room in it: only a scroll bar came or went
 
   root.append(h('h1', paper.title)); document.body.append(el); behind.forEach(x => { x.inert = true; }); paintOpts(); paintSteps(); options(false); refit(); sized.observe(scroll); enter(inner, { y: 8 });
   sheets.forEach(s => { s.ready = read(s, true); }); setupAI().then(aiFlip); requestAnimationFrame(() => { if (!over) scroll.focus({ preventScroll: true }); });
   if (!store.get('desk-seen')) { store.set('desk-seen', 1); setTimeout(() => { if (!over) toast(!touch() ? 'Write with the mouse or a pen. Press T to type.' : set.pens ? 'Your pen writes. Your fingers move and zoom the page.' : 'Choose the pen to write with a finger. Two fingers zoom.'); }, 500); }
   return { title: paper.title,
     context() { const list = asked(paper.pages[shown]); return `The student writes on the real paper "${paper.title}", page ${shown + 1} of ${n}.${list.length ? ` On this page:\n${list.map(({ q, n }) => `${n} ${plain(q.q)}\nCorrect answer: ${solution(q).textContent}`).join('\n\n')}` : ''}`; },
-    leave() { over = true; endTyping(); if (now) finish(); stop(); settle(); left(); flush(); sized.disconnect(); others?.removeEventListener('message', heard); document.removeEventListener('keydown', down1); document.removeEventListener('keyup', up2); document.removeEventListener('visibilitychange', away); removeEventListener('pagehide', flush); behind.forEach(x => { x.inert = false; }); el.remove(); } };
+    leave() { over = true; endTyping(); if (now) finish(); stop(); settle(); left(); flush(); sized.disconnect(); others?.removeEventListener('message', heard); document.removeEventListener('keydown', down1); document.removeEventListener('keyup', up2); document.removeEventListener('visibilitychange', away); removeEventListener('pagehide', closing); removeEventListener('pageshow', again); behind.forEach(x => { x.inert = false; }); el.remove(); } };
 }

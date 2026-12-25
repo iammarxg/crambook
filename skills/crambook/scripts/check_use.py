@@ -156,12 +156,22 @@ async def main():
                 if await p.locator('.key-form').count(): await stand_in.put_in_key(p); await p.evaluate("document.querySelector('.ai-head [aria-label=Close]').click()"); await nap(p, 300); await p.click('.result .btn:has-text("Mark my")')
                 try: await stand_in.until(p, f"document.querySelectorAll('.q .grade').length === {n}"); test(True, '', '')
                 except TimeoutError: test(False, 'the AI does not mark every written answer of a paper', f"{name} {r}: {await p.locator('.q .grade').count()} of {n}")
-            score = await p.inner_text('.result h2'); await p.click('.nav a[data-view=learn]'); await nap(p, 300); await p.go_back(); await nap(p, 350); test(await p.locator('.result h2').count() and await p.inner_text('.result h2') == score, 'going back to a marked paper loses its result', f'{name} {r}'); await c.close()
+            score = await p.inner_text('.result h2'); await p.click('.nav a[data-view=learn]'); await nap(p, 300); await p.go_back(); await nap(p, 350); test(await p.locator('.result h2').count() and await p.inner_text('.result h2') == score, 'going back to a marked paper loses its result', f'{name} {r}')
+            await p.reload(); await stand_in.until(p, READY); await nap(p, 500); again = await p.inner_text('.result h2') if await p.locator('.result h2').count() else 'nothing'; test(again == score, 'a reload loses a paper that was handed in', f'{name} {r}: {score}, then {again}')
+            if n: test(await written.first.input_value() == 'my answer', 'a reload loses the written answers of a paper that was handed in', f'{name} {r}')
+            await c.close()
 
         async def two_tabs(name, engine):
             c = await context(engine, name); a, b = await c.new_page(), await c.new_page()
             for p in (a, b): await go(p, '')
-            await a.locator('.topics .tickbox').nth(0).click(); await b.locator('.topics .tickbox').nth(1).click(); await nap(b); await b.reload(); await stand_in.until(b, READY); n = await b.locator('.topics .tickbox[aria-checked=true]').count(); test(n == 2, 'progress made in two open tabs is lost', f'{name}: {n} of 2 kept'); await c.close()
+            await a.locator('.topics .tickbox').nth(0).click(); await b.locator('.topics .tickbox').nth(1).click(); await nap(b); await b.reload(); await stand_in.until(b, READY); n = await b.locator('.topics .tickbox[aria-checked=true]').count(); test(n == 2, 'progress made in two open tabs is lost', f'{name}: {n} of 2 kept')
+            if papers:
+                for p in (a, b): p.on('dialog', lambda d: asyncio.ensure_future(d.accept()))
+                await a.bring_to_front(); await go(a, papers[0]); await a.click('.btn.big'); await nap(a, 300); await go(b, papers[0], 500); box = '.q .option, .q input, .q textarea'
+                async def put(p, i):
+                    await p.bring_to_front(); el = p.locator('.q').nth(i).locator('.option, input, textarea').first; await (el.click() if await el.evaluate("e => e.matches('.option')") else el.fill('my answer')); await nap(p, 1300)
+                many = await a.locator('.q').count(); await put(a, 0); await put(b, many - 1); await a.bring_to_front(); await a.reload(); await stand_in.until(a, READY); await nap(a, 400); count = await a.evaluate("document.querySelector('.exam-bar span')?.textContent || ''"); test(count.startswith('2 '), 'the same timed paper in two tabs loses answers', f'{name}: {count}')
+            await c.close()
 
         async def helper(name, engine):
             c = await context(engine, name); p = await c.new_page(); slow = [0]
@@ -171,10 +181,16 @@ async def main():
             await p.click('.ask-btn'); await nap(p, 300); box, sent, typing = p.locator('.ai textarea'), "document.querySelectorAll('.ai-log .msg').length", "document.querySelector('.msg.assistant') && !document.querySelector('.msg.typing')"
             slow[0] = 1; await box.fill('First question'); await p.click('.send'); await nap(p, 250); await p.click('.ai-head [aria-label="New chat"]'); await nap(p, 1300); test(await p.evaluate(sent) == 0, 'an answer arrives in another chat than its question', name)
             slow[0] = 0; await box.fill('Second question'); await p.click('.send'); await stand_in.until(p, typing); await nap(p, 100); chats = await p.evaluate(f"JSON.parse(({SAVED})('chats') || '[]')"); test(len(chats) == 1 and [m['role'] for m in chats[0]['items']] == ['user', 'assistant'], 'a chat is not saved as it was', f'{name}: {[[m["role"] for m in x["items"]] for x in chats]}')
-            await c.route('**/api/chat', lambda r: r.abort()); await c.route('**/chat/completions', lambda r: r.abort()); await c.route('**/v1/messages', lambda r: r.abort()); await box.fill('Third question'); await p.click('.send'); await nap(p, 900); test(await p.locator('.msg-error').count() == 1 and not await p.locator('.msg.typing').count(), 'no message when the connection to the AI fails', name)
+            await c.route('**/api/chat', lambda r: r.abort()); await c.route('**/chat/completions', lambda r: r.abort()); await c.route('**/v1/messages', lambda r: r.abort()); await box.fill('Third question'); await p.click('.send'); await nap(p, 900); test(await p.locator('.msg-error').count() == 1 and not await p.locator('.msg.typing').count(), 'no message when the connection to the AI fails', name); test(await box.input_value() == 'Third question', 'a question that the AI could not answer is gone', f'{name}: {await box.input_value()!r}')
+            await c.unroute('**/api/chat'); await c.unroute('**/chat/completions'); await c.unroute('**/v1/messages'); await stand_in.ai(c); before = await p.locator('.msg.assistant').count(); await p.locator('.send').dblclick(); await nap(p, 900); last = await p.locator('.msg.assistant').last.inner_text(); test(await p.locator('.msg.assistant').count() == before + 1 and 'write the formula' in last, 'a double click on Send stops the answer', f'{name}: {last[:60]!r}')
+            await p.set_viewport_size({'width': 480, 'height': 760}); await nap(p, 300); out = []
+            await p.evaluate("() => { const t = document.createTreeWalker(document.querySelector('.msg.assistant .msg-body'), 4).nextNode(), r = document.createRange(); r.selectNodeContents(t); getSelection().removeAllRanges(); getSelection().addRange(r); }"); await nap(p, 600); test(await p.evaluate("document.querySelector('.selbar').classList.contains('on') && !document.querySelector('.selbar').inert"), 'the buttons for a selected text can not be pressed in the AI panel', name); await p.evaluate('getSelection().removeAllRanges()'); await nap(p, 200)
+            for _ in range(14): await p.keyboard.press('Tab'); out.append(await p.evaluate("!!document.activeElement.closest('#main, #top, #tabbar')"))
+            test(not any(out), 'with the AI panel over the page, Tab reaches what is behind it', name); await p.evaluate('document.activeElement.blur()'); await p.keyboard.press('Escape'); await nap(p, 350); test(not await p.evaluate("document.body.classList.contains('ai-open')"), 'Escape does not close the AI panel', name)
+            await p.set_viewport_size({'width': 1280, 'height': 800}); await nap(p, 200); await p.click('.ask-btn'); await nap(p, 300)
             if 'questions' in tabs:
                 await p.click('.ai-head [aria-label=Close]'); await go(p, 'practice'); await p.click('.setup .switch')
-                await c.unroute('**/chat/completions'); await c.unroute('**/v1/messages'); await stand_in.ai(c); await p.click('.setup-go .btn'); await stand_in.until(p, "document.querySelector('.stage .by-ai')"); n = await p.locator('.dots button').count(); test(n == len(stand_in.QUESTIONS['questions']), 'questions from the AI are missing', f'{name}: {n}')
+                await p.click('.setup-go .btn'); await stand_in.until(p, "document.querySelector('.stage .by-ai')"); n = await p.locator('.dots button').count(); test(n == len(stand_in.QUESTIONS['questions']), 'questions from the AI are missing', f'{name}: {n}')
                 for i in range(n):
                     await p.locator('.dots button').nth(i).click(); await nap(p, 100); test(not await p.evaluate("!!document.querySelector('.stage .q img') || window.taken === 1"), 'HTML in a question from the AI is run', name)
                     await p.evaluate("(document.querySelector('.stage .fill-btn') || document.querySelector('.stage .option') || [...document.querySelectorAll('.stage .q-actions .btn')].at(-1)).click()"); await nap(p, 100); test(await p.locator('.stage .q.done').count() == 1, 'a question from the AI cannot be answered', f'{name}: {i + 1}')
@@ -198,8 +214,16 @@ async def main():
                     if await again.count(): await again.click(); await nap(p, 400); test(await p.evaluate("document.documentElement.dataset.ai === 'on' && !document.querySelector('.ai textarea').disabled"), 'the AI stays off after a bad connection', name)
             await c.close()
 
+        async def marks(name, engine):
+            c = await context(engine, name); p = await c.new_page(); await go(p, ''); wrong = await p.evaluate("import('./app/data.js').then(d => d.questions.filter(q => d.earned(1, q.marks || 1) !== (q.marks || 1) || d.earned(0.5, q.marks || 1) > (q.marks || 1)).map(q => q.id))"); test(not wrong, 'a full answer does not get exactly its marks', f'{name}: {wrong[:5]}')
+            if 'questions' in tabs:
+                await go(p, 'practice'); box = p.locator('.stage textarea')
+                if not await box.count(): t = await p.evaluate("import('./app/data.js').then(d => d.questions.find(q => q.type === 'short')?.topic || '')"); await go(p, 'learn/' + t) if t else None; box = p.locator('main textarea')
+                if await box.count(): long = '\n'.join(f'Line {i}' for i in range(40)); await box.first.fill(long); await p.evaluate("dispatchEvent(new Event('beforeprint'))"); test(await p.evaluate("document.querySelector('.written')?.textContent.endsWith('Line 39')"), 'a long answer is cut off on paper', name); await p.evaluate("dispatchEvent(new Event('afterprint'))")
+            await c.close()
         jobs = []
         for name, e in engines:
+            jobs.append(marks(name, e))
             jobs += [moving(name, e), twice(name, e), two_tabs(name, e), slow_start(name, e), bad_line(name, e)] + ([practice(name, e), ticking(name, e)] if 'questions' in tabs else []) + [paper(name, e, r) for r in papers[:2]] + ([helper(name, e)] if has_ai else [])
         jobs.append(sides('chromium', engines[0][1])); part = -(-len(topics) // 4); jobs += [answers('chromium', engines[0][1], topics[i:i + part]) for i in range(0, len(topics), part)]
         gate = asyncio.Semaphore(6)

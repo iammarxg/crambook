@@ -1,7 +1,7 @@
 // The lines on a real paper: their shape, the eraser, how they are saved, and the PDF.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { smooth, simplify, pack, unpack, outline, shape, touches, rub, straight, pdf } from '../public/app/ink.js';
+import { smooth, simplify, pack, unpack, outline, shape, touches, rub, straight, pdf, withNames, applied, joined } from '../public/app/ink.js';
 
 const wave = Array.from({ length: 200 }, (_, i) => [100 + i * 2, 300 + Math.sin(i / 9) * 20, 0.3 + 0.4 * Math.abs(Math.sin(i / 30))]);
 /** Every point of an outline, also those that bend a curve. */
@@ -30,4 +30,17 @@ test('the PDF says where each of its parts is', () => {
   const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), all = Buffer.concat(pdf([{ jpeg, w: 100, h: 141 }, { jpeg, w: 200, h: 100 }]).map(p => Buffer.from(p))), text = all.toString('latin1');
   assert.ok(text.startsWith('%PDF-1.4')); assert.match(text, /\/Count 2/); assert.equal(text.match(/\/MediaBox/g).length, 2);
   const start = Number(text.match(/startxref\n(\d+)/)[1]); assert.equal(text.slice(start, start + 4), 'xref'); const rows = [...text.slice(start).matchAll(/^(\d{10}) 00000 n $/gm)]; assert.equal(rows.length, 8); rows.forEach((r, i) => assert.ok(text.slice(+r[1]).startsWith(`${i + 1} 0 obj`)));
+});
+
+test('two tabs that change the same page lose nothing', () => {
+  const old = withNames([{ k: 'pen', s: 1 }, { k: 'text', text: 'hi' }]); assert.deepEqual(old.map(it => it.i), ['o0', 'o1']); assert.deepEqual(withNames(old), old);
+  const a = [{ gone: [], come: [{ i: 'a', k: 'pen' }] }], b = [{ gone: ['o1'], come: [{ i: 'b', k: 'text' }] }], both = applied(applied([...old], a), b);
+  assert.deepEqual(both.map(it => it.i), ['o0', 'a', 'b']); assert.deepEqual(applied([...both], a), both);            // the same change again, after a reload, makes no difference
+  assert.deepEqual(applied([...both], [{ gone: ['a'], come: [] }, { gone: [], come: [{ i: 'a', k: 'pen' }] }]).map(it => it.i), ['o0', 'b', 'a']);
+});
+
+test('a chat that goes on in two tabs keeps each answer with its question', () => {
+  const m = (n, role = n[0] === 'q' ? 'user' : 'assistant') => ({ n, role }), names = list => list.map(x => x.n).join(' '), base = [m('q1'), m('a1')];
+  const asked2 = joined(base, [...base, m('q2')]), asked3 = joined(asked2, [...base, m('q3')]), answered3 = joined(asked3, [...base, m('q3'), m('a3')]), all = joined(answered3, [...base, m('q2'), m('a2')]);
+  assert.equal(names(all), 'q1 a1 q3 a3 q2 a2'); assert.equal(names(joined(all, all)), names(all)); assert.equal(names(joined(asked2, base, new Set(['q2']))), 'q1 a1');
 });

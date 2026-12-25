@@ -22,7 +22,7 @@ else node(path.join(skill, 'scripts/site.mjs'), 'update', at('demo'));
 for (const dir of ['public/course', 'knowledge']) { for (const f of await readdir(at('demo', dir))) await rm(at('demo', dir, f), { recursive: true }); await cp(path.join(example, path.basename(dir)), at('demo', dir), { recursive: true }); }
 await writeFile(at('demo/settings.json'), JSON.stringify({ ...JSON.parse(await readFile(path.join(skill, 'template/settings.json'), 'utf8')), ...demo }, null, 2) + '\n');
 const conf = JSON.parse((await readFile(path.join(skill, 'template/wrangler.jsonc'), 'utf8')).replace(/^\s*\/\/.*$/gm, '')); 
-await writeFile(at('demo/wrangler.jsonc'), JSON.stringify({ ...conf, name: 'crambook-demo', routes: [{ pattern: 'crambook-demo.jeddah.dev', custom_domain: true }], workers_dev: false, preview_urls: false }, null, 2) + '\n');
+await writeFile(at('demo/wrangler.jsonc'), JSON.stringify({ ...conf, name: 'crambook-demo', routes: [{ pattern: 'demo.crambook.com', custom_domain: true }], workers_dev: false, preview_urls: false }, null, 2) + '\n');
 console.log(execFileSync(process.execPath, ['build.mjs', '--strict'], { cwd: at('demo') }).toString().trim());
 
 /* ---------- the files of the skill ---------- */
@@ -41,7 +41,7 @@ for (const f of files) { const b = await readFile(source(f)); marks[f] = createH
 await writeFile(path.join(skill, 'version.json'), JSON.stringify({ version, files: marks }, null, 1) + '\n');
 files.push('version.json');
 if (process.argv.includes('--release')) {
-  const r = await fetch('https://crambook.jeddah.dev/version.json', { cache: 'no-store' }), live = r.ok ? await r.json() : null;            // also after a 404: for some seconds after a deploy, parts of Cloudflare don't have the file yet
+  let r, live = null; for (const host of ['crambook.com', 'crambook.jeddah.dev']) { r = await fetch(`https://${host}/version.json`, { cache: 'no-store' }).catch(e => ({ status: e.cause?.code || e.message })); if (r.ok) { live = await r.json(); break; } }            // also after a 404: for some seconds after a deploy, parts of Cloudflare don't have the file yet
   const other = live && [...new Set([...Object.keys(marks), ...Object.keys(live.files || {})])].filter(f => marks[f] !== live.files?.[f]);
   const stop = !live ? `The website answered ${r.status}, so the version online is not known. Try again in a minute.` : live.version > version ? `Version ${live.version} is online, and this is version ${version}. Pull first.` : live.version === version && other.length ? `The skill changed since version ${version} went online (${other.slice(0, 5).join(', ')}${other.length > 5 ? ' …' : ''}). Add "## ${version + 1} (<date>)" to CHANGELOG.md: without a new number nobody gets the change.` : '';
   if (stop) { console.error('Not released. ' + stop); process.exit(1); }

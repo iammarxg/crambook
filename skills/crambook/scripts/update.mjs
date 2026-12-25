@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inflateRawSync } from 'node:zlib';
 
-const from = process.env.CRAMBOOK_FROM || 'https://crambook.jeddah.dev', me = fileURLToPath(import.meta.url), skill = path.join(path.dirname(me), '..'), at = f => path.join(skill, f);
+const from = process.env.CRAMBOOK_FROM || 'https://crambook.com', me = fileURLToPath(import.meta.url), skill = path.join(path.dirname(me), '..'), at = f => path.join(skill, f);
 const [action = 'check', ...rest] = process.argv.slice(2), command = `node "${me}" install`;
 // the same fingerprint as in tools/build.mjs, which writes version.json. Line ends don't count
 const mark = (f, b) => createHash('sha256').update(/\.(woff2|jpg|png|webp)$/.test(f) ? b : b.toString('utf8').replace(/\r\n/g, '\n')).digest('hex').slice(0, 16);

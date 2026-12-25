@@ -4,7 +4,7 @@ A skill for AI coding agents that turns a folder of course slides and past paper
 
 **Use it in a coding agent such as Claude Code, Codex or Antigravity**, not in a normal web chat like chatgpt.com or claude.ai. It has to read your files, run commands and check the site in a browser, and most web chats can't do that.
 
-**[Website](https://crambook.jeddah.dev)** · **[Example study site](https://crambook-demo.jeddah.dev)**
+**[Website](https://crambook.com)** · **[Example study site](https://demo.crambook.com)**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="site/src/img/desktop-dark.webp">
@@ -16,7 +16,7 @@ A skill for AI coding agents that turns a folder of course slides and past paper
 Paste this into your agent (Claude Code, Codex, Antigravity, Copilot, OpenCode or similar):
 
 ```
-Install the skill from https://crambook.jeddah.dev/install.txt
+Install the skill from https://crambook.com/install.txt
 ```
 
 Or, with Node.js: `npx skills add iammarxg/crambook -g`
@@ -30,7 +30,7 @@ Use Crambook to make a study site for <course> from this folder: <path to your s
 The agent asks a few short questions, reads every file, writes the site and checks it. You read it through, and then it goes where you want it.
 
 **Updates:** each time you use it, Crambook looks for a newer version, and your agent tells you [what is new](CHANGELOG.md) and asks before it installs anything. It only reads
-[one small file](https://crambook.jeddah.dev/version.json) and sends nothing about you or your course. If you installed it before 25 December 2026, paste the install sentence once more to get this.
+[one small file](https://crambook.com/version.json) and sends nothing about you or your course. If you installed it before 25 December 2026, paste the install sentence once more to get this.
 
 ## You choose
 
@@ -80,7 +80,8 @@ Slides and past papers belong to the people who wrote them. A study site shows i
 |---|---|
 | `skills/crambook/` | The skill: `SKILL.md`, the guides in `references/`, the checks in `scripts/` and the website engine in `template/` |
 | `skills/crambook/references/example/` | A small invented course that shows how good content looks |
-| `site/` | The website, crambook.jeddah.dev |
+| `site/` | The website, crambook.com |
+| `site/redirect/` | Leads the old addresses to the new ones |
 | `tools/` | Builds the website, the example site and the zip, and takes the pictures |
 
 ## Work on it

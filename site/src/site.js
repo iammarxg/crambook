@@ -17,9 +17,10 @@ $('#theme').replaceWith(theme); paint();
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => { let saved; try { saved = localStorage.getItem('theme'); } catch { /* private window */ } if (!saved) { root.dataset.theme = e.matches ? 'dark' : 'light'; paint(); } });
 
 /* copy buttons */
+const done = new Map();
 for (const b of $$('[data-copy-from]')) b.addEventListener('click', async () => {
   const from = document.getElementById(b.dataset.copyFrom);
-  try { await navigator.clipboard.writeText(from.textContent); b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy'; }, 1800); }
+  try { await navigator.clipboard.writeText(from.textContent); b.textContent = 'Copied'; clearTimeout(done.get(b)); done.set(b, setTimeout(() => { b.textContent = 'Copy'; }, 1800)); }
   catch { getSelection().selectAllChildren(from); toast('Press and hold, or Ctrl C, to copy the selected text.'); }
 });
 

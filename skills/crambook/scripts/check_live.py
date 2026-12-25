@@ -31,7 +31,7 @@ async def main():
             await p.wait_for_timeout(50)
         topics = await p.evaluate("[...new Set([...document.querySelectorAll('.topics a')].map(a => a.getAttribute('href').slice(2)))]")
         papers = await p.evaluate("(async () => { const d = await import(new URL('app/data.js', document.baseURI).href); return [...d.exams.map(e => 'papers/' + e.id), ...(d.originals?.length ? ['papers/originals', ...d.originals.map(o => 'papers/originals/' + o.id)] : [])]; })()") if await p.evaluate("!!document.querySelector('script[src*=\"app/\"], script[type=importmap], link[href*=\"app/\"]')") else []
-        queue = [*topics, '', 'learn', 'practice', 'practice/drills', 'practice/cards', 'practice/mistakes', 'papers', *papers, 'sheet', 'sheet/lists']; total = len(queue)
+        queue = [*topics, '', 'learn', 'practice', 'practice/drills', 'practice/cards', 'practice/mistakes', 'papers', *papers, 'sheet', 'sheet/lists', 'sheet/comparisons']; total = len(queue)
         async def student():
             nonlocal seen
             c = await b.new_context(viewport={'width': 390, 'height': 844}); p = await c.new_page(); at = ['']

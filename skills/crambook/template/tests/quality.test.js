@@ -56,3 +56,8 @@ test('list questions: short items, no question twice', () => {
   const list = more => ({ topic: 'a', q: 'List two kinds of hubs.', items: [['Active', 'has power'], ['Passive', 'has none']], ...more }), said = lists => run({}, {}, { lists }).join('\n');
   assert.equal(said([list()]), ''); assert.match(said([list(), list()]), /there twice/); assert.match(said([list({ items: [['Active', 'word '.repeat(26)], ['Passive', '']] })]), /too long/);
 });
+test('comparisons: short cells, real differences, no question twice', () => {
+  const one = more => ({ topic: 'a', q: 'Compare a hub and a switch.', sides: ['Hub', 'Switch'], rows: [['Sends to', 'all ports', 'one port'], ['Layer', '1', '2']], ...more }), said = comparisons => run({}, {}, { comparisons }).join('\n');
+  assert.equal(said([one()]), ''); assert.equal(said([one({ rows: [['Command', '<code>show a</code>', '<code>show b</code>'], ['Layer', '1', '2']] })]), ''); assert.match(said([one(), one()]), /there twice/); assert.match(said([one({ rows: [['Layer', '1', '2']] })]), /only one difference/);
+  assert.match(said([one({ rows: [['Layer', '1', '2'], ['Cable', 'copper', 'Copper']] })]), /no difference/); assert.match(said([one({ rows: [['Layer', '1', '2'], ['Job', 'word '.repeat(15), 'none']] })]), /At most 14/);
+});

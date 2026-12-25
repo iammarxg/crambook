@@ -66,7 +66,7 @@ function crowded(model) {
 const stem = s => [...new Set(bare(s).toLowerCase().match(/\p{L}{4,}/gu) || [])].map(w => w.replace(/(ing|ed|es|s)$/, '').slice(0, 7));
 function retold(t) { const h = stem(t.hook), rest = new Set(stem([t.title, t.sum, ...(t.keys || []), ...(t.terms || []).flat()].join(' '))); return h.length < 4 || /[“"]|<b>\p{L}{1,3}<\/b>\p{L}/u.test(t.hook) ? 0 : h.filter(w => rest.has(w)).length / h.length; }
 
-export function quality({ course, topics, questions, exams, drills, originals = [], lists = [], knowledge = [], random }) {
+export function quality({ course, topics, questions, exams, drills, originals = [], lists = [], comparisons = [], knowledge = [], random }) {
   const fix = [], note = []; const must = (at, what) => fix.push(`${at}: ${what}`), look = (at, what) => note.push(`${at}: ${what}`);
   if (exams.length && !originals.length) look('originals.js', 'is empty. If the past papers came as PDF, scans or photos, students can also write on the real pages: see “The real papers” in content-format.md. Ask the user first');
   /** Rules for every piece of text. original = copied from a past paper, so its wording stays as it is. */
@@ -163,6 +163,13 @@ export function quality({ course, topics, questions, exams, drills, originals = 
     const at = `list "${bare(l.q).slice(0, 50)}"`; text(at, l.q); text(at + ' hook', l.hook); (l.items || []).forEach((x, i) => { [].concat(x).forEach(s => text(`${at} item ${i + 1}`, s)); if (words([].concat(x).join(' ')) > 24) must(at, `item ${i + 1} is too long (${words([].concat(x).join(' '))} words). The name, then at most about 12 words`); });
     if (asks.has(same(l.q))) must(at, 'is there twice'); asks.set(same(l.q), 1); if ((l.items || []).length > 9) look(at, `has ${l.items.length} items. Nobody is asked for that many: split it, or say how many are enough with any`);
   }
+  for (const c of comparisons) {
+    const at = `comparison "${bare(c.q).slice(0, 50)}"`; text(at, c.q); text(at + ' the same', c.same); text(at + ' hook', c.hook); c.sides.forEach(s => text(at + ' side', s));
+    c.rows.forEach((row, i) => { row.forEach(s => text(`${at} row ${i + 1}`, s)); const long = row.find(s => words(s) > 14); if (long) must(at, `row ${i + 1} has a cell of ${words(long)} words. At most 14: only the difference`); if (new Set(row.slice(1).map(s => String(s).replace(/<[^>]+>/g, '').trim().toLowerCase())).size === 1) must(at, `row ${i + 1} says the same for all. That is no difference: put it in same: '…'`); });
+    if (c.rows.length < 2) must(at, 'has only one difference. An exam wants at least two'); if (c.rows.length > 6) look(at, `has ${c.rows.length} rows. Keep the four or five that earn marks`);
+    if (asks.has(same(c.q))) must(at, 'is there twice, or also in lists.js'); asks.set(same(c.q), 1);
+  }
+  if (topics.length >= 10 && !comparisons.length) look('comparisons.js', 'is empty. Exams love “compare X and Y”: collect the pairs that get mixed up there, and the cram sheet gets a tab “Comparisons”. See “comparisons.js” in content-format.md');
   if (topics.length >= 10 && !lists.length) look('lists.js', 'is empty. Exams love “list the types of X” and “list the steps of Y”: collect them there, and the cram sheet gets a tab “List questions”. See “Lists” in content-format.md');
   const mcq = questions.filter(q => q.type === 'mcq' && !q.paper), tf = questions.filter(q => q.type === 'tf' && !q.paper);
   if (mcq.length >= 12) {

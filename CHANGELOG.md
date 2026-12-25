@@ -3,6 +3,11 @@
 The build reads this file. A new version starts with `## <number> (<date>)` and has one short line for each thing a user would notice. When the skill is used, the agent tells
 the user about these lines, so write them in plain words.
 
+## 9 (2026-12-25)
+
+- The cram sheet has a third tab, "Comparisons": every "compare X and Y" question as a small table, one difference in each row. Cover the answers to test yourself. On a phone, two things stay side by side.
+- Sites made before get the tab when their comparisons are written.
+
 ## 8 (2026-12-25)
 
 - The cram sheet has a new tab, "List questions": every "list the types of…" and "list the steps of…" question with its answer, by chapter. Cover the answers to test yourself. Sites made before get the tab when their lists are written.

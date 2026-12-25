@@ -14,10 +14,10 @@ const fill = (id, text, more) => ({ id, type: 'fill', topic: 'fine', q: 'Complet
 const mcq = (id, options, more) => ({ id, type: 'mcq', topic: 'fine', q: 'Which?', options, answer: 0, why: 'So.', ...more });
 const COURSE = { id: 'x', code: 'X-1', short: '1', name: 'X', exam: 'Final', similarity: 'none', chapters: [{ id: 'c', title: 'C', blurb: 'One.' }], papers: [], ask: [] };
 
-async function build(t, { course = COURSE, topics = [topic('fine')], questions = [], exams = [], drills = '[]', originals = [], lists = [], pictures = {} }) {
+async function build(t, { course = COURSE, topics = [topic('fine')], questions = [], exams = [], drills = '[]', originals = [], lists = [], comparisons = [], pictures = {} }) {
   const to = await mkdtemp(path.join(tmpdir(), 'study-')); t.after(() => rm(to, { recursive: true, force: true }));
   await cp(here, to, { recursive: true, filter: f => !/[\\/](node_modules|\.wrangler|\.git|dist|\.env|\.dev\.vars)$/.test(f) });
-  for (const [f, v] of Object.entries({ course, topics, questions, exams, originals, lists })) await writeFile(path.join(to, `public/course/${f}.js`), `export default ${JSON.stringify(v)};`);
+  for (const [f, v] of Object.entries({ course, topics, questions, exams, originals, lists, comparisons })) await writeFile(path.join(to, `public/course/${f}.js`), `export default ${JSON.stringify(v)};`);
   await writeFile(path.join(to, 'public/course/drills.js'), `export default ${drills};`); await writeFile(path.join(to, 'settings.json'), '{"host":"static","ai":"off"}'); await mkdir(path.join(to, 'public/course/papers'), { recursive: true }); for (const [f, b] of Object.entries(pictures)) await writeFile(path.join(to, 'public/course/papers', f), b);
   const r = spawnSync(process.execPath, ['build.mjs'], { cwd: to, encoding: 'utf8' }); return { ok: r.status === 0, said: r.stdout + r.stderr, read: f => readFile(path.join(to, f), 'utf8') };
 }
@@ -57,4 +57,10 @@ test('list questions are checked, counted and known to the AI', async t => {
   const r = await build(t, { questions: [mcq('q', ['a', 'b'])], lists: [one({ topic: 'gone' }), one({ items: [['One', '']] }), one({ asked: ['q'] }), one({ any: 2 }), one({ q: 'Use <b>it' })] }); assert.equal(r.ok, false);
   for (const [n, what] of [[1, 'unknown topic'], [2, 'at least two'], [3, 'not a question from a past paper'], [4, 'any must be smaller'], [5, 'never closed']]) assert.match(r.said, new RegExp(`ERROR  list ${n} [^\\n]*(${what})`), what);
   const ok = await build(t, { lists: [one(), one({ q: 'List the steps.', order: true, items: ['Plug in', ['Switch on', 'with the button']] })] }); assert.ok(ok.ok, ok.said); assert.match(ok.said, /2 list questions/); assert.ok((await ok.read('worker/knowledge.js')).includes('1. Plug in; 2. Switch on'));
+});
+test('comparisons are checked, counted and known to the AI', async t => {
+  const one = more => ({ topic: 'fine', q: 'Compare a hub and a switch.', sides: ['Hub', 'Switch'], rows: [['Sends to', 'all ports', 'one port'], ['Layer', '1', '2']], ...more });
+  const r = await build(t, { questions: [mcq('q', ['a', 'b'])], comparisons: [one({ topic: 'gone' }), one({ sides: ['Hub'] }), one({ rows: [['Layer', '1']] }), one({ asked: ['q'] }), one({ rows: [] }), one({ same: '<b>it' })] }); assert.equal(r.ok, false);
+  for (const [n, what] of [[1, 'unknown topic'], [2, 'two to four'], [3, 'row 1 needs 3 texts'], [4, 'not a question from a past paper'], [5, 'needs rows'], [6, 'never closed']]) assert.match(r.said, new RegExp(`ERROR  comparison ${n} [^\\n]*(${what})`), what);
+  const ok = await build(t, { comparisons: [one({ same: 'Both join computers.' })] }); assert.ok(ok.ok, ok.said); assert.match(ok.said, /1 comparison\b/); assert.ok((await ok.read('worker/knowledge.js')).includes('Sends to: Hub = all ports, Switch = one port'));
 });

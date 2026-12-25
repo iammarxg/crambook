@@ -52,7 +52,7 @@ async def main():
 
         async def fits(name, engine, w, h):
             p = await page(engine, w, h)
-            for r in ('', 'learn', 'practice', 'practice/drills', 'practice/cards', 'practice/mistakes', 'papers', *REAL, 'sheet', 'sheet/lists'):
+            for r in ('', 'learn', 'practice', 'practice/drills', 'practice/cards', 'practice/mistakes', 'papers', *REAL, 'sheet', 'sheet/lists', 'sheet/comparisons'):
                 at = f'{name} {w}x{h} /{r}'
                 if r == 'practice/mistakes':                             # some wrong answers first, or the page is empty
                     try: await p.evaluate("(async () => { const d = await import(new URL('app/data.js', document.baseURI).href); d.questions.slice(0, 40).forEach(q => d.record(q, false)); })()")

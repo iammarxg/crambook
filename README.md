@@ -54,7 +54,7 @@ The build refuses a shared key on a file host or in a single file, because visit
 - **Calculations** with new numbers each time, every step, and what to work out first when the question hides a step
 - **Practice**: seven kinds of questions, flashcards, and a list of your mistakes, for any mix of topics, papers and kinds
 - **Fair marking**: capitals, plurals and small spelling mistakes are accepted, and you see the exact spelling
-- **Cram sheet** for the night before: the key points, only the equations, or every “list the types of…” question with its answer
+- **Cram sheet** for the night before: the key points, only the equations, every “list the types of…” question with its answer, or every “compare X and Y” as a table
 - **AI helper**, if you want one, that knows the course material. Works with DeepSeek, OpenAI, Claude, Gemini and others
 - Light and dark, made for phones, no tracking. Progress stays in the browser
 

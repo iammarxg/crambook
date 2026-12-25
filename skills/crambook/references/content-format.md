@@ -1,6 +1,6 @@
 # Content format
 
-A course is seven data files in `public/course/` plus private source text in `knowledge/`. The sixth, `originals.js`, stays an empty list when there are no real papers to show. The seventh, `lists.js`, has the “list the…” questions for the cram sheet.
+A course is eight data files in `public/course/` plus private source text in `knowledge/`. The sixth, `originals.js`, stays an empty list when there are no real papers to show. The seventh, `lists.js`, has the “list the…” questions for the cram sheet, and the eighth, `comparisons.js`, the “compare X and Y” questions.
 Nothing in `public/app/` or `worker/` changes per course. After every edit run `node build.mjs`: it checks
 all of the rules below and prints exactly what is wrong.
 
@@ -177,6 +177,27 @@ export default [
 
 Go through every topic and ask: is there a table of kinds, a row of steps, a set of reasons, parts, advantages, commands or conditions in it? Two to nine items each, the exact names of the slides, at most about 12 words after the name. A list that must be in order gets `order: true`.
 An empty list hides the tab.
+
+## comparisons.js: "compare X and Y"
+
+The other favourite of exams: "Compare X and Y", "What is the difference between X and Y?". Collect **every** pair or group that a student can mix up. They are tables on the cram sheet under “Comparisons”, and students can cover the answers.
+
+```js
+export default [{
+  topic: 'fragmentation', q: 'Compare internal and external fragmentation.',       // a whole question. HTML
+  sides: ['Internal', 'External'],                                                 // two to four things. Two stay side by side on a phone
+  rows: [['Where the loss is', 'inside the memory a process got', 'between the processes'],          // what the row is about, then one text for each side
+    ['With paging', 'yes, in the last page', 'no']],
+  same: 'Memory that nobody can use.',                                             // optional: what they have in common
+  asked: ['s6'],                                                                   // optional: ids of past-paper questions that asked it
+  hook: '<b>In</b>ternal is <b>in</b>side.'                                        // optional: how to keep them apart
+}];
+```
+
+- **A row is one difference** that earns marks: two to five rows, the most important first. Something that is true for all sides goes in `same`, never in a row.
+- **Cells are a few words**, at most 14, and answer the same question for each side: "the AP" and "the client", not "the AP" and "must know the SSID".
+- Every `short` question that starts with "Compare" and every table in a topic that sets things against each other belongs here too.
+- An empty list hides the tab.
 
 ## originals.js: the real papers
 

@@ -3,6 +3,13 @@
 The build reads this file. A new version starts with `## <number> (<date>)` and has one short line for each thing a user would notice. When the skill is used, the agent tells
 the user about these lines, so write them in plain words.
 
+## 8 (2026-12-25)
+
+- The cram sheet has a new tab, "List questions": every "list the types of…" and "list the steps of…" question with its answer, by chapter. Cover the answers to test yourself. Sites made before get the tab when their lists are written.
+- Model answers are easier to read: when a question asks for several things, each has its own line, and the AI writes its answers like that too.
+- Crambook now keeps model answers short, and stops when several answers are packed into one paragraph.
+- Memory tricks work for students in every country: letters and everyday things, no post offices or door mats.
+
 ## 7 (2026-12-25)
 
 - A paper that was handed in is still there after a reload, with all answers and marks. Photos of answers survive a reload too.

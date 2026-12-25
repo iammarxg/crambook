@@ -1,4 +1,4 @@
-import { steps } from '../app/kit.js';
+import { steps, bullets } from '../app/kit.js';
 
 const tf = (id, topic, q, answer, why, x = {}) => ({ id, type: 'tf', topic, q, answer, why, ...x });
 const mcq = (id, topic, q, options, answer, why, x = {}) => ({ id, type: 'mcq', topic, q, options, answer, why, ...x });
@@ -27,7 +27,7 @@ calc('s5a', 'fragmentation', 'A process of 10,000 bytes runs on a system with pa
 calc('s5b', 'paging', 'In the same system, page 2 is in frame 7. What is the physical address of logical address 8,200?', [{ label: 'Physical address', answer: 28680 }],
   ['Page: 8,200 ÷ 4,096 = 2.002, rounded down to 2', 'Offset = 8,200 − 2 × 4,096 = <b>8</b>', 'Physical address = 7 × 4,096 + 8 = <b>28,680</b>'], 'If you got 8,200 again, you multiplied by the page (2) and not by the frame (7).', { first: true, ...p('Q5b', 3) }),
 { id: 's6', type: 'short', topic: 'deadlock', q: 'Name the four conditions for deadlock and explain each one in a sentence.', ...p('Q6', 4),
-  model: '<b>Mutual exclusion</b>: only one process can use the resource at a time.<br><b>Hold and wait</b>: a process keeps what it has while it waits for more.<br><b>No preemption</b>: a resource cannot be taken away by force.<br><b>Circular wait</b>: each process waits for one that the next process holds, in a circle.',
+  model: bullets(['<b>Mutual exclusion</b>: only one process can use the resource at a time.', '<b>Hold and wait</b>: a process keeps what it has while it waits for more.', '<b>No preemption</b>: a resource cannot be taken away by force.', '<b>Circular wait</b>: each process waits for one that the next process holds, in a circle.']),
   points: ['Mutual exclusion, explained', 'Hold and wait, explained', 'No preemption, explained', 'Circular wait, explained'], why: 'The name alone usually earns half. The sentence earns the rest.' },
 
 /* ---------- more in the same style ---------- */
@@ -62,5 +62,5 @@ mcq('tlb-what', 'tlb', 'What does the TLB store?', ['The most used data', 'Recen
 { id: 'race-code', type: 'fill', topic: 'race', q: 'Fill in the two calls that protect the critical section.', code: 'c', text: '[[pthread_mutex_lock]](&lock);\ncount++;\n[[pthread_mutex_unlock]](&lock);', why: 'Lock before the shared data is touched, unlock straight after.' },
 mcq('race-lost', 'race', 'Two threads each run count++ once, without a lock. count starts at 5. What can it be at the end?', ['Only 7', '6 or 7', 'Only 6', '5 or 6'], 1, 'If both read 5, both write 6. If one finishes first, it is 7.'),
 match('dead-match', 'deadlock', 'Which condition is it?', [['Each one keeps its tool and asks for another', 'Hold and wait'], ['A printer serves one job at a time', 'Mutual exclusion'], ['The system cannot take a file back', 'No preemption'], ['A waits for B, B waits for C, C waits for A', 'Circular wait']], ['Mutual exclusion', 'Hold and wait', 'No preemption', 'Circular wait', 'Starvation'], 'Starvation is not one of the four. A starving process waits for its turn, not for another process.'),
-{ id: 'dead-prevent', type: 'short', topic: 'deadlock', q: 'Two programs deadlock because each needs the printer and the scanner. Suggest one way to prevent it and say which condition it breaks.', marks: 2, model: 'Every program must ask for the printer first and the scanner second. This breaks <b>circular wait</b>, because nobody can hold the scanner while waiting for the printer.', points: ['A rule that works, such as a fixed order or taking both at once', 'Names the condition it breaks'], why: 'Taking both at once is also right. That breaks hold and wait.' }
+{ id: 'dead-prevent', type: 'short', topic: 'deadlock', q: 'Two programs deadlock because each needs the printer and the scanner. Suggest one way to prevent it and say which condition it breaks.', marks: 2, model: bullets(['<b>Rule</b>: every program asks for the printer first and the scanner second.', '<b>It breaks</b> circular wait: nobody holds the scanner while waiting for the printer.']), points: ['A rule that works, such as a fixed order or taking both at once', 'Names the condition it breaks'], why: 'Taking both at once is also right. That breaks hold and wait.' }
 ];

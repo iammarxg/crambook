@@ -14,10 +14,10 @@ const fill = (id, text, more) => ({ id, type: 'fill', topic: 'fine', q: 'Complet
 const mcq = (id, options, more) => ({ id, type: 'mcq', topic: 'fine', q: 'Which?', options, answer: 0, why: 'So.', ...more });
 const COURSE = { id: 'x', code: 'X-1', short: '1', name: 'X', exam: 'Final', similarity: 'none', chapters: [{ id: 'c', title: 'C', blurb: 'One.' }], papers: [], ask: [] };
 
-async function build(t, { course = COURSE, topics = [topic('fine')], questions = [], exams = [], drills = '[]', originals = [], pictures = {} }) {
+async function build(t, { course = COURSE, topics = [topic('fine')], questions = [], exams = [], drills = '[]', originals = [], lists = [], pictures = {} }) {
   const to = await mkdtemp(path.join(tmpdir(), 'study-')); t.after(() => rm(to, { recursive: true, force: true }));
   await cp(here, to, { recursive: true, filter: f => !/[\\/](node_modules|\.wrangler|\.git|dist|\.env|\.dev\.vars)$/.test(f) });
-  for (const [f, v] of Object.entries({ course, topics, questions, exams, originals })) await writeFile(path.join(to, `public/course/${f}.js`), `export default ${JSON.stringify(v)};`);
+  for (const [f, v] of Object.entries({ course, topics, questions, exams, originals, lists })) await writeFile(path.join(to, `public/course/${f}.js`), `export default ${JSON.stringify(v)};`);
   await writeFile(path.join(to, 'public/course/drills.js'), `export default ${drills};`); await writeFile(path.join(to, 'settings.json'), '{"host":"static","ai":"off"}'); await mkdir(path.join(to, 'public/course/papers'), { recursive: true }); for (const [f, b] of Object.entries(pictures)) await writeFile(path.join(to, 'public/course/papers', f), b);
   const r = spawnSync(process.execPath, ['build.mjs'], { cwd: to, encoding: 'utf8' }); return { ok: r.status === 0, said: r.stdout + r.stderr, read: f => readFile(path.join(to, f), 'utf8') };
 }
@@ -51,4 +51,10 @@ test('the pages of a real paper are there, have the right size and hold nothing 
   const r = await build(t, { questions, pictures, originals: one([page('a.png', [100, 140]), page('b.png', [100, 141], ['nobody']), page('c.png', [1, 1]), page('gone.webp', [1, 1])], { paper: 'x', note: '…' }) }); assert.equal(r.ok, false);
   for (const [where, what] of [['original real, page 1', 'size must be \\[100, 141\\]'], ['original real, page 2', 'unknown question "nobody"'], ['original real, page 2', 'data about the camera'], ['original real, page 3', 'not a WebP'], ['original real, page 4', 'there is no public/course/papers/gone.webp'], ['original real', 'unknown paper'], ['original real', 'note is still empty']]) assert.match(r.said, new RegExp(`ERROR  ${where}[^\\n]*(${what})`), what);
   const ok = await build(t, { questions, pictures, originals: one([page('a.png', [100, 141], ['q', ['q', 'Q2']])]) }); assert.ok(ok.ok, ok.said); assert.match(ok.said, /1 real paper with 1 page/);
+});
+test('list questions are checked, counted and known to the AI', async t => {
+  const one = more => ({ topic: 'fine', q: 'List the two kinds of hubs.', items: [['Active', 'has power'], ['Passive', 'has none']], ...more });
+  const r = await build(t, { questions: [mcq('q', ['a', 'b'])], lists: [one({ topic: 'gone' }), one({ items: [['One', '']] }), one({ asked: ['q'] }), one({ any: 2 }), one({ q: 'Use <b>it' })] }); assert.equal(r.ok, false);
+  for (const [n, what] of [[1, 'unknown topic'], [2, 'at least two'], [3, 'not a question from a past paper'], [4, 'any must be smaller'], [5, 'never closed']]) assert.match(r.said, new RegExp(`ERROR  list ${n} [^\\n]*(${what})`), what);
+  const ok = await build(t, { lists: [one(), one({ q: 'List the steps.', order: true, items: ['Plug in', ['Switch on', 'with the button']] })] }); assert.ok(ok.ok, ok.said); assert.match(ok.said, /2 list questions/); assert.ok((await ok.read('worker/knowledge.js')).includes('1. Plug in; 2. Switch on'));
 });

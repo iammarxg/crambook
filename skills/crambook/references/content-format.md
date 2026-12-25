@@ -1,6 +1,6 @@
 # Content format
 
-A course is six data files in `public/course/` plus private source text in `knowledge/`. The sixth, `originals.js`, stays an empty list when there are no real papers to show.
+A course is seven data files in `public/course/` plus private source text in `knowledge/`. The sixth, `originals.js`, stays an empty list when there are no real papers to show. The seventh, `lists.js`, has the “list the…” questions for the cram sheet.
 Nothing in `public/app/` or `worker/` changes per course. After every edit run `node build.mjs`: it checks
 all of the rules below and prints exactly what is wrong.
 
@@ -28,6 +28,7 @@ Shared helpers come from `../app/kit.js`:
 | `table(['Head', …], [['cell', …], …])` | a table that turns into cards on phones |
 | `steps(['…', '…'])` | a numbered worked solution |
 | `code(source, lang)` | a highlighted, copyable code block (`js html css php sql python java c text`). An iPhone shows 33 characters in a line. A line that is only a little longer looks broken there: break it where the language allows, such as inside brackets, or put its comment on the line above. Never leave code out for this |
+| `bullets(['…', '…'])` | the parts of an answer, one line each, when the order does not count. With an order: `steps()` |
 | `note(html)` | an aside: a correction, or a conflict between sources |
 | `trap(html)` | a common way to lose marks |
 | `slot(html)` | marks the part of a formula that must be calculated first, both where it is worked out and where it goes |
@@ -121,7 +122,7 @@ Questions from a past paper also have `paper: '2023'`, `n: 'Q8.4'`, `marks: 0.5`
 | `fill` | `text: 'EV is also called [[BCWP]].'` Each `[[answer]]` is a blank; other accepted answers after a bar: `[[ACWP\|AC]]`. The first one is shown in the sentence, so it must fit there: `the [[transmission\|transmission delay]] delay`. **One line for each blank:** write `<br>` between them (`1. [[Listen]]<br>2. [[Send]]`); a line break in the file is not shown. Add `code: 'js'` when the text is code, or `code: 'text'` for commands: line breaks are kept, and every `<` outside a blank is written `&lt;`. Where capitals don’t matter, such as Cisco commands or SQL, also `capitals: false`, or the site warns about them. See “Blanks” below |
 | `match` | `rows: [['prompt', 'answer'], …]`, `choices: ['…', …]` (every answer, plus distractors if wanted) |
 | `calc` | `parts: [{ label: 'Risk exposure', answer: 20160, pre: '$', unit: '' }]`, `steps: steps([...])`. Optional `layout`: HTML with `{{0}}`, `{{1}}`… where the input boxes go (for "fill the table" questions). Make it with `table()`, one box in a cell and nothing beside it: `$` goes in `pre`, a unit in `unit` or in the row's name, and the site lines the boxes up. Optional `tol` on a part: how far off is still right (default: 0.5%, at least 0.01; 5% for an answer under 0.05). It must be smaller than the answer, or 0 counts as right. Very small or very large: put the power of ten in the unit, `answer: 1.6, unit: '× 10⁻¹⁹ C'`. Optional `first`, see “Hidden steps”. Ask only for what the exam asks for: a box labelled “Components to build” tells the student the step they had to find |
-| `short` | `model: 'model answer'`, `points: ['what earns a mark', …]`, `marks` |
+| `short` | `model`: the model answer, `points: ['what earns a mark', …]`, `marks`. **An answer with parts has a line for each part**: `bullets(['<b>Hub</b>: …', '<b>Switch</b>: …'])`, or `steps([…])` when the order counts. See “Model answers” in writing.md |
 
 Numbers may have a unit of their own: with `unit: 'ms'`, `0.008 s` counts and `8 seconds` does not. A sum is worked out, so `7 + 1` is 8. In a blank, an address such as `10.0.3.2` must be exact, and a short word is never a spelling mistake
 for another one: `router E` is wrong for `router D`. So write down every form a marker would accept, such as `router D (3.3.3.3)` or `serial 0/1/0` beside `serial0/1/0`.
@@ -157,6 +158,25 @@ export default [{
 ```
 
 The marks of the items in a section must add up to the section, and the sections to `total`. A question can be on one paper only. Only real papers belong here: everything in this file counts as "asked before" on the whole site.
+
+## lists.js: "list the types of X"
+
+Exams love questions that want a list: "What are the types of X?", "List the steps of Y in order", "Give three advantages of Z". Collect **every** one the material allows, also those that are a question already. They are shown on the cram sheet under “List questions”,
+sorted by chapter, and students can cover the answers.
+
+```js
+export default [
+  { topic: 'deadlock', q: 'Name the four conditions for deadlock.',        // a whole question, the way the exam asks it. HTML
+    items: [['Mutual exclusion', 'one process at a time'], ['Hold and wait', 'keeps one, waits for another'], …],         // [name, a few words], or only 'the name'
+    asked: ['s6'],                  // optional: ids of past-paper questions that asked it. Shows the yellow tag
+    hook: '“<b>M</b>y <b>H</b>ouse <b>N</b>ever <b>C</b>leans” itself.' },                                     // optional: a trick for exactly this list
+  { topic: 'dispatcher', q: 'List the three steps of the dispatcher in order.', order: true, items: ['Switch the context', 'Switch to user mode', 'Jump into the program'] },
+  { topic: 'criteria', q: 'List three goals of a scheduler.', any: 3, items: […] }       // five are there, and any three are enough
+];
+```
+
+Go through every topic and ask: is there a table of kinds, a row of steps, a set of reasons, parts, advantages, commands or conditions in it? Two to nine items each, the exact names of the slides, at most about 12 words after the name. A list that must be in order gets `order: true`.
+An empty list hides the tab.
 
 ## originals.js: the real papers
 

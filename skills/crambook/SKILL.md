@@ -182,9 +182,11 @@ What makes it good:
   progress bar and the marks beside each topic are worked out from these tags.
 - **Simple words.** Students may not be native English speakers. Short sentences, the idea first, then one concrete
   example with numbers, then the detail. Keep the exact terms the exam uses.
-- **Memorable.** Each topic has a real memory trick: a contrast, a picture, a pattern in the letters. Not "remember
-  this well". Put things that get mixed up side by side in a table.
+- **Memorable.** Each topic has a real memory trick: a pattern in the letters, a contrast, a picture from a life that every student in the world has (phone, school, road). Not "remember
+  this well", and nothing that only one country knows. Put things that get mixed up side by side in a table.
 - **`<mark>` only for text that was asked on a past paper.** With `similarity: 'none'`, use none.
+- **Answers are short and in lines.** "Explain X and Y" has a line for X and a line for Y (`bullets`, or `steps` when the order counts), and only what earns marks.
+- **Every list the exam could ask is in `lists.js`**: types, steps, parts, reasons, advantages. The cram sheet shows them under “List questions”.
 - **Every equation is on the cram sheet.** Its "Equations only" switch must show everything needed to solve the calculations (`eqs` in
   content-format.md).
 - **Only equations the exam uses.** With `'high'`, leave out an equation that no paper asks the student to use, even when a paper mentions
@@ -255,7 +257,7 @@ automatic checks were not run.
 - Finish the build and `npm test` first: they rewrite files, so the local site reloads in the middle of a check. After that, look, use, desk, phone and scroll can run at the same time, two or three at once.
 - The scripts use port 8787 unless you give another address as the first argument. If a check fails, find the cause. "An answer the site shows is not accepted" is about that question: its blank or number is written in a way nobody can type. Never reorder, shorten or reword the content only to make it pass. If you are sure that the content is right and the check is wrong, leave the content as it is and tell the user which check it was.
 - A fault in one topic (a table that is too wide, a label cut off): fix the content. A fault on every page: the engine was changed, so run `site.mjs update <folder>`.
-- **Use it like a student** for five minutes: one topic, one question of each type answered wrong on purpose, one drill, one flashcard, the cram sheet with "Equations only", dark mode.
+- **Use it like a student** for five minutes: one topic, one question of each type answered wrong on purpose, one drill, one flashcard, the cram sheet with "Equations only" and its list questions, dark mode.
 - The checks use a stand-in for the AI, so they need no key and cost nothing. The real AI you can only test with `shared`, and only if the user put a key in `.env`: ask it one question. Otherwise say that it was not tried with a real key.
 - With `--host file`, `npm run dev` shows the finished file. Also test the file itself, the way students open it: `python <skill>/scripts/check_use.py dist/<course>.html`.
 - **Most students use an iPhone.** Its floating pill and keyboard can't be seen on a computer, so ask the user to try the list at the end of phones.md on theirs.

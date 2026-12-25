@@ -19,6 +19,8 @@ export const table = (head, rows) => `<div class="tablewrap"><table><thead><tr>$
   rows.map(r => `<tr>${r.map((c, i) => `<td${head[i] ? ` data-label="${plain(head[i])}"` : ''}>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 
 export const steps = list => `<ol class="steps">${list.map(s => `<li>${s}</li>`).join('')}</ol>`;
+/** The parts of an answer, one line each: bullets(['<b>Hub</b>: sends to all ports.', '<b>Switch</b>: sends to one port.']). With an order, use steps(). */
+export const bullets = list => `<ul>${list.map(s => `<li>${s}</li>`).join('')}</ul>`;
 export const note = html => `<div class="note">${html}</div>`;
 export const trap = html => `<div class="trap"><b>Easy to lose marks.</b> ${html}</div>`;
 /** The part of a formula that the question doesn't give: the same mark where it is worked out and where it goes. */

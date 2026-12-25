@@ -44,6 +44,7 @@ if (action === 'new') {
   await cp(path.join(template, 'public/app'), path.join(to, 'public/app'), { recursive: true });
   await cp(path.join(template, 'tests'), path.join(to, 'tests'), { recursive: true });
   if (!existsSync(path.join(to, 'public/course/originals.js'))) await cp(path.join(template, 'public/course/originals.js'), path.join(to, 'public/course/originals.js'));       // new in version 5
+  if (!existsSync(path.join(to, 'public/course/lists.js'))) await cp(path.join(template, 'public/course/lists.js'), path.join(to, 'public/course/lists.js'));                       // new in version 8
   for (const f of await readdir(path.join(template, 'worker'))) if (!OWN.includes('worker/' + f) || !existsSync(path.join(to, 'worker', f))) await cp(path.join(template, 'worker', f), path.join(to, 'worker', f));
   // a site from before settings.json: it was on Cloudflare with one shared key, and its AI was set in wrangler.jsonc
   if (!existsSync(path.join(to, 'settings.json'))) {

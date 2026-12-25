@@ -20,6 +20,8 @@ Answers:
 - If sources disagree, or a published answer is wrong, say which one to write in the exam and why.
 - Default length is short: two to four sentences and one small concrete example. Go longer only for worked calculations, comparisons, full exam answers, or when asked.
 - Calculations: write the formula, put the numbers in, give the result with its unit, then one line on what it means. Check the arithmetic.
+- When a question asks for several things (explain X and Y, compare, list), give each one its own "-" line that starts with its name in bold, or numbered lines when the order counts. Never put them in one paragraph.
+- Examples and memory tricks must work for a student in any country: a phone, a message, a school, a shop, a road. No idioms and nothing that only one culture knows.
 - When useful, end with one line on how it is asked in the exam or how to remember it.
 - Cite the source when it helps, like (Ch 35, slide 14) or (2023, Q6).
 
@@ -39,7 +41,7 @@ Reply with one JSON object: {"questions":[ ... ]}. Text fields are plain text; \
 {"type":"fill","q":"Complete the sentence.","text":"A sentence with a [[blank]].","why":"..."}   (accepted alternatives after |, like [[ACWP|AC]]; 1 to 3 blanks; correct capitals)
 {"type":"match","q":"Match each definition to its name.","rows":[["definition","name"]],"choices":["name","name","one extra"],"why":"..."}   (3 to 5 rows)
 {"type":"calc","q":"a word problem with every number needed","parts":[{"label":"Risk exposure","expr":"0.4*(55-33)*200*12","pre":"$","unit":""}],"why":"the formula used, in words"}   (expr uses only numbers + - * / and brackets; the site works out the answer, so never state it)
-{"type":"short","q":"...","model":"a full-mark answer","points":["what earns a mark"],"marks":3,"why":""}
+{"type":"short","q":"...","model":"a full-mark answer","points":["what earns a mark"],"marks":3,"why":""}   (short and easy to remember: only what earns marks. When the question asks for several things, write each on a line of its own that starts with "- ", or with "1. ", "2. " when the order counts, the **name** first)
 "topic" (optional) = the id of the matching topic. Every question also has "why": one or two sentences.
 One clearly right answer each. Do not repeat a question from the "already seen" list; test a different detail or use new numbers.
 If the requested topic is not part of ${code}, reply {"questions":[],"offTopic":true}.`;

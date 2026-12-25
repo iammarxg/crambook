@@ -10,13 +10,20 @@ import { BLANK, answersOf, checkBlank, checkNumber } from './check.js';
 const BLANKS = new RegExp(BLANK, 'g');
 /** What is compared or shown as plain text: without the `marks` that an AI puts around code and names. */
 const bare = s => String(s ?? '').replace(/`([^`]+)`/g, '$1').replace(/^\*\*(.+)\*\*$/, '$1').trim() || s;
+/** An AI's model answer: lines that start with "-" or "1." become a list, like the answers of the course. */
+function answerLines(s, t) {
+  let out = '', open = '';
+  for (const line of String(s).split(/\n+/).filter(l => l.trim())) { const m = line.match(/^\s*(?:[-*•]|(\d+)[.)])\s+(.*)$/), kind = m ? (m[1] ? 'ol' : 'ul') : '';
+    if (kind !== open) { out += (open ? `</${open}>` : '') + (kind === 'ol' ? '<ol class="steps">' : kind ? '<ul>' : ''); open = kind; } out += m ? `<li>${t(m[2])}</li>` : `<p>${t(line)}</p>`; }
+  return out + (open ? `</${open}>` : '');
+}
 /** Turns an AI-written question (plain text) into the same shape as a course question (safe HTML). */
 export function fromAI(q) {
   const t = s => inline(s || ''), out = { ...q, id: 'ai-' + Math.random().toString(36).slice(2, 10), ai: true, q: t(q.q), why: t(q.why) };
   if (q.options) out.options = q.options.map(t);
   if (q.text) { const keys = []; out.text = t(q.text.replace(BLANKS, (_, k) => `\u0001${keys.push(answersOf(k).map(bare).join('|')) - 1}\u0001`)).replace(/\u0001(\d+)\u0001/g, (_, n) => `[[${keys[n]}]]`); }
   if (q.rows) { out.rows = q.rows.map(([a, b]) => [t(a), bare(b)]); out.choices = [...new Set(q.choices.map(bare))]; }
-  if (q.model) { out.model = t(q.model).replace(/\n+/g, '<br>'); out.points = (q.points || []).map(t); }
+  if (q.model) { out.model = answerLines(q.model, t); out.points = (q.points || []).map(t); }
   if (q.parts) { out.parts = q.parts.map(p => ({ ...p, label: t(p.label) })); out.steps = `<ol class="steps">${q.parts.map(p => `<li>${t(p.label)} = ${t(p.expr.replace(/\*/g, ' × ').replace(/\//g, ' ÷ '))} = <b>${t(p.pre)}${number(p.answer)}${p.unit ? ' ' + t(p.unit) : ''}</b></li>`).join('')}</ol>`; }
   return out;
 }

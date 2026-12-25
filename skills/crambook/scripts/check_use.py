@@ -84,7 +84,7 @@ async def main():
 
         async def sides(name, engine):
             c = await context(engine, name); p = await c.new_page()
-            for r in ['home', 'sheet', 'papers', *[x.replace('/timed', '') for x in papers], *['practice/' + t for t in tabs], 'search']:
+            for r in ['home', 'sheet', 'sheet/lists', 'papers', *[x.replace('/timed', '') for x in papers], *['practice/' + t for t in tabs], 'search']:
                 if r == 'search': await p.keyboard.press('Control+k'); await nap(p, 100)
                 else: await go(p, r, 100)
                 wrong = await p.evaluate(SIDES); test(not wrong, 'text reads from the wrong side', f"{r}: {'; '.join(wrong[:3])}")

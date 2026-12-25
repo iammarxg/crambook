@@ -47,3 +47,12 @@ test('the usual mistakes of a hurried writer are caught', () => {
     ['no equation', {}, { ...calc, steps: '<ol class="steps"><li>100 ÷ 2 = <b>50</b></li></ol>' }], ['nowhere in the steps', {}, { ...calc, steps: '<ol class="steps"><li>100 ÷ 4 = <b>25</b></li></ol>' }], ['bold', {}, { ...calc, steps: '<ol class="steps"><li>100 ÷ 2 = 50</li></ol>' }], ['calculation is wrong', {}, { ...calc, steps: '<ol class="steps"><li>100 ÷ 2 = 60, so <b>50</b></li></ol>' }]
   ]) { const found = run(t, q); assert.ok(found.some(f => f.includes(what)), `${what}: ${found.join(' | ') || 'nothing found'}`); }
 });
+test('an answer with several parts has a line for each', () => {
+  const short = model => run({}, { type: 'short', options: undefined, answer: undefined, marks: 1, model, points: ['One', 'Two'] }).some(f => f.includes('its own line'));
+  for (const s of ['1. Listen. 2. Send. 3. Wait.', '<b>Hub</b>: sends to all ports. <b>Switch</b>: sends to one.', '<b>Hub</b> is old. <b>Switch</b> (new) is better.', '<p><b>A</b> controls this. </p><p><b>Hub</b>: all. <b>Switch</b>: one.</p>']) assert.ok(short(s), s);
+  for (const s of ['<ul><li><b>Hub</b>: sends to all ports.</li><li><b>Switch</b>: sends to one.</li></ul>', '<ol class="steps"><li>Listen</li><li>Send</li></ol>', '<b>Hub</b>: all.<br><b>Switch</b>: one.', 'The <b>first</b> part and the <b>second</b> part.', 'Version 1.2 has 2.5 GB.']) assert.ok(!short(s), s);
+});
+test('list questions: short items, no question twice', () => {
+  const list = more => ({ topic: 'a', q: 'List two kinds of hubs.', items: [['Active', 'has power'], ['Passive', 'has none']], ...more }), said = lists => run({}, {}, { lists }).join('\n');
+  assert.equal(said([list()]), ''); assert.match(said([list(), list()]), /there twice/); assert.match(said([list({ items: [['Active', 'word '.repeat(26)], ['Passive', '']] })]), /too long/);
+});

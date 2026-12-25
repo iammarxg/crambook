@@ -54,11 +54,19 @@ const LAZY_HOOK = /^\s*(just |always |simply )?(remember (this|that|the|to|it)|m
 const LAZY_WHY = /^\s*(correct\b|this is (the )?(right|correct)|the (correct |right )?answer is|because it is|by definition\.?$|see (the )?slides?|as stated|it is (true|false|correct))/i;
 const CLASSES = new Set('frac formula steps note trap slot tablewrap code codehead copy t-k t-s t-c t-n first-steps'.split(' '));
 
+/** Pictures that need one country, one job or an old habit. A student somewhere else has to learn the trick before it helps. */
+const LOCAL = /\b(door ?mat|recep?tionist|butler|bouncer|doorman|mail ?man|post ?man|post office|staff uniform|relay race|baseball|cricket|touchdown|home run|thanksgiving|halloween|christmas|santa|pub|casino|poker|toll booth|food truck|speed dial|phone (box|book)|trolley|milkman|sunday|papa)s?\b/i;
+/** Several things in one paragraph, where each should have its own line: "1. … 2. …", or two bold names with a colon. */
+function crowded(model) {
+  const lines = String(model || '').replace(/<svg[\s\S]*?<\/svg>/g, ' ').split(/<\/?(?:li|p|div|td|th|tr|ul|ol|table)\b[^>]*>|<br\s*\/?>/);
+  return lines.some(l => { const t = l.replace(/<[^>]+>/g, ''); return (/(^|\s)1[.)]\s/.test(t) && /\s2[.)]\s/.test(t)) || (l.match(/<b>[^<]{2,60}<\/b>(?: \([^)]*\))?\s*(?::|is\b|are\b|controls?\b)/g) || []).length > 1; });
+}
+
 /** How much of the hook's wording is already in the rest of the topic, from 0 to 1. Only for hooks without a picture, a letter pattern or a quote. */
 const stem = s => [...new Set(bare(s).toLowerCase().match(/\p{L}{4,}/gu) || [])].map(w => w.replace(/(ing|ed|es|s)$/, '').slice(0, 7));
 function retold(t) { const h = stem(t.hook), rest = new Set(stem([t.title, t.sum, ...(t.keys || []), ...(t.terms || []).flat()].join(' '))); return h.length < 4 || /[“"]|<b>\p{L}{1,3}<\/b>\p{L}/u.test(t.hook) ? 0 : h.filter(w => rest.has(w)).length / h.length; }
 
-export function quality({ course, topics, questions, exams, drills, originals = [], knowledge = [], random }) {
+export function quality({ course, topics, questions, exams, drills, originals = [], lists = [], knowledge = [], random }) {
   const fix = [], note = []; const must = (at, what) => fix.push(`${at}: ${what}`), look = (at, what) => note.push(`${at}: ${what}`);
   if (exams.length && !originals.length) look('originals.js', 'is empty. If the past papers came as PDF, scans or photos, students can also write on the real pages: see “The real papers” in content-format.md. Ask the user first');
   /** Rules for every piece of text. original = copied from a past paper, so its wording stays as it is. */
@@ -110,6 +118,8 @@ export function quality({ course, topics, questions, exams, drills, originals = 
     if ((t.keys || []).length < 2 || (t.keys || []).length > 5) must(at, 'needs 2 to 5 keys'); (t.keys || []).forEach((k, i) => { if (words(k) > 22) must(at, `key ${i + 1} has ${words(k)} words. A key is one line, at most 22`); });
     if (calcs && !t.eqs && !/class="formula/.test(body)) must(at, 'has calculations but no equation, so their "Equations" panel and the cram sheet are empty. Put the rule in formula() or eqs. If there truly is none, write equations: [] on the question');
     if (retold(t) > .75) look(at, 'the hook mostly repeats the sum, keys and terms. A trick adds something: a picture from daily life, or a pattern in the letters');
+    const local = bare(t.hook).match(LOCAL); if (local) look(at, `the hook needs "${local[0]}", which not every student knows. Use the letters of the name, or something everybody has: a phone, a message, a school, a road`);
+    if (words(t.hook) > 34) look(at, `the hook has ${words(t.hook)} words. A trick is short: at most about 25`);
     if (LAZY_HOOK.test(bare(t.hook)) || words(t.hook) < 4) must(at, 'the hook is not a memory trick. Give a picture, a contrast or a pattern in the letters');
     if (same(t.hook) === same(t.sum) || (t.keys || []).some(k => same(k) === same(t.hook))) must(at, 'the hook repeats the sum or a key');
     if (hooks.has(same(t.hook))) must(at, `has the same hook as ${hooks.get(same(t.hook))}`); hooks.set(same(t.hook), at);
@@ -136,12 +146,24 @@ export function quality({ course, topics, questions, exams, drills, originals = 
     if (q.why && (LAZY_WHY.test(bare(q.why)) && words(q.why) < 12 || words(q.why) < 3)) must(at, 'the why only says that it is right. Give the reason, or why the tempting answer is wrong');
     if (words(q.why) > 45) look(at, `the why has ${words(q.why)} words. One or two sentences`);
     if (q.type === 'calc') calc(at, q);
+    if (q.type === 'short') {
+      const n = words(q.model), line = /<(li|p|tr|br)\b/.test(q.model);
+      if (crowded(q.model)) must(at, "the model answer puts several things in one paragraph. Give each its own line: bullets(['<b>X</b>: …', '<b>Y</b>: …']), or steps([…]) when the order counts");
+      else if (!line && n > 25 && (q.points || []).length > 1) look(at, "the model answer is one block of text for several marks. If it has parts, give each its own line with bullets([…]) or steps([…])");
+      if (n > 75) look(at, `the model answer has ${n} words. Students must remember it: keep what earns the marks and cut the rest`);
+    }
     if ((q.type === 'mcq' || q.type === 'multi') && !original) {
       if (q.options.some(o => /^(all|none|both) of (the )?(above|these)|^(all|none) of them/i.test(bare(o).trim()))) must(at, 'uses "all / none of the above". Write a real wrong option');
       if (q.options.length < 3) must(at, 'needs at least three options');
       if (q.type === 'mcq') { const len = q.options.map(words), others = Math.max(...len.filter((_, i) => i !== q.answer)); if (len[q.answer] > 5 && len[q.answer] > others * 1.7) must(at, 'the right option is much longer than the others, which gives it away'); }
     }
   }
+  const asks = new Map();
+  for (const l of lists) {
+    const at = `list "${bare(l.q).slice(0, 50)}"`; text(at, l.q); text(at + ' hook', l.hook); (l.items || []).forEach((x, i) => { [].concat(x).forEach(s => text(`${at} item ${i + 1}`, s)); if (words([].concat(x).join(' ')) > 24) must(at, `item ${i + 1} is too long (${words([].concat(x).join(' '))} words). The name, then at most about 12 words`); });
+    if (asks.has(same(l.q))) must(at, 'is there twice'); asks.set(same(l.q), 1); if ((l.items || []).length > 9) look(at, `has ${l.items.length} items. Nobody is asked for that many: split it, or say how many are enough with any`);
+  }
+  if (topics.length >= 10 && !lists.length) look('lists.js', 'is empty. Exams love “list the types of X” and “list the steps of Y”: collect them there, and the cram sheet gets a tab “List questions”. See “Lists” in content-format.md');
   const mcq = questions.filter(q => q.type === 'mcq' && !q.paper), tf = questions.filter(q => q.type === 'tf' && !q.paper);
   if (mcq.length >= 12) {
     const places = {}; mcq.forEach(q => { places[q.answer] = (places[q.answer] || 0) + 1; });

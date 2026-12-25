@@ -73,7 +73,7 @@ async def main():
         c = await browser.new_page(); await c.goto(BASE); await stand_in.until(c, "document.querySelector('#main')?.childElementCount > 0")
         real = await c.evaluate("(async () => { const { originals = [] } = await import(new URL('app/data.js', document.baseURI).href); return originals.length ? ['papers/originals', 'papers/originals/' + originals[0].id] : []; })()") if await c.evaluate("!!document.querySelector('script[src*=\"app/\"]')") else []           # the desk
         found = await c.evaluate("[...new Set([...document.querySelectorAll('a[href^=\"#/\"]')].map(a => a.getAttribute('href').slice(2)))]"); await c.close()
-        topics = [r for r in found if r.startswith('learn/')]; pages = [r for r in dict.fromkeys(['', 'learn', *found, *real]) if not r.startswith('learn/')]
+        topics = [r for r in found if r.startswith('learn/')]; pages = [r for r in dict.fromkeys(['', 'learn', *found, 'sheet/lists', *real]) if not r.startswith('learn/')]
         half = len(topics) // 2 + 1
         await asyncio.gather(visit(1280, 700, pages, True), visit(390, 700, pages, False), visit(1280, 700, topics[:half], False), visit(1280, 700, topics[half:], True), visit(390, 700, topics[:half], True), visit(390, 700, topics[half:], False))
         await browser.close()

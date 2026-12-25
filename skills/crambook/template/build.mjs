@@ -21,6 +21,7 @@ const bad = (where, what) => problems.push(`${where}: ${what}`), warn = (where, 
 
 const [course, topics, questions, exams, drills] = await Promise.all(['course', 'topics', 'questions', 'exams', 'drills'].map(load));
 const originals = existsSync(path.join(root, 'public/course/originals.js')) ? await load('originals') : (bad('originals.js', 'is missing in public/course/. Put it there with: node <skill>/scripts/site.mjs update <site folder>'), []);
+const lists = existsSync(path.join(root, 'public/course/lists.js')) ? await load('lists') : (bad('lists.js', 'is missing in public/course/. Put it there with: node <skill>/scripts/site.mjs update <site folder>'), []);
 for (const k of ['id', 'code', 'short', 'name', 'exam']) if (!course[k]) bad('course', `has no ${k}`);
 for (const [k, what] of [['chapters', 'a list'], ['papers', 'a list, or [] when there are none']]) if (!Array.isArray(course[k])) { bad('course', `needs ${k}: ${what}`); course[k] = []; }
 const chapters = new Set(course.chapters.map(c => c.id)), papers = new Set(course.papers.map(p => p.id));
@@ -137,6 +138,12 @@ for (const q of questions) {
   if (q.type === 'calc') parts(at, q);
   if (q.type === 'short') { html(at + ' model', q.model); if (!q.points?.length) bad(at, 'needs points'); else q.points.forEach((p, i) => html(`${at} point ${i + 1}`, p)); if (!(q.marks > 0)) bad(at, 'needs marks'); }
 }
+for (const [i, l] of lists.entries()) {
+  const at = `list ${i + 1} (${String(l.q || '').slice(0, 40)})`;
+  html(at + ' q', l.q); if (!topicIds.has(l.topic)) bad(at, `unknown topic "${l.topic}"`); if (l.hook) html(at + ' hook', l.hook);
+  if (!Array.isArray(l.items) || l.items.length < 2) bad(at, 'needs items, at least two: [\'name\', \'what it is\'] each'); else { l.items.forEach((x, k) => [].concat(x).forEach(s => html(`${at} item ${k + 1}`, s))); if (l.any && !(l.any < l.items.length)) bad(at, 'any must be smaller than the number of items'); }
+  for (const id of l.asked || []) if (!questionById.get(id)?.paper) bad(at, `asked: "${id}" is not a question from a past paper`);
+}
 const close = (a, b) => Math.abs(a - b) < 1e-6, used = new Set();
 for (const e of exams) {
   if (!papers.has(e.id)) bad(`exam ${e.id}`, 'is not in course.papers');
@@ -226,7 +233,7 @@ if (sealed) for (const [file, mark] of Object.entries(sealed)) {
 
 /* ---------- is it well written? ---------- */
 const sources0 = (await readdir(path.join(root, 'knowledge')).catch(() => [])).filter(f => /\.(md|txt)$/.test(f));
-const written = course.id === 'sample' || problems.length ? { fix: [], note: [] } : quality({ course, topics, questions, exams, drills, originals, knowledge: sources0, random });
+const written = course.id === 'sample' || problems.length ? { fix: [], note: [] } : quality({ course, topics, questions, exams, drills, originals, lists, knowledge: sources0, random });
 warnings.push(...written.note);
 for (const f of sources0) { const key = (await readFile(path.join(root, 'knowledge', f), 'utf8')).match(/^\W*((?:answer key|answers|solutions)\b[^?\n]{0,60}?)[\s\-–—=*#:]*$/im); if (key) warn(`knowledge/${f}`, `has answers in it ("${key[1].trim()}"). The AI believes what is written there: correct the wrong ones, or leave them out. The answers on the site reach the AI by themselves`); }
 
@@ -234,7 +241,7 @@ for (const w of warnings) console.log('  note   ' + w);
 for (const w of written.fix) console.log('  FIX    ' + w);
 if (problems.length) { for (const p of problems) console.error('  ERROR  ' + p); console.error(`\n${problems.length} problem${problems.length > 1 ? 's' : ''} in the course files.`); process.exit(1); }
 const some = (list, one) => `${list.length} ${one}${list.length === 1 ? '' : 's'}`;
-console.log(`${course.code}: ${some(topics, 'topic')}, ${some(questions, 'question')}, ${some(exams, 'paper')}, ${some(drills, 'drill')}${originals.length ? `, ${some(originals, 'real paper')} with ${some([...drawn], 'page')} (${(weight / 1e6).toFixed(1)} MB)` : ''}. All good.`);
+console.log(`${course.code}: ${some(topics, 'topic')}, ${some(questions, 'question')}, ${some(exams, 'paper')}, ${some(drills, 'drill')}${lists.length ? `, ${some(lists, 'list question')}` : ''}${originals.length ? `, ${some(originals, 'real paper')} with ${some([...drawn], 'page')} (${(weight / 1e6).toFixed(1)} MB)` : ''}. All good.`);
 if (course.id === 'sample') console.log('This is still the sample course from the template.');
 if (written.fix.length) { console.log(`${written.fix.length} thing${written.fix.length > 1 ? 's' : ''} to FIX in the writing before this is finished.`); if (strict) process.exit(1); } else if (course.id !== 'sample') console.log('The writing passes every quality check.');
 if (checkOnly) process.exit(0);
@@ -258,6 +265,7 @@ const sources = await Promise.all(files.map(f => readFile(path.join(root, 'knowl
 const knowledge = [
   ...exams.map(e => `# PAST PAPER ${e.title} (id ${e.id})\n${plain(e.note)}\n` + e.sections.map(s => `## ${plain(s.title)} (${s.marks} marks)\n${plain(s.intro)}\n` + s.items.map(id => { const q = questionById.get(id); return `${q.n} (${q.marks}) ${ask(q)}\nANSWER: ${answer(q)}${q.why ? '\nWHY: ' + plain(q.why) : ''}`; }).join('\n')).join('\n')),
   '# THE STUDY SITE\nWhat the site teaches, topic by topic.\n' + topics.map(t => `## ${t.title} (id ${t.id}; ${t.src || ''})\n${plain(t.sum)}\n${plain(t.body)}\nKey points: ${t.keys.map(plain).join(' ')}${t.eqs ? '\nEquations: ' + t.eqs.map(e => plain([].concat(e).join(' : '))).join('; ') : ''}${t.first ? `\nWhen ${plain(t.first.missing)} is not given: ${plain(t.first.spot)} Calculate first: ${t.first.steps.map(s => plain([].concat(s).join(' : '))).join('; ')}. Then: ${plain([].concat(t.first.into).join(' : '))}` : ''}\nMemory trick: ${plain(t.hook)}`).join('\n\n'),
+  ...(lists.length ? ['# LIST QUESTIONS the exam may ask, with the parts of the answer\n' + lists.map(l => `- ${plain(l.q)} ${l.items.map((x, i) => (l.order ? `${i + 1}. ` : '') + plain([].concat(x)[0])).join('; ')}`).join('\n')] : []),
   ...sources.map((s, i) => `# SOURCE FILE ${files[i]}\n${s.trim()}`)
 ].join('\n\n');
 await writeFile(path.join(root, 'worker/knowledge.js'), `// Written by build.mjs. Do not edit: change public/course/ or knowledge/ and run the build.\nexport const COURSE = ${JSON.stringify({ code: course.code, name: course.name, exam: course.exam, similarity: course.similarity, topics: topics.map(t => ({ id: t.id, title: t.title })) })};\nexport const KNOWLEDGE = ${JSON.stringify(knowledge)};\n`);

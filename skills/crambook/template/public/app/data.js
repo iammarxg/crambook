@@ -5,8 +5,9 @@ import questions from '../course/questions.js';
 import exams from '../course/exams.js';
 import drills from '../course/drills.js';
 import originals from '../course/originals.js';
+import lists from '../course/lists.js';
 import { store, plain } from './util.js';
-export { course, topics, questions, exams, drills, originals };
+export { course, topics, questions, exams, drills, originals, lists };
 
 export const topicOf = new Map(topics.map(t => [t.id, t]));
 export const questionOf = new Map(questions.map(q => [q.id, q]));

@@ -35,7 +35,7 @@ ${table(['Moment', 'The process goes', 'Used by'], [
 <p><b>Example.</b> A film is being converted while you type. A preemptive system stops the conversion for a moment, so each key appears at once. A nonpreemptive one shows your text when the film is done.</p>
 <p>FCFS is nonpreemptive. Round robin and SRTF are preemptive.</p>`,
   keys: ['Preemptive: the system can take the CPU away.', 'Nonpreemptive: only when the process waits or ends.', 'Round robin and SRTF are preemptive.'],
-  hook: 'Nonpreemptive is a phone box: you wait until the caller hangs up. Preemptive is a teacher who says “next speaker, please”.',
+  hook: '<b>Preempt</b> means to take something first. Nonpreemptive: your friend plays until the game is over. Preemptive: a parent can take the phone at any moment.',
   terms: [['Preemptive', 'The CPU can be taken from a running process'], ['Nonpreemptive', 'A process keeps the CPU until it waits or ends']],
   src: 'Lecture 1, slides 4–5'
 },
@@ -47,7 +47,7 @@ ${figure(flow('The work of the dispatcher: switch the context, switch to user mo
 <p>The time from stopping one process to starting the next is the <b>dispatch latency</b>.</p>
 <p><b>Example.</b> A switch takes 1 ms, and each process then runs for 9 ms. One tenth of the time is lost to switching.</p>`,
   keys: ['Scheduler = chooses. Dispatcher = hands over.', 'Dispatcher: context, user mode, jump.', 'Dispatch latency = stop one, start the next.'],
-  hook: 'A relay race: the trainer picks the runner (scheduler), and the baton change costs time (dispatcher).',
+  hook: 'The teacher calls a name (<b>scheduler</b>). The student still has to walk to the board (<b>dispatcher</b>), and that walk costs time.',
   terms: [['Dispatcher', 'Gives the CPU to the chosen process'], ['Dispatch latency', 'Time to stop one process and start another']],
   src: 'Lecture 1, slide 6'
 },
@@ -62,7 +62,7 @@ ${steps(['P1 starts at 0, so it waits 0', 'P2 waits for P1: 18', 'P3 waits for P
 ${trap('The average is divided by the number of <b>processes</b>, not by the total time. The first one counts too, with a wait of 0.')}`,
   keys: ['Runs in order of arrival, nonpreemptive.', 'Waiting = the sum of the bursts before it.', 'Convoy effect: short ones stuck behind a long one.'],
   eqs: [['Waiting = start − arrival', 'when all arrive at 0: the sum of the bursts before it'], 'Average waiting = Σ waiting ÷ number of processes'],
-  hook: 'One full trolley at the only till, and ten people behind it with a bottle of water. That queue is the <b>convoy</b>.',
+  hook: 'One slow truck on a narrow road, and ten fast cars behind it. That line of cars is the <b>convoy</b>.',
   terms: [['FCFS', 'Processes run in order of arrival'], ['Convoy effect', 'Short processes wait behind a long one']],
   src: 'Lecture 2, slides 1–3; Sample final Q2.1, Q3a', drill: 'fcfs'
 },
@@ -131,7 +131,7 @@ ${steps(['A process waits with priority 9', 'Every minute of waiting takes 1 off
 <p><b>Example.</b> Base 3,000 and limit 1,200. Legal addresses go from 3,000 to 4,199. An access to 4,200 is a trap to the operating system.</p>
 ${trap('The first address <b>outside</b> is base + limit. The last legal one is one less.')}`,
   keys: ['Logical: made by the CPU. Physical: seen by memory.', 'The MMU translates at run time.', 'Legal: base ≤ address < base + limit.'],
-  hook: 'Logical is “room 12”, the same words in every hotel. Physical is the street address. The receptionist (<b>MMU</b>) knows both.',
+  hook: 'Logical is a <b>name</b> in your phone, physical is the real <b>number</b>. The phone changes one into the other at every call: that is the <b>MMU</b>.',
   terms: [['Logical address', 'Made by the CPU, also called virtual'], ['Physical address', 'The real place in memory'], ['MMU', 'Translates logical to physical at run time']],
   src: 'Lecture 3, slides 1–2'
 },
@@ -192,7 +192,7 @@ ${steps(['Hits: 0.80 × 50 = 40', 'Misses: 0.20 × 100 = 20', 'EAT = 40 + 20 = <
 ${trap('The misses are the <b>rest</b>: 1 − 0.80 = 0.20. And each miss costs 2 × 50 = 100 ns, not 50.')}
 ${note('This course ignores the time of the TLB itself. If a question gives it, add it to every access.')}`,
   keys: ['TLB = cache for page table entries.', 'Hit: m. Miss: 2m.', 'EAT = h × m + (1 − h) × 2m.'],
-  hook: 'The TLB is a number on <b>speed dial</b>. If it is not there, you open the phone book first, then call: two steps.',
+  hook: 'The TLB is what you know <b>by heart</b>. If the number is not in your head, you look it up first, then call: two steps.',
   terms: [['TLB', 'Small, fast cache of page table entries'], ['Hit ratio', 'Share of the accesses found in the TLB'], ['Effective access time', 'Average time of a memory access']],
   src: 'Lecture 3, slides 10–11; Sample final Q4', drill: 'tlb'
 },

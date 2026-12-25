@@ -77,6 +77,19 @@ Go down the list and stop at the first one that works:
 5. **A sentence from the first letters**, only for lists that are asked in order: "I Must Do Quality Online" (Initial, Managed, Defined,
    Quantitatively managed, Optimizing). Check every letter.
 
+**It must work for a student in any country**, also one who learned English at school. Before you keep a hook, ask: would someone in Jeddah, Jakarta and Lima see it at once, without asking what a word means?
+
+| Leave out | Why | Better |
+|---|---|---|
+| Local is a key under each door mat. Server-based is one reception desk. | Few people keep a key there, and the picture says nothing about the names | In a circle, the **radius** joins the centre to the edge. Here the server is the centre, and **RADIUS** joins it to every router. |
+| A receptionist reads each letter out loud, and the thief listens. | An odd scene that must be learned too | A phone with full storage can't save a new contact. A switch with a full table can't save a new address, so it sends to everyone. |
+| VLAN hopping is wearing a staff uniform. | Nothing in the name leads to it | Count the tags: **double**-tagging has **two** tags, for **two** switches. |
+
+- The letters or the words of the name come first: ESA = **E**mail, WSA = **W**eb. They need no picture, and they are in the question.
+- Everybody knows: a phone and its battery, a message, a group chat, a Wi-Fi password, a school, a teacher, a shop, a road, a map, football, family, food.
+- Not everybody knows: door mats, receptionists, post offices, letters in envelopes, relay races, pubs, baseball, Christmas, Sunday as a free day, old telephones. No idioms and no jokes that need good English.
+- One picture for each hook, and its parts named: "the class leader (**DR**) tells everyone".
+
 If a hook would fit another topic just as well, it isn't one yet. The same if it only says the definition again: "Dispatch is the hand-over, latency is how long it takes"
 adds nothing. "Changing drivers at a petrol station: the car stands still while they swap seats" does.
 
@@ -148,7 +161,24 @@ normal). Mix the types, and use the types the past papers use most.
 | `fill` | exact words, abbreviations, code | One clear answer per gap. List every other fair answer after a bar |
 | `match` | 4 to 6 pairs | One extra wrong choice makes it harder in a good way |
 | `calc` | any formula | Ask only what the exam asks. Clean numbers |
-| `short` | "explain", "compare", "list the steps in order", "list four types" | `model` is what a full-mark answer looks like, in full. `points` has one line per mark |
+| `short` | "explain", "compare", "list the steps in order", "list four types" | `model` is what a full-mark answer looks like, no longer than needed (next part). `points` has one line per mark |
+
+### Model answers
+
+Students learn these by heart, so each word must earn a mark. **Several things asked means several lines**, with the name first and in bold. Leave out repeated words of the question, second examples and "it is also". Aim for 10 to 20 words a part and at most about 60 in all.
+
+```js
+// Bad: one block. The reader has to look for where the second answer starts
+model: 'In a next-hop route, only the next-hop IP address is specified, whereas in a directly connected static route only the exit interface of the router is specified, and in a …'
+// Good: "explain X and Y", "compare", "list": one line each
+model: bullets(['<b>Next-hop route</b>: only the next-hop IP address.', '<b>Directly connected route</b>: only the exit interface.', '<b>Fully specified route</b>: both.'])
+// Good: "list the steps", "explain how X works": numbered
+model: steps(['<b>Listen</b>: is the channel free?', 'Send <b>RTS</b>.', 'Receive <b>CTS</b>.', 'Send the data.'])
+// Good: more than the question needs
+model: bullets([…]) + '<p>Also right: an out-of-band management network.</p>'
+```
+
+A comparison of three or more points is easiest in a `table()`: one row for each point. An answer that is one definition stays one or two sentences.
 
 **`why`** has 4 to 28 words and says why the answer is right **or** why the tempting one is wrong. For a calculation, name the result of the usual mistake:
 
@@ -227,6 +257,8 @@ Labels have one to three words. The caption says what to notice, not what the pi
 
 - [ ] I compared every number and definition with the slide it came from.
 - [ ] Someone who missed the lecture could answer the past-paper questions from these pages alone.
-- [ ] Each hook would be wrong on any other topic.
+- [ ] Each hook would be wrong on any other topic, and a student in any country gets it at once.
+- [ ] Every answer with several parts has a line for each part.
+- [ ] Every list, set of types and row of steps of this chapter is in `lists.js`.
 - [ ] I read each `sum` aloud, and it sounds like a person.
 - [ ] `node build.mjs` shows no problem and no `FIX` line for this chapter.

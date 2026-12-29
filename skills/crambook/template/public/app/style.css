@@ -11,7 +11,7 @@
   --code: #1b2030; --code-ink: #e6e9f2; --shadow: 0 18px 44px -18px rgb(28 33 48 / .32), 0 2px 6px rgb(28 33 48 / .06);
   --font: 'Atkinson Next', 'Segoe UI', 'Noto Sans Arabic', 'Geeza Pro', Tahoma, sans-serif; --mono: 'Atkinson Mono', ui-monospace, Consolas, monospace;
   --turn: cubic-bezier(.3, 1.35, .55, 1); --ease: cubic-bezier(.2, .7, .2, 1); --follow: cubic-bezier(.22, 1, .36, 1);
-  --bar: 60px; --top: var(--bar); --ai: 420px;
+  --bar: 60px; --top: var(--bar); --ai: 420px; --pad-w: var(--ai);
   --pad: 24px; --left: max(var(--pad), env(safe-area-inset-left)); --right: max(var(--pad), env(safe-area-inset-right)); /* clear of the notch when a phone is on its side */
   --tabs: 0px; --low: calc(env(safe-area-inset-bottom) + min(8px, env(safe-area-inset-bottom)));   /* where Safari's small address pill floats */
   color-scheme: light;
@@ -392,14 +392,25 @@ html:has(.desk) { overflow: hidden; scrollbar-gutter: auto; }
 .pad-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 14px 0; }
 .pad-tools .segmented { display: inline-flex; flex-wrap: nowrap; } .pad-tools .segmented button { flex: none; display: grid; place-items: center; width: 42px; padding: 0; }
 .pad-tools .dots-row { transition: opacity .18s; } .pad-tools .dots-row.off { opacity: .35; } .pad-steps { display: flex; margin-left: auto; }
-.pad-about { margin: 10px 16px 0; font-size: .9375rem; font-weight: 600; color: var(--muted); }
-.pad-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; padding: 8px 14px max(14px, env(safe-area-inset-bottom)); }
-.pad-paper { position: relative; flex: 1 0 auto; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--bg); transition: border-color .15s, box-shadow .15s; }
-.pad-paper:focus-within { border-color: var(--pen); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pen) 22%, transparent); }
-.pad-paper textarea { position: absolute; left: 0; top: 0; width: 100%; height: 100%; resize: none; overflow: hidden; border: 0; border-radius: 12px; background: none; box-shadow: none; padding: 12px 14px; line-height: 1.6; }
+.pad { width: var(--pad-w); container-type: inline-size; }                       /* its tools shrink when it is narrow, however wide the window is */
+/* the left edge drags the panel wider */
+.pad-grip { position: absolute; z-index: 2; left: 0; top: 0; bottom: 0; width: 12px; cursor: col-resize; touch-action: none; outline: none; }
+.pad-grip::after { content: ''; position: absolute; left: 3px; top: calc(50% - 24px); width: 4px; height: 48px; border-radius: 2px; background: var(--line-strong); transition: background .15s, top .15s, height .15s; }
+.pad-grip:is(.held, :focus-visible)::after { top: 0; height: 100%; background: var(--pen); } @media (hover: hover) { .pad-grip:hover::after { background: var(--pen); } }
+.pad-row { display: flex; align-items: center; gap: 10px; margin: 8px 14px 0 16px; } .pad-about { flex: 1; font-size: .9375rem; font-weight: 600; color: var(--muted); }
+.pad-zoom { display: flex; align-items: center; } .pad-zoom .icon-btn { width: 32px; height: 32px; } .pad-level { min-width: 4.2em; min-height: 32px; border-radius: 8px; text-align: center; font-size: .875rem; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; } @media (hover: hover) { .pad-level:hover { background: var(--well); color: var(--ink); } }
+/* the note box stays where it is, and the sheet in it is zoomed and scrolled. touch-action: two fingers zoom the sheet and not the whole page */
+.pad-body { flex: 1 1 0; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; touch-action: pan-x pan-y; margin: 6px 14px max(14px, env(safe-area-inset-bottom)); border: 1px solid var(--line-strong); border-radius: 12px; background: var(--bg); transition: border-color .15s, box-shadow .15s; }
+.pad-body:focus-within { border-color: var(--pen); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pen) 22%, transparent); }
+.pad-sizer { position: relative; overflow: clip; }
+.pad-paper { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.pad-paper textarea, .pad-mirror { position: absolute; left: 0; top: 0; padding: 12px 14px; font: inherit; line-height: 1.6; white-space: pre-wrap; overflow-wrap: break-word; }
+.pad-paper textarea { height: 100%; resize: none; overflow: hidden; border: 0; border-radius: 12px; background: none; box-shadow: none; }
+.pad-paper textarea:focus-visible { outline: none; }                                /* the box around it shows that */
+.pad-mirror { visibility: hidden; pointer-events: none; }
 .pad-ink { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; }
 .pad-paper:is([data-tool='pen'], [data-tool='eraser']) .pad-ink { pointer-events: auto; touch-action: none; cursor: crosshair; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-@media (max-width: 26em) { .pad-tools { gap: 8px 6px; padding-inline: 10px; } .pad-tools .segmented button { width: 36px; } .pad-tools .dot { width: 28px; } .pad-steps .icon-btn { width: 36px; } }
+@container (max-width: 26em) { .pad-tools { gap: 8px 6px; padding-inline: 10px; } .pad-tools .segmented button { width: 36px; } .pad-tools .dot { width: 28px; } .pad-steps .icon-btn { width: 36px; } }
 
 /* ---------- dialogs ---------- */
 dialog.box { position: fixed; inset: 0; z-index: 80; width: min(440px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--sheet); color: var(--ink); box-shadow: var(--shadow); } dialog.box::backdrop { background: rgb(12 14 20 / .45); } /* opens and closes: both ways */
@@ -420,7 +431,7 @@ dialog.box[open], dialog.box[open]::backdrop { opacity: 1; } dialog.box[open] { 
 .keyboard :is(.tabbar, .ask-btn, .pad-btn) { display: none !important; } .keyboard body { padding-bottom: calc(var(--covered) + 24px); } .keyboard .toast { bottom: calc(var(--covered) + 14px); } .keyboard .desk { bottom: var(--covered); } .keyboard .desk-in { grid-template-rows: calc(var(--bar) + 1px) minmax(0, 1fr) auto; }
 .keyboard :is(.ai, .pad) { padding-top: var(--seen-top); padding-bottom: var(--covered); } .keyboard .ai-form { padding-bottom: 14px; } .keyboard .ai .fine { display: none; } .keyboard .ai-row textarea { max-height: calc(var(--seen) * .4); }
 /* a phone on its side: only what is being typed, and the button that sends it */
-.squeezed .top { position: static; } .squeezed .ai-log { padding-block: 0; min-height: 0; } .squeezed .ai-empty { margin-block: 0; } .squeezed textarea::-webkit-scrollbar { display: none; } .squeezed .desk-scroll::-webkit-scrollbar { display: none; } .squeezed :is(.desk-left, .desk-tools, .desk-right, .ai-head, .pad-head, .pad-tools, .pad-about, .room) { display: none !important; } .keyboard.squeezed .desk-in { grid-template-rows: 0 minmax(0, 1fr) 0; } .keyboard.squeezed .ai-form { padding-block: 4px 12px; border-top: 0; } .squeezed .thumbs, .squeezed .ai-quote, .squeezed .ai:has(.key-form) .ai-form { display: none; }
+.squeezed .top { position: static; } .squeezed .ai-log { padding-block: 0; min-height: 0; } .squeezed .ai-empty { margin-block: 0; } .squeezed textarea::-webkit-scrollbar { display: none; } .squeezed .desk-scroll::-webkit-scrollbar { display: none; } .squeezed :is(.desk-left, .desk-tools, .desk-right, .ai-head, .pad-head, .pad-tools, .pad-row, .room) { display: none !important; } .keyboard.squeezed .desk-in { grid-template-rows: 0 minmax(0, 1fr) 0; } .keyboard.squeezed .ai-form { padding-block: 4px 12px; border-top: 0; } .squeezed .thumbs, .squeezed .ai-quote, .squeezed .ai:has(.key-form) .ai-form { display: none; }
 .keyboard dialog.box { margin-top: calc(var(--seen-top) + 8px); margin-bottom: auto; max-height: calc(var(--seen) - 22px); } .keyboard .finder ul { max-height: calc(var(--seen) - 84px); }
 
 /* ---------- the whole page at once (dark mode) ---------- */
@@ -430,9 +441,13 @@ dialog.box[open], dialog.box[open]::backdrop { opacity: 1; } dialog.box[open] { 
 
 /* ---------- sizes ----------
    In em, so larger text in the browser's settings gets the layout for a narrower screen. roomy() in util.js is the same as the first one. */
-@media (min-width: 73.75em) { :is(.ai-open, .notes-open) { padding-right: var(--ai); } .ai-open .desk { right: var(--ai); } :is(.ai-open, .notes-open) .top { margin-right: calc(-1 * var(--ai)); padding-right: var(--ai); } /* the bar goes on under the panel, so its line never gets shorter at once */ :is(.ai-open, .notes-open) .search-btn :is(span, kbd) { display: none; } }
-@media (min-width: 73.75em) and (max-width: 97.5em) { :is(.ai-open, .notes-open) .reader { grid-template-columns: minmax(0, 720px); justify-content: center; } :is(.ai-open, .notes-open) .side { display: none; } :is(.ai-open, .notes-open) .toc-mobile { display: block; } }
-@media (max-width: 73.6875em) { :is(.ai, .pad) { box-shadow: var(--shadow); } :is(.ai-open, .notes-open) .scrim { display: block; opacity: 1; } @starting-style { :is(.ai-open, .notes-open) .scrim { opacity: 0; } } .search-btn span, .search-btn kbd { display: none; } .search-btn { border-color: transparent; background: none; padding: 0 10px; } }
+@media (min-width: 73.75em) { .ai-open { padding-right: var(--ai); } .ai-open .desk { right: var(--ai); } .ai-open .top { margin-right: calc(-1 * var(--ai)); padding-right: var(--ai); } /* the bar goes on under the panel, so its line never gets shorter at once */ .ai-open .search-btn :is(span, kbd) { display: none; } }
+@media (min-width: 73.75em) and (max-width: 97.5em) { .ai-open .reader { grid-template-columns: minmax(0, 720px); justify-content: center; } .ai-open .side { display: none; } .ai-open .toc-mobile { display: block; } }
+/* the notes, the same sizes as in notepad.js: with room for both, the page moves over and nothing of it is covered */
+@media (min-width: 47.5625em) and (min-height: 30em) { .notes-open { padding-right: var(--pad-w); } .notes-open .top { margin-right: calc(-1 * var(--pad-w)); } .pad { top: calc(var(--top) + 1px); } .keyboard .pad { padding-top: 0; }
+  .notes-open.pad-crowds .reader { grid-template-columns: minmax(0, 720px); justify-content: center; } .notes-open.pad-crowds .side { display: none; } .notes-open.pad-crowds .toc-mobile { display: block; } }
+@media (max-width: 47.5em), (max-height: 29.9375em) { .pad { box-shadow: var(--shadow); } .notes-open .scrim { display: block; opacity: 1; } @starting-style { .notes-open .scrim { opacity: 0; } } }
+@media (max-width: 73.6875em) { .ai { box-shadow: var(--shadow); } .ai-open .scrim { display: block; opacity: 1; } @starting-style { .ai-open .scrim { opacity: 0; } } .search-btn span, .search-btn kbd { display: none; } .search-btn { border-color: transparent; background: none; padding: 0 10px; } }
 .bar > :not(.nav) { flex: none; }
 @media (max-width: 62.5em) { .reader { grid-template-columns: minmax(0, 720px); justify-content: center; } .side { display: none; } .toc-mobile { display: block; } }
 .toc-mobile { margin-bottom: 26px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--sheet); } .toc-mobile > .dis-btn { padding: 9px 14px; min-height: 46px; font-weight: 600; line-height: 1.3; } .toc-mobile > .dis-body .toc { padding: 4px 6px 8px; border-top: 1px solid var(--line); max-height: 60svh; overflow: auto; }
@@ -449,7 +464,7 @@ dialog.box[open], dialog.box[open]::backdrop { opacity: 1; } dialog.box[open] { 
   .q { padding: 16px; } .match-row { grid-template-columns: minmax(0, 1fr); } .match-row .fix { grid-column: 1; }
   .parts { grid-template-columns: auto auto minmax(0, 1fr); } .part { row-gap: 5px; margin-bottom: 4px; } .part > :first-child { grid-column: 1 / -1; } .part .num-box { grid-column: 1 / -1; margin: 0; } .part > .fix { grid-column: 2 / -1; margin: 0; } .segmented { display: flex; } .segmented button { flex: 1; padding: 5px 6px; text-align: center; font-size: .9375rem; } .segmented .count { position: absolute; top: 1px; right: 5px; margin: 0; font-size: .75rem; line-height: 1.4; } /* in the corner: beside the word, the four tabs would need a second line */
   .setup > .field, .setup > .field:first-child { flex: 1 1 calc(50% - 7px); } .paper .btn { flex: 1 1 auto; } .exam-bar { gap: 12px; padding-left: 14px; font-size: .9375rem; } .sum { font-size: 1.1875rem; }
-  .toast { bottom: calc(var(--tabs) + 14px); } .flash-side { min-height: 230px; padding: 22px; } :is(.ai, .pad) { border-left: 0; padding-left: env(safe-area-inset-left); } input, textarea { font-size: max(16px, 1rem) !important; } .finder { margin-top: 10px; }
+  .toast { bottom: calc(var(--tabs) + 14px); } .flash-side { min-height: 230px; padding: 22px; } :is(.ai, .pad) { border-left: 0; padding-left: env(safe-area-inset-left); } .pad { width: 100%; } .pad-grip { display: none; } input, textarea { font-size: max(16px, 1rem) !important; } .finder { margin-top: 10px; }
 }
 @media (max-width: 23.125em) { .tablewrap { padding-inline-end: 5px; } .flash-side { padding: 22px 14px; } .flash-side b { font-size: min(1.75rem, 7.2vw); } .segmented button { padding: 5px 2px; font-size: .8125rem; letter-spacing: -.01em; } .segmented .count { margin-left: 2px; } }
 @media (max-width: 19em) { .segmented .count { position: static; margin-left: 5px; } .tablewrap { overflow-x: auto; overflow-wrap: anywhere; } }        /* there the tabs take two lines, and the corner is far from the word */
@@ -471,7 +486,7 @@ dialog.box[open], dialog.box[open]::backdrop { opacity: 1; } dialog.box[open] { 
   @container desk (max-width: 62.5em) { .desk-opts { display: flex; visibility: hidden; transition: opacity .13s, transform .18s var(--ease), visibility 0s .18s; } .desk-opts.open { visibility: visible; transition-delay: 0s; } } .desk-answers { display: flex; visibility: hidden; transition: transform .28s var(--ease), visibility 0s .28s; } .answers-open .desk-answers { visibility: visible; transition-delay: 0s; }
   :is(.ai, .pad) { display: flex; visibility: hidden; transition: transform .28s var(--ease), visibility 0s .28s; } .ai-open .ai, .notes-open .pad { visibility: visible; transition-delay: 0s; }
   :is(.ai-open, .notes-open) :is(.ask-btn, .pad-btn) { display: inline-flex; visibility: hidden; transition: opacity .2s, transform .24s var(--ease), visibility 0s .24s; }
-  .scrim { display: block; visibility: hidden; transition: opacity .25s, visibility 0s .25s; } @media (max-width: 73.6875em) { :is(.ai-open, .notes-open) .scrim { visibility: visible; transition-delay: 0s; } }
+  .scrim { display: block; visibility: hidden; transition: opacity .25s, visibility 0s .25s; } @media (max-width: 73.6875em) { .ai-open .scrim { visibility: visible; transition-delay: 0s; } } @media (max-width: 47.5em), (max-height: 29.9375em) { .notes-open .scrim { visibility: visible; transition-delay: 0s; } }
 }
 @media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } *, ::before, ::after { transition-duration: .01ms !important; animation-duration: .01ms !important; } }
 /* ---------- Windows high contrast: the system picks the colours and drops every background, so what was only a background gets a line ---------- */

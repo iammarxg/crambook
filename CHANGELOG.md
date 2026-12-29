@@ -5,7 +5,7 @@ the user about these lines, so write them in plain words.
 
 ## 10 (2026-12-29)
 
-- Students have notes: a "Notes" button opens a panel beside the page, with a sheet to type on and to draw on with a pen, a finger or the mouse, in four colours, with an eraser and undo. Each topic has its own note, all other pages share one, and notes stay in the browser.
+- Students have notes: a "Notes" button opens a panel beside the page, which moves over so nothing of it is covered (on a phone the panel fills the screen), with a sheet to type on and to draw on with a pen, a finger or the mouse, in four colours, with an eraser and undo. Drag its edge to make the panel wider, and zoom the sheet with the buttons, Ctrl and the wheel, or two fingers. Each topic has its own note, all other pages share one, and notes stay in the browser.
 
 ## 9 (2026-12-25)
 

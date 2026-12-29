@@ -1,10 +1,11 @@
 // Everything that talks to the AI, and the chat panel.
-import { h, icon, md, inline, store, plain, number, touch, roomy, photoData, plural, turn, rtl, $, $$ } from './util.js';
+import { h, icon, md, inline, store, plain, number, touch, roomy, photoData, plural, turn, rtl, $ } from './util.js';
 import { floor } from './keyboard.js';
 import { joined } from './ink.js';
 import { menuButton, dialog, toast, confirmBox, select, field, toggle } from './ui.js';
 import { course, exams, mine } from './data.js';
-import { enter, glide, show, stretch } from './motion.js';
+import { enter, show } from './motion.js';
+import { sidePanel } from './side.js';
 
 // mode: 'off' no AI anywhere, 'shared' one key on the server, 'own' every student uses their own key (settings.json, through build.mjs)
 export const ai = { mode: $('meta[name=ai]')?.content || 'shared', on: false, vision: false, rooms: false, problem: '' };
@@ -75,7 +76,7 @@ export const writeQuestions = async body => (own ? await ownTask('quiz', body) :
 /* ---------- the panel ---------- */
 let page = () => ({ page: '', context: '' });       // main.js tells us what the student is looking at
 export const setPage = fn => { page = fn; };
-const panel = $('#ai'), scrim = $('#scrim');
+const panel = $('#ai'), side = sidePanel(panel, 'ai');
 const log = h('div.ai-log', { role: 'log' });
 const input = h('textarea', { rows: 1, 'aria-label': 'Your question', placeholder: 'Ask about the course', dir: 'auto' });
 const sendBtn = h('button.send', { type: 'submit', 'aria-label': 'Send' }, icon('send'), icon('stop'));
@@ -107,31 +108,13 @@ panel.append(h('div.ai-head', h('h2', 'Ask AI'), h('button.icon-btn', { 'aria-la
 export function openAI(focus = true) {
   attach.hidden = !ai.vision || !!room;
   if (own && !own.key) { if (!$('.key-form', log)) keyForm(); } else if (!log.childElementCount) empty();
-  dock(true); panel.inert = false; cover(!roomy());
-  $$('[data-ai-toggle]').forEach(b => b.setAttribute('aria-expanded', 'true'));
+  side.show();
   const ready = setupAI();                                                           // asks again after a bad connection
   if (focus && !touch()) setTimeout(() => ready.then(() => { if (ai.on && !panel.inert) input.focus({ preventScroll: true }); }), 60);
   else if (!roomy()) panel.focus({ preventScroll: true });
 }
-// where the panel lies over the page, nothing behind it can be reached with Tab or by a screen reader
-let covered = [];
-function cover(on) {
-  for (const el of covered) el.inert = false;
-  covered = on ? [...document.body.children].filter(el => ![panel, scrim, bar, $('#toast')].includes(el) && !el.inert && !el.matches('dialog, [popover], script')) : [];
-  for (const el of covered) el.inert = true;
-}
-matchMedia('(min-width: 73.75em)').addEventListener('change', () => cover(document.body.classList.contains('ai-open') && !roomy()));
-// the page makes room for the panel: its columns slide over instead of jumping
-const dock = on => { if (document.body.classList.contains('ai-open') === on) return; const change = () => document.body.classList.toggle('ai-open', on); !roomy() ? change() : stretch($('.progress'), () => glide([...$('.bar').children, ...($('.reader') ? $('.reader').children : $('#main').children)], change)); };
-export function closeAI() {
-  const inside = panel.contains(document.activeElement), toggles = $$('[data-ai-toggle]');
-  dock(false); panel.inert = true; cover(false); toggles.forEach(b => b.setAttribute('aria-expanded', 'false'));
-  if (inside) toggles.find(b => b.getClientRects().length)?.focus({ preventScroll: true });            // someone with a keyboard goes on from the button
-}
-export const toggleAI = () => (document.body.classList.contains('ai-open') ? closeAI() : openAI());
-scrim.addEventListener('click', closeAI);
-panel.tabIndex = -1; panel.addEventListener('keydown', e => { if (e.key === 'Escape') closeAI(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && (covered.length || (document.activeElement === document.body && document.body.classList.contains('ai-open'))) && !$('dialog[open]')) closeAI(); });
+export const closeAI = () => side.hide();
+export const toggleAI = () => (side.open ? closeAI() : openAI());
 
 function empty() {
   if (own && !own.key) return keyForm();

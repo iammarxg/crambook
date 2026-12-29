@@ -11,7 +11,7 @@
   --code: #1b2030; --code-ink: #e6e9f2; --shadow: 0 18px 44px -18px rgb(28 33 48 / .32), 0 2px 6px rgb(28 33 48 / .06);
   --font: 'Atkinson Next', 'Segoe UI', 'Noto Sans Arabic', 'Geeza Pro', Tahoma, sans-serif; --mono: 'Atkinson Mono', ui-monospace, Consolas, monospace;
   --turn: cubic-bezier(.3, 1.35, .55, 1); --ease: cubic-bezier(.2, .7, .2, 1); --follow: cubic-bezier(.22, 1, .36, 1);
-  --bar: 60px; --top: var(--bar); --ai: 420px;
+  --bar: 60px; --top: var(--bar); --ai: 420px; --pad-w: var(--ai);
   --pad: 24px; --left: max(var(--pad), env(safe-area-inset-left)); --right: max(var(--pad), env(safe-area-inset-right)); /* clear of the notch when a phone is on its side */
   --tabs: 0px; --low: calc(env(safe-area-inset-bottom) + min(8px, env(safe-area-inset-bottom)));   /* where Safari's small address pill floats */
   color-scheme: light;
@@ -176,8 +176,9 @@ code, kbd { font-family: var(--mono); font-size: .92em; }
 .search-btn kbd { margin-left: 14px; font-size: .8125rem; padding: 1px 6px; border-radius: 5px; background: var(--well); } .search-btn kbd::after { content: attr(data-keys); }
 .theme .i { grid-area: 1 / 1; transition: transform .35s var(--ease), opacity .2s; }
 [data-theme='light'] .theme .i-sun, [data-theme='dark'] .theme .i-moon { opacity: 0; transform: rotate(-70deg) scale(.6); }
-.ask-btn { position: fixed; z-index: 29; right: max(24px, env(safe-area-inset-right)); bottom: calc(24px + var(--low)); min-height: 50px; padding: 8px 20px 8px 16px; border-radius: 15px; font-size: 1.0625rem; box-shadow: var(--shadow); transition: background-color .15s, border-color .15s, opacity .2s, transform .24s var(--ease), display .24s allow-discrete; }
-.ai-open .ask-btn { display: none; opacity: 0; transform: translateY(10px) scale(.96); } @starting-style { body:not(.ai-open) .ask-btn { opacity: 0; transform: translateY(10px) scale(.96); } } :root:not([data-ready]) .ask-btn { transition: none; }
+:is(.ask-btn, .pad-btn) { position: fixed; z-index: 29; right: max(24px, env(safe-area-inset-right)); bottom: calc(24px + var(--low)); min-height: 50px; padding: 8px 20px 8px 16px; border-radius: 15px; font-size: 1.0625rem; box-shadow: var(--shadow); transition: background-color .15s, border-color .15s, opacity .2s, transform .24s var(--ease), display .24s allow-discrete; }
+body:has(.ask-btn) .pad-btn { bottom: calc(86px + var(--low)); }
+:is(.ai-open, .notes-open) :is(.ask-btn, .pad-btn) { display: none; opacity: 0; transform: translateY(10px) scale(.96); } @starting-style { body:not(.ai-open, .notes-open) :is(.ask-btn, .pad-btn) { opacity: 0; transform: translateY(10px) scale(.96); } } :root:not([data-ready]) :is(.ask-btn, .pad-btn) { transition: none; }
 /* progress under the menu, on the home page: each chapter is as wide as its marks */
 :root[data-page='home'] { --top: calc(var(--bar) + 32px); } :root:not([data-page='home']) .progress { height: 0; opacity: 0; visibility: hidden; }
 [data-ready] .progress { transition: height .24s var(--ease), opacity .2s, visibility .24s; }
@@ -375,8 +376,8 @@ html:has(.desk) { overflow: hidden; scrollbar-gutter: auto; }
 
 
 /* ---------- AI panel ---------- */
-.ai:focus { outline: none; } .ai { position: fixed; z-index: 50; top: 0; right: 0; bottom: 0; width: var(--ai); max-width: 100%; display: none; flex-direction: column; padding-right: env(safe-area-inset-right); background: var(--sheet); border-left: 1px solid var(--line); transform: translateX(102%); transition: transform .28s var(--ease), display .28s allow-discrete; } .ai-open .ai { display: flex; transform: none; } @starting-style { .ai-open .ai { transform: translateX(102%); } }
-.ai-head { display: flex; align-items: center; gap: 2px; height: var(--top); padding: 0 10px 0 20px; border-bottom: 1px solid var(--line); } .ai-head h2 { font-size: 1.125rem; margin-right: auto; } .ai-head .menu { left: auto; right: -40px; }
+:is(.ai, .pad):focus { outline: none; } :is(.ai, .pad) { position: fixed; z-index: 50; top: 0; right: 0; bottom: 0; width: var(--ai); max-width: 100%; display: none; flex-direction: column; padding-right: env(safe-area-inset-right); background: var(--sheet); border-left: 1px solid var(--line); transform: translateX(102%); transition: transform .28s var(--ease), display .28s allow-discrete; } .ai-open .ai, .notes-open .pad { display: flex; transform: none; } @starting-style { .ai-open .ai, .notes-open .pad { transform: translateX(102%); } }
+:is(.ai-head, .pad-head) { display: flex; align-items: center; gap: 2px; height: var(--top); padding: 0 10px 0 20px; border-bottom: 1px solid var(--line); } :is(.ai-head, .pad-head) h2 { font-size: 1.125rem; margin-right: auto; } .ai-head .menu { left: auto; right: -40px; }
 .key-form { justify-items: start; } .key-form :is(.field, .select, .key-in) { width: 100%; } .key-form .key-in { min-height: 44px; margin: 0; padding: 8px 12px; font-weight: 500; }
 .room { display: flex; align-items: center; gap: 12px; padding: 7px 20px; background: var(--pen-soft); font-size: .9375rem; } .room b { font-family: var(--mono); letter-spacing: .06em; font-size: 1.0625rem; } .room .link { margin-left: auto; }
 .ai-log { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 18px 20px; } .ai-empty { display: grid; gap: 10px; } .ai-empty > p:first-child { margin-bottom: 6px; } .suggest { padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: 11px; line-height: 1.4; transition: border-color .15s, background .15s; } @media (hover: hover) { .suggest:hover { border-color: var(--pen); background: var(--pen-soft); } }
@@ -390,6 +391,30 @@ html:has(.desk) { overflow: hidden; scrollbar-gutter: auto; }
 
 .selbar.on { opacity: 1; visibility: visible; transform: none; transition: opacity .14s, transform .18s var(--ease); }
 .thumb { animation: pop .2s var(--ease); } @keyframes pop { from { opacity: 0; transform: scale(.85); } }
+
+/* ---------- notes panel (notepad.js): one sheet, the drawing lies over the text ---------- */
+.pad-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 14px 0; }
+.pad-tools .segmented { display: inline-flex; flex-wrap: nowrap; } .pad-tools .segmented button { flex: none; display: grid; place-items: center; width: 42px; padding: 0; }
+.pad-tools .dots-row { transition: opacity .18s; } .pad-tools .dots-row.off { opacity: .35; } .pad-steps { display: flex; margin-left: auto; }
+.pad { width: var(--pad-w); container-type: inline-size; }                       /* its tools shrink when it is narrow, however wide the window is */
+/* the left edge drags the panel wider */
+.pad-grip { position: absolute; z-index: 2; left: 0; top: 0; bottom: 0; width: 12px; cursor: col-resize; touch-action: none; outline: none; }
+.pad-grip::after { content: ''; position: absolute; left: 3px; top: calc(50% - 24px); width: 4px; height: 48px; border-radius: 2px; background: var(--line-strong); transition: background .15s, top .15s, height .15s; }
+.pad-grip:is(.held, :focus-visible)::after { top: 0; height: 100%; background: var(--pen); } @media (hover: hover) { .pad-grip:hover::after { background: var(--pen); } }
+.pad-row { display: flex; align-items: center; gap: 10px; margin: 8px 14px 0 16px; } .pad-about { flex: 1; font-size: .9375rem; font-weight: 600; color: var(--muted); }
+.pad-zoom { display: flex; align-items: center; } .pad-zoom .icon-btn { width: 32px; height: 32px; } .pad-level { min-width: 4.2em; min-height: 32px; border-radius: 8px; text-align: center; font-size: .875rem; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; } @media (hover: hover) { .pad-level:hover { background: var(--well); color: var(--ink); } }
+/* the note box stays where it is, and the sheet in it is zoomed and scrolled. touch-action: two fingers zoom the sheet and not the whole page */
+.pad-body { flex: 1 1 0; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; touch-action: pan-x pan-y; margin: 6px 14px max(14px, env(safe-area-inset-bottom)); border: 1px solid var(--line-strong); border-radius: 12px; background: var(--bg); transition: border-color .15s, box-shadow .15s; }
+.pad-body:focus-within { border-color: var(--pen); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pen) 22%, transparent); }
+.pad-sizer { position: relative; overflow: clip; }
+.pad-paper { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.pad-paper textarea, .pad-mirror { position: absolute; left: 0; top: 0; padding: 12px 14px; font: inherit; line-height: 1.6; white-space: pre-wrap; overflow-wrap: break-word; }
+.pad-paper textarea { height: 100%; resize: none; overflow: hidden; border: 0; border-radius: 12px; background: none; box-shadow: none; }
+.pad-paper textarea:focus-visible { outline: none; }                                /* the box around it shows that */
+.pad-mirror { visibility: hidden; pointer-events: none; }
+.pad-ink { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; }
+.pad-paper:is([data-tool='pen'], [data-tool='eraser']) .pad-ink { pointer-events: auto; touch-action: none; cursor: crosshair; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+@container (max-width: 26em) { .pad-tools { gap: 8px 6px; padding-inline: 10px; } .pad-tools .segmented button { width: 36px; } .pad-tools .dot { width: 28px; } .pad-steps .icon-btn { width: 36px; } }
 
 /* ---------- dialogs ---------- */
 dialog.box { position: fixed; inset: 0; z-index: 80; width: min(440px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--sheet); color: var(--ink); box-shadow: var(--shadow); } dialog.box::backdrop { background: rgb(12 14 20 / .45); } /* opens and closes: both ways */
@@ -407,10 +432,10 @@ dialog.box[open], dialog.box[open]::backdrop { opacity: 1; } dialog.box[open] { 
 
 /* ---------- the on-screen keyboard (keyboard.js) ----------
    Fixed things are pushed into the part that can be seen. The AI panel itself stays full height, so the page never shows through behind Safari's address pill. */
-.keyboard :is(.tabbar, .ask-btn) { display: none !important; } .keyboard body { padding-bottom: calc(var(--covered) + 24px); } .keyboard .toast { bottom: calc(var(--covered) + 14px); } .keyboard .desk { bottom: var(--covered); } .keyboard .desk-in { grid-template-rows: calc(var(--bar) + 1px) minmax(0, 1fr) auto; }
-.keyboard .ai { padding-top: var(--seen-top); padding-bottom: var(--covered); } .keyboard .ai-form { padding-bottom: 14px; } .keyboard .ai .fine { display: none; } .keyboard .ai-row textarea { max-height: calc(var(--seen) * .4); }
+.keyboard :is(.tabbar, .ask-btn, .pad-btn) { display: none !important; } .keyboard body { padding-bottom: calc(var(--covered) + 24px); } .keyboard .toast { bottom: calc(var(--covered) + 14px); } .keyboard .desk { bottom: var(--covered); } .keyboard .desk-in { grid-template-rows: calc(var(--bar) + 1px) minmax(0, 1fr) auto; }
+.keyboard :is(.ai, .pad) { padding-top: var(--seen-top); padding-bottom: var(--covered); } .keyboard .ai-form { padding-bottom: 14px; } .keyboard .ai .fine { display: none; } .keyboard .ai-row textarea { max-height: calc(var(--seen) * .4); }
 /* a phone on its side: only what is being typed, and the button that sends it */
-.squeezed .top { position: static; } .squeezed .ai-log { padding-block: 0; min-height: 0; } .squeezed .ai-empty { margin-block: 0; } .squeezed textarea::-webkit-scrollbar { display: none; } .squeezed .desk-scroll::-webkit-scrollbar { display: none; } .squeezed :is(.desk-left, .desk-tools, .desk-right, .ai-head, .room) { display: none !important; } .keyboard.squeezed .desk-in { grid-template-rows: 0 minmax(0, 1fr) 0; } .keyboard.squeezed .ai-form { padding-block: 4px 12px; border-top: 0; } .squeezed .thumbs, .squeezed .ai-quote, .squeezed .ai:has(.key-form) .ai-form { display: none; }
+.squeezed .top { position: static; } .squeezed .ai-log { padding-block: 0; min-height: 0; } .squeezed .ai-empty { margin-block: 0; } .squeezed textarea::-webkit-scrollbar { display: none; } .squeezed .desk-scroll::-webkit-scrollbar { display: none; } .squeezed :is(.desk-left, .desk-tools, .desk-right, .ai-head, .pad-head, .pad-tools, .pad-row, .room) { display: none !important; } .keyboard.squeezed .desk-in { grid-template-rows: 0 minmax(0, 1fr) 0; } .keyboard.squeezed .ai-form { padding-block: 4px 12px; border-top: 0; } .squeezed .thumbs, .squeezed .ai-quote, .squeezed .ai:has(.key-form) .ai-form { display: none; }
 .keyboard dialog.box { margin-top: calc(var(--seen-top) + 8px); margin-bottom: auto; max-height: calc(var(--seen) - 22px); } .keyboard .finder ul { max-height: calc(var(--seen) - 84px); }
 
 /* ---------- the whole page at once (dark mode) ---------- */
@@ -420,8 +445,12 @@ dialog.box[open], dialog.box[open]::backdrop { opacity: 1; } dialog.box[open] { 
 
 /* ---------- sizes ----------
    In em, so larger text in the browser's settings gets the layout for a narrower screen. roomy() in util.js is the same as the first one. */
-@media (min-width: 73.75em) { .ai-open { padding-right: var(--ai); } .ai-open .desk { right: var(--ai); } .ai-open .top { margin-right: calc(-1 * var(--ai)); padding-right: var(--ai); } /* the bar goes on under the panel, so its line never gets shorter at once */ .ai-open .search-btn span, .ai-open .search-btn kbd { display: none; } }
+@media (min-width: 73.75em) { .ai-open { padding-right: var(--ai); } .ai-open .desk { right: var(--ai); } .ai-open .top { margin-right: calc(-1 * var(--ai)); padding-right: var(--ai); } /* the bar goes on under the panel, so its line never gets shorter at once */ .ai-open .search-btn :is(span, kbd) { display: none; } }
 @media (min-width: 73.75em) and (max-width: 97.5em) { .ai-open .reader { grid-template-columns: minmax(0, 720px); justify-content: center; } .ai-open .side { display: none; } .ai-open .toc-mobile { display: block; } }
+/* the notes, the same sizes as in notepad.js: with room for both, the page moves over and nothing of it is covered */
+@media (min-width: 47.5625em) and (min-height: 30em) { .notes-open { padding-right: var(--pad-w); } .notes-open .top { margin-right: calc(-1 * var(--pad-w)); } .pad { top: calc(var(--top) + 1px); } .keyboard .pad { padding-top: 0; }
+  .notes-open.pad-crowds .reader { grid-template-columns: minmax(0, 720px); justify-content: center; } .notes-open.pad-crowds .side { display: none; } .notes-open.pad-crowds .toc-mobile { display: block; } }
+@media (max-width: 47.5em), (max-height: 29.9375em) { .pad { box-shadow: var(--shadow); } .notes-open .scrim { display: block; opacity: 1; } @starting-style { .notes-open .scrim { opacity: 0; } } }
 @media (max-width: 73.6875em) { .ai { box-shadow: var(--shadow); } .ai-open .scrim { display: block; opacity: 1; } @starting-style { .ai-open .scrim { opacity: 0; } } .search-btn span, .search-btn kbd { display: none; } .search-btn { border-color: transparent; background: none; padding: 0 10px; } }
 .bar > :not(.nav) { flex: none; } .bar > .filter { flex: 0 1 auto; }
 /* little room beside the pages: the word Final, the funnel and some space go first, so the filter can always say what it shows */
@@ -436,14 +465,15 @@ dialog.box[open], dialog.box[open]::backdrop { opacity: 1; } dialog.box[open] { 
   body { padding-bottom: var(--tabs); }
   .top { background: var(--bg); backdrop-filter: none; } /* solid, so Safari joins it to the clock area instead of blurring the page there */
   .bar { padding-right: max(8px, env(safe-area-inset-right)); } .nav, .ask-btn { display: none; }
-  main { padding-top: 26px; padding-bottom: 48px; }
+  main { padding-top: 26px; padding-bottom: 76px; }
+  body:has(.ask-btn) .pad-btn, .pad-btn { right: max(12px, env(safe-area-inset-right)); bottom: calc(var(--tabs) + 12px); width: 48px; min-height: 48px; padding: 0; border-radius: 50%; } .pad-btn span { display: none; }
   .tabbar { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; height: var(--tabs); display: flex; padding: 0 max(4px, env(safe-area-inset-right)) var(--low) max(4px, env(safe-area-inset-left)); background: var(--sheet); border-top: 1px solid var(--line); } .tabbar .nav-mark { top: -1px; bottom: auto; border-radius: 0 0 3px 3px; } .tabbar > :not(.nav-mark) { flex: 1; min-width: 0; display: grid; justify-items: center; align-content: center; gap: 3px; color: var(--muted); text-decoration: none; font-size: min(.8125rem, 4.1vw); font-weight: 600; line-height: 1.2; transition: color .15s; } .tabbar [aria-current] { color: var(--pen); }
   .progress { gap: 12px; }
   .home-go .btn { flex: 1 1 100%; } .home-topics { margin-top: 40px; } .chapter-head { padding: 16px 14px 14px; gap: 2px 12px; } .topics li { padding-inline: 12px 14px; } .topics .tickbox { margin-inline-end: 4px; align-self: start; } .topics a { flex-wrap: wrap; } .topic-line { flex: 1 1 100%; } .topic-tags { display: flex; gap: 14px; } .strip-said { font-size: 1.0625rem; }
   .q { padding: 16px; } .match-row { grid-template-columns: minmax(0, 1fr); } .match-row .fix { grid-column: 1; }
   .parts { grid-template-columns: auto auto minmax(0, 1fr); } .part { row-gap: 5px; margin-bottom: 4px; } .part > :first-child { grid-column: 1 / -1; } .part .num-box { grid-column: 1 / -1; margin: 0; } .part > .fix { grid-column: 2 / -1; margin: 0; } .segmented { display: flex; } .segmented button { flex: 1; padding: 5px 6px; text-align: center; font-size: .9375rem; } .segmented .count { position: absolute; top: 1px; right: 5px; margin: 0; font-size: .75rem; line-height: 1.4; } /* in the corner: beside the word, the four tabs would need a second line */
   .setup > .field, .setup > .field:first-child { flex: 1 1 calc(50% - 7px); } .paper .btn { flex: 1 1 auto; } .exam-bar { gap: 12px; padding-left: 14px; font-size: .9375rem; } .sum { font-size: 1.1875rem; }
-  .toast { bottom: calc(var(--tabs) + 14px); } .flash-side { min-height: 230px; padding: 22px; } .ai { border-left: 0; padding-left: env(safe-area-inset-left); } input, textarea { font-size: max(16px, 1rem) !important; } .finder { margin-top: 10px; }
+  .toast { bottom: calc(var(--tabs) + 14px); } .flash-side { min-height: 230px; padding: 22px; } :is(.ai, .pad) { border-left: 0; padding-left: env(safe-area-inset-left); } .pad { width: 100%; } .pad-grip { display: none; } input, textarea { font-size: max(16px, 1rem) !important; } .finder { margin-top: 10px; }
 }
 @media (max-width: 23.125em) { .tablewrap { padding-inline-end: 5px; } .flash-side { padding: 22px 14px; } .flash-side b { font-size: min(1.75rem, 7.2vw); } .segmented button { padding: 5px 2px; font-size: .8125rem; letter-spacing: -.01em; } .segmented .count { margin-left: 2px; } }
 @media (max-width: 19em) { .segmented .count { position: static; margin-left: 5px; } .tablewrap { overflow-x: auto; overflow-wrap: anywhere; } }        /* there the tabs take two lines, and the corner is far from the word */
@@ -472,9 +502,9 @@ dialog.box[open], dialog.box[open]::backdrop { opacity: 1; } dialog.box[open] { 
   html { overflow-x: clip; }        /* the closed menus are still as wide as their rows */
   .menu { display: block; visibility: hidden; transition: opacity .13s, transform .18s var(--ease), visibility 0s .18s, max-height 0s .18s; } .select:not(.open) > .menu { max-height: 0 !important; } .select.open > .menu { visibility: visible; transition-delay: 0s; }
   @container desk (max-width: 62.5em) { .desk-opts { display: flex; visibility: hidden; transition: opacity .13s, transform .18s var(--ease), visibility 0s .18s; } .desk-opts.open { visibility: visible; transition-delay: 0s; } } .desk-answers { display: flex; visibility: hidden; transition: transform .28s var(--ease), visibility 0s .28s; } .answers-open .desk-answers { visibility: visible; transition-delay: 0s; }
-  .ai { display: flex; visibility: hidden; transition: transform .28s var(--ease), visibility 0s .28s; } .ai-open .ai { visibility: visible; transition-delay: 0s; }
-  .ai-open .ask-btn { display: inline-flex; visibility: hidden; transition: opacity .2s, transform .24s var(--ease), visibility 0s .24s; }
-  .scrim { display: block; visibility: hidden; transition: opacity .25s, visibility 0s .25s; } @media (max-width: 73.6875em) { .ai-open .scrim { visibility: visible; transition-delay: 0s; } }
+  :is(.ai, .pad) { display: flex; visibility: hidden; transition: transform .28s var(--ease), visibility 0s .28s; } .ai-open .ai, .notes-open .pad { visibility: visible; transition-delay: 0s; }
+  :is(.ai-open, .notes-open) :is(.ask-btn, .pad-btn) { display: inline-flex; visibility: hidden; transition: opacity .2s, transform .24s var(--ease), visibility 0s .24s; }
+  .scrim { display: block; visibility: hidden; transition: opacity .25s, visibility 0s .25s; } @media (max-width: 73.6875em) { .ai-open .scrim { visibility: visible; transition-delay: 0s; } } @media (max-width: 47.5em), (max-height: 29.9375em) { .notes-open .scrim { visibility: visible; transition-delay: 0s; } }
 }
 @media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } *, ::before, ::after { transition-duration: .01ms !important; animation-duration: .01ms !important; } }
 /* ---------- Windows high contrast: the system picks the colours and drops every background, so what was only a background gets a line ---------- */
@@ -493,7 +523,7 @@ main .written { display: none; }
 @media print {
   .typed-text { outline: 0 !important; }
   main .written { display: block; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid #bbb; border-radius: 9px; padding: 10px 12px; margin: 8px 0; } textarea:has(+ .written) { display: none !important; } .q:has(.written) { break-inside: auto; }
-  .skip, .top, .tabbar, .ask-btn, .ai, .scrim, .selbar, .toast, .lead, .side, .toc-mobile, .quick, .sheet-tools, .segmented, .setup, .dots, .row, .first-tip, .back, .like, .exam-bar, .topic-foot, .copy, main .btn, .tickbox { display: none !important; }
+  .skip, .top, .tabbar, .ask-btn, .pad-btn, .ai, .pad, .scrim, .selbar, .toast, .lead, .side, .toc-mobile, .quick, .sheet-tools, .segmented, .setup, .dots, .row, .first-tip, .back, .like, .exam-bar, .topic-foot, .copy, main .btn, .tickbox { display: none !important; }
   *, ::before, ::after { transition: none !important; animation: none !important; }
   html, body { background: #fff; } body { padding: 0 !important; font-size: 10.5pt; } main { max-width: none; padding: 0; } .reader { display: block; } .topic { max-width: none; }
   mark { -webkit-print-color-adjust: exact; print-color-adjust: exact; } .code:not(.blanks), .code i, .codehead { background: none; color: #16181d; } .code:not(.blanks) { border: 1px solid #bbb; } .code pre { white-space: pre-wrap; }

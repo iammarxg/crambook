@@ -1,6 +1,8 @@
-import { h, fill, icon, $, $$, plain, go, number, turn, roomy } from './util.js';
+import { h, fill, icon, $, $$, plain, go, number, turn } from './util.js';
 import { course, chapters, topics, ordered, chapterOf, isLearned, marksOf, learnedMarks, totalMarks, narrowed, within, round, LEVELS } from './data.js';
-import { ai, setupAI, toggleAI, closeAI, setPage, askPlain, joinLink } from './ai.js';
+import { ai, setupAI, toggleAI, setPage, askPlain, joinLink } from './ai.js';
+import { uncover } from './side.js';
+import { togglePad, turnNote, setNotePlace } from './notepad.js';
 import { toast } from './ui.js';
 import { home } from './home.js';
 import { enter, grow, light, roll, together } from './motion.js';
@@ -31,6 +33,8 @@ $('#top').append(h('div.bar',
   themeBtn));
 // always at the bottom right: floating on a computer, the last button of the tab bar on a phone
 if (ai.mode !== 'off') $('#tabbar').after(h('button.btn.ask-btn', { 'data-ai-toggle': '', 'aria-expanded': 'false', 'aria-controls': 'ai', onclick: toggleAI }, icon('spark', 20), h('span', 'Ask AI')));
+// the notes button stands above it. On a phone it is a small round one above the tab bar
+$('#tabbar').after(h('button.btn.pad-btn', { 'data-notes-toggle': '', 'aria-label': 'Notes', 'aria-expanded': 'false', 'aria-controls': 'pad', onclick: togglePad }, icon('pen', 20), h('span', 'Notes')));
 // progress, under the menu on the home page: each chapter is as wide as its past-paper marks and fills up as you learn it
 const count = list => totalMarks ? [learnedMarks(list), list.reduce((sum, t) => sum + marksOf.get(t.id), 0)] : [list.filter(t => isLearned(t.id)).length, list.length];
 const unit = totalMarks ? 'marks' : 'topics', soFarNumber = h('b'), soFarRest = h('span'), soFar = h('span.progress-n', soFarNumber, soFarRest);
@@ -61,16 +65,16 @@ function route(first) {
   if (!first) $$('dialog[open]').forEach(d => d.close());                 // a box that was left open belongs to the page before
   // The same page with something else on it: the page changes itself, so what stays on screen can move. 'top' means it reads from the top again.
   const kept = !first && current?.name === view && current.update?.(parts);
-  if (kept) { document.title = `${current.title}, ${course.code} ${course.exam}`; if (kept === 'top') land(); place = null; return; }
-  if (!first && !roomy()) closeAI();                                       // before the new page is built: a paper switches the rest of the site off itself
+  if (kept) { document.title = `${current.title}, ${course.code} ${course.exam}`; if (kept === 'top') land(); place = null; turnNote(); return; }
+  if (!first) uncover();                                                   // before the new page is built: a paper switches the rest of the site off itself
   current?.leave?.();
   $$('[data-view]').forEach(a => (a.dataset.view === view ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'))); moveMark();
   main.className = 'view-' + view; document.documentElement.dataset.page = view; main.replaceChildren();
   current = Object.assign(VIEWS[view][1](main, parts) || {}, { name: view }); current.title ||= VIEWS[view][0];
-  document.title = `${current.title}, ${course.code} ${course.exam}`;
+  document.title = `${current.title}, ${course.code} ${course.exam}`; turnNote();
   if (first) { if (place) scrollTo(0, place); place = null; requestAnimationFrame(() => requestAnimationFrame(() => { document.documentElement.dataset.ready = ''; })); } else { land(); enter(main, { y: 8 }); }
 }
-function land() { scrollTo(0, place || 0); place = null; main.focus({ preventScroll: true }); if (!roomy()) closeAI(); }
+function land() { scrollTo(0, place || 0); place = null; main.focus({ preventScroll: true }); uncover(); }
 addEventListener('hashchange', () => route());
 addEventListener('unsaved', () => toast('This browser can’t save your progress any more: its storage for this site is full or switched off. Delete some old AI chats.'));
 addEventListener('progress', () => { paintProgress(); current?.progress?.(); });
@@ -79,6 +83,8 @@ addEventListener('narrow', () => current?.narrow?.());                    // the
 // On paper a text box can't scroll, so what was written in it is printed as text
 addEventListener('beforeprint', () => $$('main textarea').forEach(t => { if (t.value.trim()) t.after(h('div.written', { dir: 'auto' }, t.value)); }));
 addEventListener('afterprint', () => $$('main .written').forEach(el => el.remove()));
+
+setNotePlace(() => current?.note || { key: 'general', title: 'All other pages' });
 
 setPage(() => {
   let text = current?.context?.();
@@ -114,7 +120,7 @@ function finder() {
 }
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); finder(); return; }
-  if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea, [role=listbox], dialog, .ai')) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea, [role=listbox], dialog, .ai, .pad')) return;
   if (e.key === '/') { e.preventDefault(); finder(); return; }
   current?.key?.(e);
 });

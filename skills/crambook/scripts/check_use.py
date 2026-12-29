@@ -1,5 +1,6 @@
 """Uses the site like a student who is not careful, and checks that nothing is lost and nothing breaks: a paper that is left and
-opened again, a reload, Back, two tabs, a slow connection, the keyboard, Enter pressed twice, a new chat while an answer arrives.
+opened again, a reload, Back, two tabs, a slow connection, the keyboard, Enter pressed twice, a new chat while an answer arrives, a note that is
+typed and drawn on.
 It also fills in every answer the site shows and types it back: each one must be accepted. And text in Arabic or Hebrew must run from the right.
 
     pip install playwright && playwright install chromium webkit
@@ -222,6 +223,49 @@ async def main():
             if groups: await go(p, 'home'); await show(0); await nap(other, 150); test(await p.evaluate(HOME) == everything == await other.evaluate(HOME), '"All" does not bring every topic back', name)
             else: notes.add('The instructor named nothing in this course (named in course.js), so there is no filter to check')
             await c.close()
+        async def noting(name, engine):
+            """The notes: typed and drawn, kept after a reload, one for each topic."""
+            c = await context(engine, name); p = await c.new_page(); await go(p, topics[0])
+            area, drawn = p.locator('.pad textarea'), lambda: p.locator('.pad-ink path').count()
+            async def open_notes(): await p.click('.pad-btn'); await nap(p, 350)
+            async def drag(y):
+                b = await p.locator('.pad-paper').bounding_box(); await p.mouse.move(b['x'] + 40, b['y'] + y); await p.mouse.down(); await p.mouse.move(b['x'] + b['width'] - 40, b['y'] + y, steps=8); await p.mouse.up(); await nap(p, 100)
+            await open_notes(); await area.fill('a note to keep'); await p.click('.pad-tools [data-value=pen]'); await drag(160); await drag(240); test(await drawn() == 2, 'the pen does not draw on the note', f'{name}: {await drawn()} lines')
+            await p.click('.pad-tools [data-value=eraser]'); b = await p.locator('.pad-paper').bounding_box(); await p.mouse.click(b['x'] + b['width'] / 2, b['y'] + 240); await nap(p, 100); test(await drawn() == 1, 'the eraser does not take a line of the note away', name)
+            await p.click('.pad [aria-label="Undo the drawing"]'); test(await drawn() == 2, 'undo does not bring a rubbed out line back', name)
+            await p.click('.pad [aria-label="Clear the note"]'); test(await drawn() == 0 and await area.input_value() == '', 'a note is not cleared', name); await p.click('.pad [aria-label="Undo the drawing"]'); test(await drawn() == 2 and await area.input_value() == 'a note to keep', 'undo does not bring a cleared note back', name)
+            await p.reload(); await stand_in.until(p, READY); await open_notes(); test(await drawn() == 2 and await area.input_value() == 'a note to keep', 'a reload loses a note', name)
+            if len(topics) > 1:
+                await p.evaluate("x => { location.hash = '#/' + x; }", topics[1]); await nap(p, 350); test(await drawn() == 0 and await area.input_value() == '', 'another topic shows the note of the one before', name)
+                await p.go_back(); await nap(p, 350); test(await drawn() == 2 and await area.input_value() == 'a note to keep', 'a topic does not get its note back', name)
+            await area.focus() if await p.locator('.pad-paper[data-tool=type]').count() else await p.focus('.pad [aria-label="Close the notes"]'); await p.keyboard.press('Escape'); await nap(p, 350)
+            test(not await p.evaluate("document.body.classList.contains('notes-open')") and await p.evaluate(focus, '[data-notes-toggle]'), 'Escape does not close the notes, or the focus is lost', name)
+            await open_notes()
+            box = lambda s: p.locator(s).bounding_box()
+            WORDS = "(() => { const t = document.querySelector('.pad textarea'), s = getComputedStyle(t); return t.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight); })()"          # how wide a line of the text may be
+            line = lambda: box('.pad-ink path >> nth=0')
+            await p.click('.pad-tools [data-value=type]'); panel, sheet, first = await box('.pad'), await p.evaluate(WORDS), await line()
+            await p.focus('.pad-grip'); await p.keyboard.press('ArrowLeft'); await p.keyboard.press('ArrowLeft'); await nap(p, 300); wider = await box('.pad'); test(wider['width'] > panel['width'] + 60, 'the arrow keys do not make the notes wider', f"{name}: {panel['width']} became {wider['width']}")
+            g = await box('.pad-grip'); await p.mouse.move(g['x'] + 4, g['y'] + 300); await p.mouse.down(); await p.mouse.move(g['x'] - 96, g['y'] + 300, steps=6); await p.mouse.up(); await nap(p, 300); dragged = await box('.pad'); want = min(wider['width'] + 100, float(await p.get_attribute('.pad-grip', 'aria-valuemax'))); test(want > wider['width'] + 20 and abs(dragged['width'] - want) < 4, 'dragging the edge does not make the notes wider', f"{name}: {wider['width']} became {dragged['width']}")
+            now, page = await line(), await box('#main'); test(abs(now['width'] - first['width']) < 2 and abs(await p.evaluate(WORDS) - sheet) < 2, 'a wider panel moves the drawing or the text around it', name); test(page['x'] + page['width'] <= dragged['x'] + 1, 'the wider notes lie on the page', name)
+            await p.reload(); await stand_in.until(p, READY); await open_notes(); kept = await box('.pad'); test(abs(kept['width'] - dragged['width']) < 2, 'a reload forgets how wide the notes were', name)
+            first = await line(); await p.click('.pad [aria-label="Zoom in"]'); await p.click('.pad [aria-label="Zoom in"]'); await nap(p); big = await line(); test(abs(big['width'] / first['width'] - 1.5) < 0.05, 'zoom in does not make the drawing larger', f"{name}: {first['width']} became {big['width']}")
+            await p.click('.pad-tools [data-value=pen]'); n = await drawn(); v = await box('.pad-body'); x, y = v['x'] + 60, v['y'] + 90; await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + 90, y + 30, steps=6); await p.mouse.up(); await nap(p, 100); new = await box(f'.pad-ink path >> nth={n}'); test(abs(new['x'] - x) < 6 and abs(new['y'] - y) < 6, 'on a zoomed sheet the pen does not draw where the pointer is', f"{name}: {round(new['x'] - x)}, {round(new['y'] - y)}")
+            await p.click('.pad-level'); await nap(p); test(abs((await line())['width'] - first['width']) < 2 and await p.inner_text('.pad-level') == '100%', 'the zoom does not go back to 100%', name)
+            await p.mouse.move(v['x'] + 100, v['y'] + 100); await p.keyboard.down('Control'); await p.mouse.wheel(0, -100); await p.keyboard.up('Control'); await nap(p); test(await p.inner_text('.pad-level') != '100%', 'Ctrl and the wheel do not zoom the note', name); await p.click('.pad-level')
+            await p.focus('.pad-grip'); await p.keyboard.press('Home'); await nap(p, 300); widest, top, page = await box('.pad'), await box('.top'), await box('#main'); test(widest['y'] >= top['y'] + top['height'] - 1 and page['x'] + page['width'] <= widest['x'] + 1, 'the widest notes cover the page or the top bar', f"{name}: {page} beside {widest}")
+            await p.keyboard.press('Tab'); await p.focus('.pad-grip'); await p.keyboard.press('End'); await p.click('.pad [aria-label="Close the notes"]'); await nap(p, 300)
+            if has_ai:
+                await p.click('.ask-btn'); await nap(p, 300); test(not await p.locator('.pad-btn').is_visible(), 'the notes button lies on the AI panel', name)
+                await p.click('.ai-head [aria-label=Close]'); await nap(p, 300)
+            await p.set_viewport_size({'width': 1000, 'height': 760}); await nap(p, 300); await open_notes(); panel, page = await box('.pad'), await box('#main')
+            test(page['x'] + page['width'] <= panel['x'] + 1 and not await p.evaluate("document.querySelector('#main').inert") and not await p.locator('.scrim').is_visible(), 'on a narrower window the notes cover the page', f"{name}: the page ends at {page['x'] + page['width']}, the notes begin at {panel['x']}")
+            if len(topics) > 1: await p.evaluate("x => { location.hash = '#/' + x; }", topics[1]); await nap(p, 350); test(await p.locator('.pad').is_visible() and await p.evaluate("document.body.classList.contains('notes-open')"), 'the notes beside the page close when another topic is opened', name)
+            await p.click('.pad [aria-label="Close the notes"]'); await nap(p, 300)
+            await p.set_viewport_size({'width': 390, 'height': 760}); await nap(p, 300); await open_notes(); out = []
+            over = await p.evaluate("(() => { const e = document.querySelector('.pad'); return [...e.querySelectorAll('*')].filter(x => !x.closest('.pad-sizer') && x.getBoundingClientRect().right > innerWidth + 1).length; })()"); test(not over, 'on a phone a part of the notes is off the screen', name)
+            for _ in range(14): await p.keyboard.press('Tab'); out.append(await p.evaluate("!!document.activeElement.closest('#main, #top, #tabbar')"))
+            test(not any(out), 'with the notes over the page, Tab reaches what is behind them', name); await c.close()
 
         async def slow_start(name, engine):
             c = await context(engine, name); p = await c.new_page()
@@ -250,7 +294,7 @@ async def main():
             await c.close()
         jobs = []
         for name, e in engines:
-            jobs.append(marks(name, e))
+            jobs.append(marks(name, e)); jobs.append(noting(name, e))
             jobs += [moving(name, e), filtering(name, e), twice(name, e), two_tabs(name, e), slow_start(name, e), bad_line(name, e)] + ([practice(name, e), ticking(name, e)] if 'questions' in tabs else []) + [paper(name, e, r) for r in papers[:2]] + ([helper(name, e)] if has_ai else [])
         jobs.append(sides('chromium', engines[0][1])); part = -(-len(topics) // 4); jobs += [answers('chromium', engines[0][1], topics[i:i + part]) for i in range(0, len(topics), part)]
         gate = asyncio.Semaphore(6)

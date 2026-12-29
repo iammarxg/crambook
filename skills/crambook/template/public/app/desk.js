@@ -9,6 +9,7 @@ import { segmented, menuButton, disclosure, confirmBox, dialog, toast } from './
 import { course, originals, questionOf, topicOf, record } from './data.js';
 import { ai, setupAI, askAbout, toggleAI, closeAI, gradeAnswer } from './ai.js';
 import { solution } from './question.js';
+import { closePad } from './notepad.js';
 import { enter, grow } from './motion.js';
 import { seenFrom } from './keyboard.js';
 import { smooth, simplify, pack, unpack, shape, touches, rub, straight, pdf, withNames, applied } from './ink.js';
@@ -377,7 +378,7 @@ export function desk(root, paper) {
   const aiBtn = h('button.icon-btn.desk-ai', { 'data-ai-toggle': '', 'aria-expanded': 'false', 'aria-controls': 'ai', 'aria-label': 'Ask AI', title: 'Ask AI', hidden: ai.mode === 'off', onclick: () => { if (!roomy() || answersOpen()) showAnswers(false); toggleAI(); } }, icon('spark'));
   const aiFlip = () => { aiBtn.hidden = ai.mode === 'off'; };
   const inner = h('div.desk-in', h('div.desk-left', h('a.icon-btn', { href: '#/papers/originals', 'aria-label': 'All papers', title: 'All papers' }, icon('back')), h('b.clip', { dir: rtl(paper.title) }, paper.title), pages), h('div.desk-tools', tools, h('div.opts-spot', dotBtn, opts), h('div.steps-btns', undoBtn, redoBtn)), h('div.desk-right', any ? answersBtn : null, more, aiBtn), h('div.desk-paper', scroll, wet), answers);
-  const el = h('section.desk', { 'aria-label': paper.title }, inner), behind = [$('#top'), $('#main'), $('#tabbar'), $('.ask-btn')].filter(Boolean);
+  const el = h('section.desk', { 'aria-label': paper.title }, inner), behind = [$('#top'), $('#main'), $('#tabbar'), $('.ask-btn'), $('.pad-btn')].filter(Boolean);
   $('.desk-tools', inner).addEventListener('mousedown', e => { if (typing) e.preventDefault(); });           // the cursor stays in the text while its colour changes
   inner.addEventListener('pointerdown', e => { if (opts.classList.contains('open') && !e.target.closest('.opts-spot, .desk-tools .segmented')) options(false); }, true);
 
@@ -393,6 +394,7 @@ export function desk(root, paper) {
   addEventListener('pagehide', closing); addEventListener('pageshow', again);
   let sizing = 0, outer = ''; const sized = new ResizeObserver(() => { sizing ||= requestAnimationFrame(() => { sizing = 0; if (!across()) return; const size = scroll.offsetWidth + ' ' + scroll.offsetHeight; if (size === outer) return fitWet(); outer = size; refit(); }); });        // the same size with less room in it: only a scroll bar came or went
 
+  closePad();                                                     // the paper itself is what is written on here
   root.append(h('h1', paper.title)); document.body.append(el); behind.forEach(x => { x.inert = true; }); paintOpts(); paintSteps(); options(false); refit(); sized.observe(scroll); enter(inner, { y: 8 });
   sheets.forEach(s => { s.ready = read(s, true); }); setupAI().then(aiFlip); requestAnimationFrame(() => { if (!over) scroll.focus({ preventScroll: true }); });
   if (!store.get('desk-seen')) { store.set('desk-seen', 1); setTimeout(() => { if (!over) toast(!touch() ? 'Write with the mouse or a pen. Press T to type.' : set.pens ? 'Your pen writes. Your fingers move and zoom the page.' : 'Choose the pen to write with a finger. Two fingers zoom.'); }, 500); }

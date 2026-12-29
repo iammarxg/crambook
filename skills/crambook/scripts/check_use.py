@@ -1,5 +1,6 @@
 """Uses the site like a student who is not careful, and checks that nothing is lost and nothing breaks: a paper that is left and
-opened again, a reload, Back, two tabs, a slow connection, the keyboard, Enter pressed twice, a new chat while an answer arrives.
+opened again, a reload, Back, two tabs, a slow connection, the keyboard, Enter pressed twice, a new chat while an answer arrives, a note that is
+typed and drawn on.
 It also fills in every answer the site shows and types it back: each one must be accepted. And text in Arabic or Hebrew must run from the right.
 
     pip install playwright && playwright install chromium webkit
@@ -196,6 +197,31 @@ async def main():
                     await p.evaluate("(document.querySelector('.stage .fill-btn') || document.querySelector('.stage .option') || [...document.querySelectorAll('.stage .q-actions .btn')].at(-1)).click()"); await nap(p, 100); test(await p.locator('.stage .q.done').count() == 1, 'a question from the AI cannot be answered', f'{name}: {i + 1}')
             await c.close()
 
+        async def noting(name, engine):
+            """The notes: typed and drawn, kept after a reload, one for each topic."""
+            c = await context(engine, name); p = await c.new_page(); await go(p, topics[0])
+            area, drawn = p.locator('.pad textarea'), lambda: p.locator('.pad-ink path').count()
+            async def open_notes(): await p.click('.pad-btn'); await nap(p, 350)
+            async def drag(y):
+                b = await p.locator('.pad-paper').bounding_box(); await p.mouse.move(b['x'] + 40, b['y'] + y); await p.mouse.down(); await p.mouse.move(b['x'] + b['width'] - 40, b['y'] + y, steps=8); await p.mouse.up(); await nap(p, 100)
+            await open_notes(); await area.fill('a note to keep'); await p.click('.pad-tools [data-value=pen]'); await drag(160); await drag(240); test(await drawn() == 2, 'the pen does not draw on the note', f'{name}: {await drawn()} lines')
+            await p.click('.pad-tools [data-value=eraser]'); b = await p.locator('.pad-paper').bounding_box(); await p.mouse.click(b['x'] + b['width'] / 2, b['y'] + 240); await nap(p, 100); test(await drawn() == 1, 'the eraser does not take a line of the note away', name)
+            await p.click('.pad [aria-label="Undo the drawing"]'); test(await drawn() == 2, 'undo does not bring a rubbed out line back', name)
+            await p.click('.pad [aria-label="Clear the note"]'); test(await drawn() == 0 and await area.input_value() == '', 'a note is not cleared', name); await p.click('.pad [aria-label="Undo the drawing"]'); test(await drawn() == 2 and await area.input_value() == 'a note to keep', 'undo does not bring a cleared note back', name)
+            await p.reload(); await stand_in.until(p, READY); await open_notes(); test(await drawn() == 2 and await area.input_value() == 'a note to keep', 'a reload loses a note', name)
+            if len(topics) > 1:
+                await p.evaluate("x => { location.hash = '#/' + x; }", topics[1]); await nap(p, 350); test(await drawn() == 0 and await area.input_value() == '', 'another topic shows the note of the one before', name)
+                await p.go_back(); await nap(p, 350); test(await drawn() == 2 and await area.input_value() == 'a note to keep', 'a topic does not get its note back', name)
+            await area.focus() if await p.locator('.pad-paper[data-tool=type]').count() else await p.focus('.pad [aria-label="Close the notes"]'); await p.keyboard.press('Escape'); await nap(p, 350)
+            test(not await p.evaluate("document.body.classList.contains('notes-open')") and await p.evaluate(focus, '[data-notes-toggle]'), 'Escape does not close the notes, or the focus is lost', name)
+            if has_ai:
+                await p.click('.ask-btn'); await nap(p, 300); test(not await p.locator('.pad-btn').is_visible(), 'the notes button lies on the AI panel', name)
+                await p.click('.ai-head [aria-label=Close]'); await nap(p, 300)
+            await p.set_viewport_size({'width': 390, 'height': 760}); await nap(p, 300); await open_notes(); out = []
+            over = await p.evaluate("(() => { const e = document.querySelector('.pad'); return [...e.querySelectorAll('*')].filter(x => x.getBoundingClientRect().right > innerWidth + 1).length; })()"); test(not over, 'on a phone a part of the notes is off the screen', name)
+            for _ in range(14): await p.keyboard.press('Tab'); out.append(await p.evaluate("!!document.activeElement.closest('#main, #top, #tabbar')"))
+            test(not any(out), 'with the notes over the page, Tab reaches what is behind them', name); await c.close()
+
         async def slow_start(name, engine):
             c = await context(engine, name); p = await c.new_page()
             async def wait(route): await asyncio.sleep(5); await route.fallback()
@@ -223,7 +249,7 @@ async def main():
             await c.close()
         jobs = []
         for name, e in engines:
-            jobs.append(marks(name, e))
+            jobs.append(marks(name, e)); jobs.append(noting(name, e))
             jobs += [moving(name, e), twice(name, e), two_tabs(name, e), slow_start(name, e), bad_line(name, e)] + ([practice(name, e), ticking(name, e)] if 'questions' in tabs else []) + [paper(name, e, r) for r in papers[:2]] + ([helper(name, e)] if has_ai else [])
         jobs.append(sides('chromium', engines[0][1])); part = -(-len(topics) // 4); jobs += [answers('chromium', engines[0][1], topics[i:i + part]) for i in range(0, len(topics), part)]
         gate = asyncio.Semaphore(6)

@@ -3,6 +3,10 @@
 The build reads this file. A new version starts with `## <number> (<date>)` and has one short line for each thing a user would notice. When the skill is used, the agent tells
 the user about these lines, so write them in plain words.
 
+## 10 (2026-12-29)
+
+- Students have notes: a "Notes" button opens a panel beside the page, with a sheet to type on and to draw on with a pen, a finger or the mouse, in four colours, with an eraser and undo. Each topic has its own note, all other pages share one, and notes stay in the browser.
+
 ## 9 (2026-12-25)
 
 - The cram sheet has a third tab, "Comparisons": every "compare X and Y" question as a small table, one difference in each row. Cover the answers to test yourself. On a phone, two things stay side by side.

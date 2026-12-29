@@ -25,8 +25,9 @@ export function learn(root, [id]) {
   const reader = h('div.reader', side, page.el); list.paint(t); root.append(reader);
   const reach = smooth => { const here = $('[aria-current]', side); if (!here) return; const y = here.getBoundingClientRect().top - side.getBoundingClientRect().top + side.scrollTop; if (!smooth || y < side.scrollTop + 40 || y > side.scrollTop + side.clientHeight - 60) side.scrollTo({ top: y - 140, behavior: smooth && !reduced() ? 'smooth' : 'auto' }); };
   reach(false);
-  const view = { title: t.title, context: () => page.context(), progress() { page.progress(); list.ticks(); }, key: e => page.key(e),
-    update([id]) { const to = pick(id); if (to === t) return true; const side = Math.sign(ordered.indexOf(to) - ordered.indexOf(t)); t = to; const old = page; page = topicPage(t); old.el.replaceWith(page.el); enter(page.el, { x: side * (page.el.dir === 'rtl' ? -20 : 20) }); view.title = t.title; list.paint(t); setTimeout(() => reach(true), 300); return 'top'; } };
+  const noteOf = t => ({ key: 'topic.' + t.id, title: t.title });
+  const view = { title: t.title, note: noteOf(t), context: () => page.context(), progress() { page.progress(); list.ticks(); }, key: e => page.key(e),
+    update([id]) { const to = pick(id); if (to === t) return true; const side = Math.sign(ordered.indexOf(to) - ordered.indexOf(t)); t = to; const old = page; page = topicPage(t); old.el.replaceWith(page.el); enter(page.el, { x: side * (page.el.dir === 'rtl' ? -20 : 20) }); view.title = t.title; view.note = noteOf(t); list.paint(t); setTimeout(() => reach(true), 300); return 'top'; } };
   return view;
 }
 

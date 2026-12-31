@@ -109,7 +109,8 @@ export function turnNote() {
 function paintLines() { ink.replaceChildren(...lines.map(l => l.el)); undoBtn.disabled = !past.length; }
 /** Lays the sheet out in its own pixels, then shows it as large as the zoom says. Zoomed out there is more sheet to see; zooming never moves a word or a line. */
 function fit() {
-  const see = body.clientWidth, tall = body.clientHeight, out = Math.min(1, zoom); if (!see) return;
+  const box = getComputedStyle(body), whole = (seen, side, line) => Math.min(seen, Math.floor(parseFloat(box[side]) - 2 * parseFloat(box[line])) || seen);          // clientHeight is rounded up on many phones, and a quarter of a pixel too much brings a scroll bar
+  const see = whole(body.clientWidth, 'width', 'borderLeftWidth'), tall = whole(body.clientHeight, 'height', 'borderTopWidth'), out = Math.min(1, zoom); if (!see) return;
   const w0 = see / out; textWide = lines.length && wrap ? wrap : w0;
   area.style.width = textWide + 'px'; area.style.paddingRight = ''; area.style.height = '0'; const need = area.scrollHeight; area.style.height = '';
   let right = 0, low = 0; for (const l of lines) for (const [x, y] of l.pts) { right = Math.max(right, x * UNIT); low = Math.max(low, y * UNIT); }

@@ -29,8 +29,9 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); ask = e; pain
 addEventListener('appinstalled', () => { ask = null; paint(); });
 
 const apple = 'standalone' in navigator && touch();                  // an iPhone or iPad has no button for it, so it says where to tap
+// the words of iOS 27.3, tried in the simulator
 function steps() {
-  const box = dialog('Put it on your home screen', h('div.confirm', h('h2', 'Put it on your home screen'), h('ol', h('li', 'Tap Share in Safari. It can be behind the button with the three dots.'), h('li', 'Choose “Add to Home Screen”.')),
+  const box = dialog('Put it on your home screen', h('div.confirm', h('h2', 'Put it on your home screen'), h('ol', h('li', 'Tap the button with the lines, at the left of the address, then Share. In an older Safari, Share has a button of its own.'), h('li', 'Tap “Add to Home Screen”. It can be behind “View More”.'), h('li', 'Tap Add.')),
     h('p', 'Do this before you start learning. The iPhone and iPad keep what you do in the app apart from what you do in Safari.'), h('div.row.end', h('button.btn', { autofocus: true, onclick: () => box.close() }, 'Got it'))));
 }
 function paint() {

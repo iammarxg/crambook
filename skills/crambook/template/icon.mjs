@@ -28,12 +28,12 @@ function word(text) {
 }
 const far = (x, y, [a, b, c, d]) => { const u = c - a, v = d - b, t = u || v ? Math.max(0, Math.min(1, ((x - a) * u + (y - b) * v) / (u * u + v * v))) : 0; return Math.hypot(x - a - t * u, y - b - t * v); };
 
-/** A square PNG with this many pixels on a side. Phones round its corners themselves, and keep the middle 80% in every shape. */
-export function icon(text, size) {
-  const { wide, lines } = word(text), high = Math.min(.29, .62 / wide), thick = high * .095, px = 1 / size, mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * Math.max(0, Math.min(1, t)));
+/** A square PNG with this many pixels on a side. Phones round its corners themselves. `scale` below 1 leaves more room around the word: Android shows only the middle two thirds of a "maskable" icon. */
+export function icon(text, size, scale = 1) {
+  const { wide, lines } = word(text), high = Math.min(.29, .62 / wide), thick = high * .095, px = 1 / size / scale, mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * Math.max(0, Math.min(1, t)));
   const back = [67, 56, 202], marker = [255, 216, 77], white = [255, 255, 255], rows = Buffer.alloc((size * 3 + 1) * size);
   for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
-    const x = (i + .5) * px - .5, y = (j + .5) * px - .5, bar = Math.max(Math.abs(x) - .34, Math.abs(y - .085) - .085) - .012; let c = mix(back, marker, .5 - bar / px);
+    const x = (i + .5 - size / 2) * px, y = (j + .5 - size / 2) * px, bar = Math.max(Math.abs(x) - .34, Math.abs(y - .085) - .085) - .012; let c = mix(back, marker, .5 - bar / px);
     if (Math.abs(y) < high * .5 + .06 && Math.abs(x) < wide * high / 2 + .06) { let d = 1; for (const l of lines) d = Math.min(d, far(x / high, y / high, l)); d = d * high - thick; c = mix(mix(c, back, .5 - (d - .028) / px), white, .5 - d / px); }
     rows.set(c.map(Math.round), j * (size * 3 + 1) + 1 + i * 3);
   }

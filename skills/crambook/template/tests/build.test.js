@@ -87,5 +87,6 @@ test('the site keeps itself for the time without internet, and every change make
   assert.ok(one.ok && two.ok && file.ok, one.said + two.said + file.said); const number = async b => (await b.read('public/index.html')).match(/<meta name="build" content="(\w{16})">/)?.[1], sw = await one.read('public/sw.js');
   assert.ok(sw.includes(`BUILD = '${await number(one)}'`)); assert.notEqual(await number(one), await number(two)); assert.match(sw, /FILES = \{"":"","app\/ai\.js":"\w{16}"/); assert.match(sw, /LATER = \{"course\/papers\/page%201\.png":"2d711642b726b044".*"icon-180\.png"/); assert.doesNotMatch(sw.split('\n')[1], /app\/sw\.js|_headers/);
   const icon = await one.read('public/icon-180.png', null); assert.equal(icon.readUInt32BE(16), 180); assert.equal(icon.subarray(1, 4).toString(), 'PNG'); assert.equal(JSON.parse(await one.read('public/manifest.webmanifest')).display, 'standalone');
+  const round = JSON.parse(await one.read('public/manifest.webmanifest')).icons.filter(i => i.purpose === 'maskable'); assert.deepEqual(round.map(i => i.src), ['icon-maskable.png']); assert.equal((await one.read('public/icon-maskable.png', null)).readUInt32BE(16), 512);
   assert.equal(await number(file), undefined); await assert.rejects(file.read('public/sw.js'));
 });

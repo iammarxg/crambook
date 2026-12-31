@@ -323,12 +323,12 @@ const head = `<!-- course -->\n<meta name="ai" content="${ai}">\n<title>${e(titl
 const guarded = html => (ai === 'own' ? html.replace('<!-- course -->\n', m => `${m}<meta http-equiv="Content-Security-Policy" content="${policy(html)}">\n`) : html);
 const bare = old.replace(/<!-- course -->[\s\S]*?<!-- \/course -->/, () => head); let fresh = guarded(bare);
 const put = async (f, data) => { const at = path.join(root, 'public', f), was = await readFile(at).catch(() => null); if (!was?.equals(Buffer.from(data))) await writeFile(at, data); };          // only what changed, or `wrangler dev` builds for ever
-const OWN = ['sw.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
+const OWN = ['sw.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-maskable.png'];
 if (single) for (const f of OWN) await rm(path.join(root, 'public', f), { force: true });
 else {
-  for (const size of [180, 192, 512]) await put(`icon-${size}.png`, drawing(String(course.short), size));
+  for (const size of [180, 192, 512]) await put(`icon-${size}.png`, drawing(String(course.short), size)); await put('icon-maskable.png', drawing(String(course.short), 512, .76));
   await put('manifest.webmanifest', JSON.stringify({ name: title, short_name: `${course.short} ${course.exam}`, description: about, start_url: './', scope: './', display: 'standalone', background_color: '#f6f7f4', theme_color: '#f6f7f4',
-    icons: [192, 512].flatMap(n => ['any', 'maskable'].map(purpose => ({ src: `icon-${n}.png`, sizes: `${n}x${n}`, type: 'image/png', purpose }))) }, null, 1) + '\n');
+    icons: [[192, 192, 'any'], [512, 512, 'any'], ['maskable', 512, 'maskable']].map(([name, n, purpose]) => ({ src: `icon-${name}.png`, sizes: `${n}x${n}`, type: 'image/png', purpose })) }, null, 1) + '\n');
   // what is kept on the device: the site itself at once, the pages of real papers after it. With students' own keys also public/ai/, so that only the question needs the internet
   const all = []; for (const dir of ['app', 'course', ...(ai === 'own' ? ['ai'] : [])]) for (const f of await readdir(path.join(root, 'public', dir), { recursive: true })) if (/\.(js|css|woff2|svg|png|jpe?g|webp)$/i.test(f)) all.push(`${dir}/${f.split(path.sep).join('/')}`);
   const kept = [...all.filter(f => f !== 'app/sw.js'), ...OWN.slice(1)].sort(), mark = createHash('sha256').update(fresh), code = await readFile(path.join(root, 'public/app/sw.js')); mark.update(code);

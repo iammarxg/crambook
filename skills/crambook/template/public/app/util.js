@@ -1,3 +1,4 @@
+// Small things that every file uses: building elements, icons, text and numbers, what is saved in this browser, the AI's Markdown.
 import course from '../course/course.js';
 import { esc, highlight, way, RTL } from './kit.js';
 export { esc, way };
@@ -59,7 +60,13 @@ export function latin(el) {
 
 /* ---------- saved in this browser, per course ---------- */
 export const store = {
-  get(key, fallback) { try { const v = localStorage.getItem(`${course.id}.${key}`); return v === null ? fallback : JSON.parse(v); } catch { return fallback; } },
+  /** What was saved, or the fallback when there is nothing, or something of another kind: a damaged entry must not keep the page from opening. */
+  get(key, fallback) {
+    try {
+      const raw = localStorage.getItem(`${course.id}.${key}`), v = raw === null ? null : JSON.parse(raw), kind = x => (Array.isArray(x) ? 'list' : x === null ? 'nothing' : typeof x);
+      return v === null || (fallback && typeof fallback === 'object' && kind(v) !== kind(fallback)) ? fallback : v;
+    } catch { return fallback; }
+  },
   set(key, value) { try { localStorage.setItem(`${course.id}.${key}`, JSON.stringify(value)); return true; } catch { return false; } }
 };
 
@@ -131,6 +138,11 @@ export const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matc
 export const touch = () => matchMedia('(pointer: coarse)').matches;
 /** Is there room for the AI panel beside the page? The same width as in style.css. */
 export const roomy = () => matchMedia('(min-width: 73.75em)').matches;
+/** On Android, Back closes what is open instead of leaving the page. on(close) when it opens, off() when it is closed in another way. Other browsers have no such thing, and there the page that comes closes it. */
+export function backCloses() {
+  let watch = null; const off = () => { const w = watch; watch = null; w?.destroy(); };
+  return { on(close) { off(); if (!globalThis.CloseWatcher || !touch()) return; try { const w = watch = new CloseWatcher(); w.onclose = () => { if (watch === w) { watch = null; close(); } }; } catch { /* not allowed right now */ } }, off };
+}
 export const go = path => { location.hash = '#/' + path; };
 export async function photoData(file) {          // shrink to what an AI can read, so uploads stay small
   const bitmap = await createImageBitmap(file), scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));

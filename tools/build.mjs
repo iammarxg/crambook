@@ -34,9 +34,9 @@ await walk('');
 // CHANGELOG.md has the number and what is new. version.json in the skill also has a fingerprint of every file, so that scripts/update.mjs can see what was changed in a copy
 const changes = (await readFile(at('CHANGELOG.md'), 'utf8')).split(/^## /m).slice(1).map(part => { const [, version, date] = part.match(/^(\d+) \((\d{4}-\d\d-\d\d)\)/) || []; return { version: Number(version), date, news: [...part.matchAll(/^- (.+)$/gm)].map(m => m[1]) }; });
 if (!changes.length || changes.some((c, i) => !c.version || !c.news.length || (i && c.version !== changes[i - 1].version - 1))) throw new Error('CHANGELOG.md: each version needs "## <number> (<date>)" and lines that start with "- ", newest first, with no number left out.');
-const { version, date } = changes[0], marks = {}, source = f => (f === 'LICENSE' ? at(f) : path.join(skill, f));
+const { version, date } = changes[0], marks = {}, OURS = ['LICENSE', 'LICENSE-CONTRIBUTIONS'], source = f => (OURS.includes(f) ? at(f) : path.join(skill, f));
 if (files.includes('version.json')) files.splice(files.indexOf('version.json'), 1);
-files.push('LICENSE');
+files.push(...OURS);
 for (const f of files) { const b = await readFile(source(f)); marks[f] = createHash('sha256').update(/\.(woff2|jpg|png|webp)$/.test(f) ? b : b.toString('utf8').replace(/\r\n/g, '\n')).digest('hex').slice(0, 16); }
 await writeFile(path.join(skill, 'version.json'), JSON.stringify({ version, files: marks }, null, 1) + '\n');
 files.push('version.json');

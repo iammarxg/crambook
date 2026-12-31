@@ -1,7 +1,7 @@
 {
  "version": 9,
  "files": {
-  "SKILL.md": "717107a336cfb642",
+  "SKILL.md": "ed143338258b0332",
   "references/content-format.md": "2472a57b5c3d4243",
   "references/design.md": "18876f40f89ca096",
   "references/example/course/comparisons.js": "d88c0dcced0e5e92",
@@ -87,7 +87,7 @@
   "template/public/course/originals.js": "558609ea38f54fa5",
   "template/public/course/questions.js": "f5b882286f8d4f17",
   "template/public/course/topics.js": "7371a3ad99c69d47",
-  "template/public/index.html": "1a6a4be520297cbc",
+  "template/public/index.html": "77f42ac568a11d84",
   "template/quality.mjs": "e4de004017d7fee4",
   "template/server.mjs": "af6e73480f67bf75",
   "template/settings.json": "a142edd8b867289a",
@@ -108,6 +108,7 @@
   "template/worker/settings.js": "a5d929ae19959b2d",
   "template/worker/tasks.js": "bcd0976d9eb38831",
   "template/wrangler.jsonc": "b4d0ab4988d74188",
-  "LICENSE": "a7e5925c719091fe"
+  "LICENSE": "dcc706c7c0c3c571",
+  "LICENSE-CONTRIBUTIONS": "22fbedf8fc665752"
  }
 }

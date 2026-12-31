@@ -114,4 +114,6 @@ Found a mistake, or have an idea? [Open an issue](https://github.com/iammarxg/cr
 
 ## License
 
-[MIT](LICENSE). The fonts, Atkinson Hyperlegible Next and Mono, are under the [SIL Open Font License](skills/crambook/template/public/app/fonts/OFL.txt).
+**Free to use, share and change, not to sell.** Crambook is under the [PolyForm Noncommercial License](LICENSE): studying, teaching, sharing sites with your class and changing them is fine, also at a university. Selling Crambook, or the sites made with it, is not. Want to do something that earns money? [Ask first](https://github.com/iammarxg/crambook/issues/new).
+
+What people contribute is given under the [MIT License](LICENSE-CONTRIBUTIONS), and so were versions 1 to 9. The fonts, Atkinson Hyperlegible Next and Mono, are under the [SIL Open Font License](skills/crambook/template/public/app/fonts/OFL.txt).

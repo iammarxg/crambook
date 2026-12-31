@@ -1,6 +1,7 @@
 ---
 name: crambook
 description: Build a study-guide website for a university course exam from its slides, handouts and past papers, with an optional AI helper that knows the material. It can go on Cloudflare, any website host or server, or be one HTML file. Use when the user wants a study site, revision site or exam prep site for any course, gives a folder of course material to study from, says "Crambook", or wants to change, update or redeploy a site made this way.
+license: PolyForm-Noncommercial-1.0.0. Free to use, share and change, not to sell.
 compatibility: Any coding agent that can run commands. Needs Node.js 20.12 or newer. Python 3 reads PDF, Word and PowerPoint files. Old .ppt files need PowerPoint on Windows. Made for coding agents such as Claude Code, Codex and Antigravity, not for web chats that cannot run commands.
 ---
 

@@ -2,7 +2,7 @@ Crambook: a skill for coding agents
 ===================================
 
 Builds a study website for any course exam from its slides, handouts and past papers, with an optional AI helper that
-knows the material. Website: https://crambook.com   Code: https://github.com/iammarxg/crambook (MIT license)
+knows the material. Website: https://crambook.com   Code: https://github.com/iammarxg/crambook (free to use and share, not to sell)
 
 FOR PEOPLE
 Use a coding agent such as Claude Code, Codex or Antigravity (Copilot, OpenCode and similar also read skills). A normal web

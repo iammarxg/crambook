@@ -29,7 +29,7 @@ const old = async () => {
   await writeFile(at('version.json'), JSON.stringify(own)); return at;
 };
 const run = (script, ...args) => new Promise(done => execFile(process.execPath, [script, ...args], { env: { ...process.env, CRAMBOOK_FROM: address } }, (e, out, err) => done({ code: e ? e.code : 0, text: out + err })));
-const same = async at => { for (const f of Object.keys(live.files)) assert.deepEqual(await readFile(at(f)), await readFile(f === 'LICENSE' ? path.join(root, f) : path.join(source, f)), f); };
+const same = async at => { for (const f of Object.keys(live.files)) assert.deepEqual(await readFile(at(f)), await readFile(f.startsWith('LICENSE') ? path.join(root, f) : path.join(source, f)), f); };
 
 test('the newest version is quiet, and the request says nothing about the user', async () => {
   const dir = path.join(box, 'newest/crambook'); await cp(source, dir, { recursive: true }); asked = [];

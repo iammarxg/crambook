@@ -42,7 +42,7 @@ Shared helpers come from `../app/kit.js`:
 export default {
   id: 'se301',                      // used for saved progress; never change it after launch
   code: 'SE-301', name: 'Software Economics', short: '301', exam: 'Final',
-  similarity: 'high',               // high | some | none: how much past papers repeat (from the questionnaire)
+  similarity: 'high',               // high | some | none: how much past papers repeat (from the questionnaire). none when there is no past paper
   chapters: [{ id: 'risk', title: 'Risk management', blurb: 'One plain sentence.' }],
   papers: [{ id: '2023', label: 'Final 2023' }],     // oldest first
   named: [ … ],                     // optional: what the instructor named for this exam, see below
@@ -182,7 +182,7 @@ export default [{
 |---|---|---|
 | is complete | `total`, `marks`, `minutes` | counts it in the marks tracker on the home page |
 | is only partly there, such as three photographed pages | `part: true`, and the `total` of what is there. No `minutes`: the printed time is for the whole paper | shows its marks, but doesn't count them in the tracker |
-| has no printed marks, such as questions that students remembered | `unmarked: true`, no `total`, no `marks` in sections and questions | shows a ✓ for "asked" and no marks |
+| has no printed marks, such as questions that students remembered | `unmarked: true`, no `total`, no `minutes`, no `marks` in sections and questions | shows a ✓ for "asked" and no marks |
 | has a mark that can't be read, but the printed totals leave only one number | that number | the same. Say in the paper's `note` that it was worked out |
 | gives one mark for two things from two topics | one question, whole, in the topic it asks about most | shows the mark that is printed. Half of it would be a mark that nobody printed |
 | shows no time | no `minutes` | has no clock for it. The time of this semester's exam may be used if the user knows it: say so in the `note` |

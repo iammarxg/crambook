@@ -84,9 +84,9 @@ what nobody knows stays off the site, instead of a guess. A question that got no
 | | Ask | Options | What it is for |
 |---|---|---|---|
 | 1 | **What kinds of questions does this semester's exam have?** (several can be chosen) *If you know: how many of each, and for how many marks?* | Multiple choice, true or false · Short written answers: list, explain, compare · Calculations · Code, diagrams or case studies | The types of your own questions, `knowledge/exam-format.md`. It beats the format of every old paper |
-| 2 | **How long is the exam, how many marks is it, and when is it?** *Type what you know, such as "90 minutes, 30 marks, on Sunday".* | "The same as on the last paper: 120 minutes, 40 marks", with the numbers that you read there (none printed: leave this option out) · I know a part of it · Not announced yet | `minutes` of a paper that prints none, `exam-format.md`. A day or two left: write all `must` topics first, and put the site online before the rest |
+| 2 | **How long is the exam, how many marks is it, and when is it?** *Type what you know, such as "90 minutes, 30 marks, on Sunday".* | "The same as on the last paper: 120 minutes, 40 marks", with the numbers that you read there (none printed, or you can't open the paper yet: leave this option out, and never offer these example numbers) · I know a part of it · Not announced yet | `minutes` of a paper that prints none, `exam-format.md`. A day or two left: write all `must` topics first, and put the site online before the rest |
 | 3 | **What does it cover, and what did the instructor say about it?** (several) *Which chapters are out? Paste the message or the list, letter for letter.* | Everything in the folder · Some parts are out · The instructor sent a list or a message · Some topics were stressed in class, or are "not in depth" | Which topics exist and their level, `named` in `course.js` |
-| 4 | **How close are past papers to the real exam in this course?** (always ask, even if none were found) *Do you have others, or a quiz or midterm by this instructor from this semester?* | Almost the same questions come back · Same style and topics, new questions · Not useful, or there are none · I don't know | `similarity`: `'high'`, `'some'`, `'none'`. "I don't know" is `'some'`: say so |
+| 4 | **How close are past papers to the real exam in this course?** (always ask, even if none were found) *Do you have others, or a quiz or midterm by this instructor from this semester?* | Almost the same questions come back · Same style and topics, new questions · Not useful, or there are none · I don't know | `similarity`: `'high'`, `'some'`, `'none'`. "I don't know" is `'some'`: say so. No past paper at hand is always `'none'` |
 
 **Second pop-up: the rules, and the website.**
 
@@ -183,7 +183,7 @@ It also prints which pages have pictures worth opening. Speaker notes stand unde
 
 Write `<scratch>/plan.md` with three tables. Writing topics without it leads to missing questions and lopsided chapters.
 
-1. **Past-paper questions:** paper, number, marks, type, short text, your own answer, the slide that answers it, topic id. Every question is in it. The marks add up to the paper's total.
+1. **Past-paper questions:** paper, number, marks, type, short text, your own answer, the slide that answers it, topic id. Every question is in it. Printed marks add up to the paper's total. Where none are printed, or pages are missing, the column stays empty there: content-format.md says how such a paper is written.
 2. **Topics:** id, chapter, title, level, past-paper marks, which slides, the shape (table, steps, list, diagram, code), drill or not. 25 to 45 rows for a normal course, 3 to 8 chapters. **Count the rows before you write:** more than 50, or more than 8 for each chapter in a large course, is too many, and the build says so only at the end.
    A short course has fewer: never add a topic to reach a number.
    For a final over six or more big chapters it may be up to 8 small topics for each chapter: two short pages are learned faster than one long one.

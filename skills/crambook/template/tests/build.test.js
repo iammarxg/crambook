@@ -40,6 +40,9 @@ test('the same question may be on two papers, with one answer', async t => {
   const same = await build(t, { course, questions: [on('q-old', 'old'), on('q-new', 'new')], exams: [exam('old'), exam('new')] }); assert.ok(same.ok, same.said); assert.doesNotMatch(same.said, /asks the same|the same question/);
   const other = await build(t, { course, questions: [on('q-old', 'old'), on('q-new', 'new', { answer: 1 }), mcq('mine', ['one', 'two'])], exams: [exam('old'), exam('new')] }); assert.match(other.said, /question q-new[^\n]*the same question as question q-old, but has another answer/); assert.match(other.said, /question mine[^\n]*asks the same as/);
 });
+test('without a past paper nothing claims that papers are a guide', async t => {
+  const r = await build(t, { course: { ...COURSE, similarity: 'some' }, topics: [topic('fine', { body: '<p>This was <mark>asked</mark>.</p>' })] }); assert.match(r.said, /FIX    course\.similarity[^\n]*Write 'none'/); assert.match(r.said, /FIX    topic fine[^\n]*uses <mark>, but there are no past papers/);
+});
 test('tags and signs that a browser would silently change are found, and right ones pass', async t => {
   const r = await build(t, { questions: [mcq('field', ['&lt;p&gt;', '<input type="text">', 'c']), fill('raw', '<input type="[[text]]">', { code: 'html' }), fill('sign', 'free(&copy); [[x]]', { code: 'c' }), mcq('url', ['a?b=1&section=2', 'b', 'c'])] });
   assert.equal(r.ok, false); for (const [where, what] of [['question field option 2', 'real <input>'], ['question raw text', 'write < as &lt;'], ['question sign text', '"&copy"'], ['question url option 1', '"&section"']]) assert.match(r.said, new RegExp(`ERROR  ${where}[^\\n]*(${what})`), where);

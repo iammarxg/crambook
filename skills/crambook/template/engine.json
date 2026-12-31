@@ -32,7 +32,7 @@
  "public/app/sw.js": "0ec0a7c686e0f0fd",
  "public/app/ui.js": "91db5bcf8a1bc526",
  "public/app/util.js": "8389105daf4d2c86",
- "quality.mjs": "542f287259bbb810",
+ "quality.mjs": "5cac6699664c330f",
  "server.mjs": "95516e11487bab11",
  "worker/ai.js": "28b21ded0ca69e0f",
  "worker/chat.js": "c02ff0884c77a273",

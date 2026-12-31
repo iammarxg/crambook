@@ -250,7 +250,7 @@ main > h1 + .segmented { margin-top: 18px; }
 .note, .trap { padding: 14px 18px; border-radius: 12px; background: var(--well); } .trap { background: var(--bad-soft); } .trap > b { color: var(--bad); }
 main > .note, main > div > .note { margin: 18px 0; }
 figure svg { display: block; width: 100%; height: auto; max-width: 640px; font-family: var(--font); } figcaption { margin-top: 8px; color: var(--muted); font-size: 1rem; }
-.tablewrap { container-type: inline-size; }
+.tablewrap { container-type: inline-size; } .q-text .tablewrap { margin-block: 8px 14px; }
 table { border-collapse: collapse; width: 100%; line-height: 1.45; font-size: 1rem; }
 th { text-align: start; font-weight: 700; padding-block: 6px 8px; padding-inline: 0 14px; border-bottom: 2px solid var(--ink); vertical-align: bottom; }
 td { padding-block: 10px; padding-inline: 0 14px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: break-word; } td:first-child { font-weight: 600; }
@@ -439,16 +439,25 @@ dialog.box[open], dialog.box[open]::backdrop { opacity: 1; } dialog.box[open] { 
 @media (max-width: 23.125em) { .tablewrap { padding-inline-end: 5px; } .flash-side { padding: 22px 14px; } .flash-side b { font-size: min(1.75rem, 7.2vw); } .segmented button { padding: 5px 2px; font-size: .8125rem; letter-spacing: -.01em; } .segmented .count { margin-left: 2px; } }
 @media (max-width: 19em) { .segmented .count { position: static; margin-left: 5px; } .tablewrap { overflow-x: auto; overflow-wrap: anywhere; } }        /* there the tabs take two lines, and the corner is far from the word */
 @container (max-width: 520px) {
+  /* short words and numbers: it stays a table, and the letters shrink a little where the place is very small */
+  table.fit { font-size: min(1rem, 4.85cqi); } table.fit :is(th, td) { padding-inline-end: .8em; } table.fit :is(th, td):last-child { padding-inline-end: 0; }
   /* two things side by side, with what the row is about above them */
   table.two, table.two :is(thead, tbody) { display: block; } table.two tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 14px; padding: 9px 0; border-bottom: 1px solid var(--line); } table.two :is(th, td) { padding: 0 !important; border: 0 !important; } table.two tbody th, table.two .same td { grid-column: 1 / -1; } table.two tbody th { font-size: .9375rem; } table.two thead tr { padding: 4px 0 6px; border-bottom: 2px solid var(--ink); } table.two thead td { display: none; } table.two tbody tr:last-child { border-bottom: 0; }
   .sheet-compare table:not(.two) tbody th { display: block; padding: 0; border: 0; font-weight: 600; color: var(--ink); } .sheet-compare table:not(.two) tr:last-child { border-bottom: 0; }
-  table:not(.heat, .two):has(tr > :nth-child(3)), table:not(.heat, .two):has(tr > :nth-child(3)) :is(tbody, tr, td) { display: block; } table:not(.heat, .two):has(tr > :nth-child(3)) thead { display: none; }
-  table:not(.heat, .two):has(tr > :nth-child(3)) tr { padding: 10px 0; border-bottom: 1px solid var(--line); } table:not(.heat, .two):has(tr > :nth-child(3)) td { border: 0; padding: 2px 0; } table:not(.heat, .two):has(tr > :nth-child(3)) td:empty { display: none; }
-  table:not(.heat, .two):has(tr > :nth-child(3)) td:not(:first-child)[data-label]:not([data-label=''])::before { content: attr(data-label); display: block; font-size: .9375rem; color: var(--muted); margin-top: 4px; }
-  .layout table:has(tr > :nth-child(3)) td { display: flex !important; justify-content: space-between; align-items: center; } .layout table:has(tr > :nth-child(3)) td::before { margin: 0 !important; } .layout table:has(tr > :nth-child(3)) td:empty { display: none !important; } th.n, td.n { width: 5em; }
-  .layout table:has(tr > :nth-child(3)) td { width: auto !important; padding-inline: 0 !important; } .layout table:has(tr > :nth-child(3)) td:has(.num-box) { display: grid !important; grid-template-columns: minmax(0, 1fr) auto; } .layout td > :is(.num-box, .fix) { grid-column: 2; }
+  table:not(.heat, .two, .fit):has(tr > :nth-child(3)), table:not(.heat, .two, .fit):has(tr > :nth-child(3)) :is(tbody, tr, td) { display: block; } table:not(.heat, .two, .fit):has(tr > :nth-child(3)) thead { display: none; }
+  table:not(.heat, .two, .fit):has(tr > :nth-child(3)) tr { padding: 10px 0; border-bottom: 1px solid var(--line); } table:not(.heat, .two, .fit):has(tr > :nth-child(3)) td { border: 0; padding: 2px 0; } table:not(.heat, .two, .fit):has(tr > :nth-child(3)) td:empty { display: none; }
+  table:not(.heat, .two, .fit):has(tr > :nth-child(3)) td:not(:first-child)[data-label]:not([data-label=''])::before { content: attr(data-label); display: block; font-size: .9375rem; color: var(--muted); margin-top: 4px; }
+  .layout table:not(.fit):has(tr > :nth-child(3)) td { display: flex !important; justify-content: space-between; align-items: center; } .layout table:not(.fit):has(tr > :nth-child(3)) td::before { margin: 0 !important; } .layout table:not(.fit):has(tr > :nth-child(3)) td:empty { display: none !important; } th.n, td.n { width: 5em; }
+  .layout table:not(.fit):has(tr > :nth-child(3)) td { width: auto !important; padding-inline: 0 !important; } .layout table:not(.fit):has(tr > :nth-child(3)) td:has(.num-box) { display: grid !important; grid-template-columns: minmax(0, 1fr) auto; } .layout td > :is(.num-box, .fix) { grid-column: 2; }
   .layout.units table:has(tr > :nth-child(3)) .num-box { margin-inline-end: calc(var(--unit) * .62em + 7px); }
 }
+@container (max-width: 17rem) {
+  :is(th, td) { padding-inline-end: 8px; } :is(th, td):last-child { padding-inline-end: 0; } th { font-size: .875em; overflow-wrap: break-word; }        /* the words of a heading stay whole */
+  /* a page that is zoomed, or large letters: smaller than 13px would be too small and words would break, so this is a card for each row too. Its values are short: they stand on the line of their label */
+  table.fit { font-size: 1rem; overflow-wrap: break-word; } table.fit, table.fit :is(tbody, tr, td) { display: block; } table.fit thead { display: none; } table.fit tr { padding: 10px 0; border-bottom: 1px solid var(--line); } table.fit :is(td, td:last-child) { width: auto; border: 0; padding: 2px 0; } table.fit td:empty { display: none; }
+  table.fit td:not(:first-child) { display: flow-root; text-align: end; } table.fit td:not(:first-child)[data-label]:not([data-label=''])::before { content: attr(data-label); float: inline-start; padding-inline-end: .8em; font-size: .9375em; color: var(--muted); }
+}
+@container (max-width: 14rem) { table, table.fit { font-size: .9375rem; } }
 /* ---------- Firefox cannot fade anything to display: none, so there it is made invisible when the movement is over (the reason for display: none is Safari's address pill) ---------- */
 @supports (-moz-appearance: none) {
   html { overflow-x: clip; }        /* the closed menus are still as wide as their rows */

@@ -30,6 +30,11 @@ SMALL = """() => [...document.querySelectorAll('button, a[href], input, [role=op
 ZOOM = "[...document.querySelectorAll('input:not([type=file], [type=checkbox]), textarea')].filter(e => parseFloat(getComputedStyle(e).fontSize) < 16).length"
 LONGEST = """async () => { try { const { default: topics } = await import(new URL('course/topics.js', document.baseURI));
   const b = document.querySelector('.flash-side b'); if (b) b.textContent = topics.flatMap(t => (t.terms || []).flat()).join(' ').replace(/<[^>]+>/g, ' ').split(/\\s+/).sort((x, y) => y.length - x.length)[0]; } catch { /* a single file: the card it shows is checked */ } }"""
+# (width, letters of the browser): 262 is a phone of 393 with the page zoomed to 150%
+TIGHT = [(262, 16), (320, 16), (360, 16), (393, 24)]
+TABLES = r"""() => { const out = new Set(); for (const t of document.querySelectorAll('main .tablewrap > table')) { if (!t.offsetWidth) continue; const name = '"' + t.textContent.trim().replace(/\s+/g, ' ').slice(0, 40) + '"', walk = document.createTreeWalker(t, NodeFilter.SHOW_TEXT);
+    if (parseFloat(getComputedStyle(t).fontSize) < 13) out.add('letters under 13px in the table ' + name);
+    for (let n; n = walk.nextNode();) for (const m of n.data.matchAll(/[\p{L}\p{N}]+/gu)) { const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length); if (new Set([...r.getClientRects()].filter(b => b.width > 0).map(b => Math.round(b.top / 8))).size > 1) out.add(`the word "${m[0]}" is broken in two in the table ` + name); } } return [...out]; }"""
 OUTSIDE = """([l, r]) => [...document.querySelectorAll('.bar *, main *, .tabbar *, .ai-open .ai *')].filter(e => { const b = e.getBoundingClientRect(); return b.width && b.height && !e.childElementCount && (e.textContent.trim() || e.matches('input, svg')) && getComputedStyle(e).visibility !== 'hidden' && !e.closest('.formula, pre, .menu, svg *') && (b.left < l - 1 || b.right > innerWidth - r + 1); }).slice(0, 3).map(e => e.tagName + '.' + (e.className.baseVal ?? e.className) + ' ' + e.textContent.trim().slice(0, 20))"""
 
 async def main():
@@ -81,6 +86,10 @@ async def main():
                 await go(p, r); await p.evaluate("document.querySelectorAll('.topic > section > .btn.ghost, .topic .dis-btn[aria-expanded=false]').forEach(b => b.closest('.toc-mobile') || b.click())"); await p.wait_for_timeout(60)
                 small = await p.evaluate(SMALL); test(not small, 'too small to tap: ' + ', '.join(sorted(set(small))[:4]), f'393x714 /{r}')
                 test(not await p.evaluate(ZOOM), 'Safari zooms in on a text box under 16px', f'393x714 /{r}')
+                if not await p.locator('main .tablewrap').count(): continue
+                for w, letters in TIGHT:                # a zoomed page or large letters: the words of a table stay whole and can be read
+                    await p.set_viewport_size({'width': w, 'height': 714}); await p.evaluate("n => { document.documentElement.style.fontSize = n + 'px'; }", letters); await p.wait_for_timeout(30); broken = await p.evaluate(TABLES); test(not broken, '; '.join(broken[:2]), f'{w}px wide, letters {letters} /{r}')
+                await p.set_viewport_size({'width': 393, 'height': 714}); await p.evaluate("document.documentElement.style.fontSize = ''")
             await p.context.close()
 
         async def edges(name, engine):

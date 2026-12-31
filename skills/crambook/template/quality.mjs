@@ -52,7 +52,9 @@ const FILLER = /\b(it is important to (note|remember|understand)|it'?s worth not
 const PLACEHOLDER = /\b(lorem ipsum|insert (here|example)|your (text|answer) here)\b|\[\.\.\.\]|^\W*placeholder\W*$/i, TODO = /\b(TODO|TBD|FIXME)\b/;          // "a todo list" and "the placeholder attribute" are fine
 const LAZY_HOOK = /^\s*(just |always |simply )?(remember (this|that|the|to|it)|memori[sz]e|practi[sc]e|review|study|keep in mind|don'?t forget|think of (this|it) as important)/i;
 const LAZY_WHY = /^\s*(correct\b|this is (the )?(right|correct)|the (correct |right )?answer is|because it is|by definition\.?$|see (the )?slides?|as stated|it is (true|false|correct))/i;
-const CLASSES = new Set('frac formula steps note trap slot tablewrap code codehead copy t-k t-s t-c t-n first-steps'.split(' '));
+/** What nobody can know about the coming exam or its marking. A study site only says what can be proven. */
+const GUESS = /\b(often|usually|always|frequently|typically|commonly|sometimes)\s+(asked|tested|half the marks|on the exam|in exams?|(worth|loses?|costs?|earns?) [^.]{0,24}\bmarks?)\b|\b(is|are|costs?|loses?) (often|usually|probably) (half|asked|the (first|last|second) mark|on the exam)\b|\bfavou?rite (trick|question|topic)|\b(the )?(exams?|instructors?|professors?|markers?) (likes?|loves?|always|often|usually|will)\b|\bwill (probably |surely |certainly )?(be asked|come up|be on the exam)|\bearns? full marks\b|\bhalf a mark each\b/i;
+const CLASSES = new Set('frac formula steps note trap slot tablewrap fit code codehead copy t-k t-s t-c t-n first-steps'.split(' '));
 
 /** Pictures that need one country, one job or an old habit. A student somewhere else has to learn the trick before it helps. */
 const LOCAL = /\b(door ?mat|recep?tionist|butler|bouncer|doorman|mail ?man|post ?man|post office|staff uniform|relay race|baseball|cricket|touchdown|home run|thanksgiving|halloween|christmas|santa|pub|casino|poker|toll booth|food truck|speed dial|phone (box|book)|trolley|milkman|sunday|papa)s?\b/i;
@@ -90,12 +92,17 @@ export function quality({ course, topics, questions, exams, drills, originals = 
     }
     if (/\d\s-\s\d/.test(t)) must(at, 'writes minus as a hyphen between numbers. Use − (or an en dash without spaces for a range, 3–5). If it is code, put it in <code>');
     for (const w of wrongSums(s)) must(at, `the calculation is wrong: ${w}`);
+    longTables(at, s);
     if (original) return;
     if (/—/.test(t)) must(at, 'has an em dash. Use a full stop, a comma or brackets');
     const filler = t.match(FILLER); if (filler) must(at, `has filler: "${filler[0].trim()}". Say the thing itself`);
     for (const line of t.split('\n')) for (const sentence of line.split(/(?<=[.!?])\s+/)) if (words(sentence) > 34) look(at, `has a very long sentence (${words(sentence)} words): "${sentence.trim().slice(0, 60)}…"`);
   }
 
+  /** Rows that become cards on a phone. Many of them are a long way to scroll, above all in a question, where the student looks things up. */
+  function longTables(at, s) {
+    for (const [tab] of String(s).matchAll(/<table>[\s\S]*?<\/table>/g)) { const cols = (tab.match(/<th>/g) || []).length, rows = (tab.match(/<tr>/g) || []).length - 1; if (cols > 2 && rows > 6 && !/\{\{\d+\}\}/.test(tab)) look(at, `has a table of ${rows} rows and ${cols} columns that turns into ${rows} cards on a phone. Shorter words let it stay a table, or join columns until two are left: ['<b>C</b>, after A', '12']`); }
+  }
   for (const s of ['blurb', 'title']) for (const c of course.chapters) text(`chapter ${c.id} ${s}`, c[s]);
   (course.ask || []).forEach((s, i) => text(`course.ask ${i + 1}`, s));
   for (const e of exams) { text(`exam ${e.id} note`, e.note); for (const s of e.sections || []) for (const k of ['title', 'intro']) text(`exam ${e.id}, ${s.title}`, s[k], { original: true }); }

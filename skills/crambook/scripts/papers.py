@@ -14,7 +14,7 @@ make writes public/course/papers/<id>/01.webp and so on, and prints what goes in
             "all" instead of a page number is for every page that has no corners of its own.
             "blank": [[0, 600, 90, 760]] beside them, or alone, makes parts of the finished page white, such as a thumb or a name: left, top, right, bottom in thousandths of that page,
             or [[x, y], [x, y], [x, y]] for a slanted part. "shape": 1.41 is the height for a width of 1, when a page comes out too tall or too flat
---erase     blue, red or both: takes out what was written on the sheet with that pen, so the paper is empty again
+--erase     blue, red, green or several: takes out what was written on the sheet with that pen, so the paper is empty again
 --grey      for a paper that was printed in black: takes yellow light and coloured shadows out of a photo
 --answers   keeps notes that were typed or drawn into the PDF afterwards. Without it they are left out, because students should find the answers themselves
 Nothing about the camera, the place or the author is kept in the new files.
@@ -95,6 +95,7 @@ def paper(pic, erase=(), grey=False):
         r, g, b = look[..., 0], look[..., 1], look[..., 2]; pen = np.zeros(r.shape, bool)
         if 'blue' in erase: pen |= (b - r > .055) & (b >= g)
         if 'red' in erase: pen |= (r - g > .12) & (r - b > .08)
+        if 'green' in erase: pen |= (g - r > .055) & (g - b > .0)
         mask = Image.fromarray((pen * 255).astype(np.uint8)).filter(ImageFilter.MedianFilter(3)).filter(ImageFilter.MaxFilter(11)).filter(ImageFilter.GaussianBlur(1.5)); keep = (np.asarray(mask, np.float32) / 255)[..., None]; look = look * (1 - keep) + keep
     out = np.clip((look - .30) / (.88 - .30), 0, 1) ** 1.6; plain = out.mean(-1, keepdims=True)
     out = np.where(out.max(-1, keepdims=True) - out.min(-1, keepdims=True) < (9 if grey else .14), plain, out)                         # paper and print without a tint, coloured things stay
@@ -114,7 +115,7 @@ def make(source, site, name, *rest):
     flag = lambda k: rest[rest.index(k) + 1] if k in rest else ''
     folder = Path(site) / 'public/course/papers' / name
     if not (Path(site) / 'public/course/course.js').exists(): sys.exit(f'{site} is not a study site.')
-    corners = json.loads(Path(flag('--corners')).read_text('utf-8')) if flag('--corners') else {}; erase = {k for k in ('blue', 'red') if k in flag('--erase')}
+    corners = json.loads(Path(flag('--corners')).read_text('utf-8')) if flag('--corners') else {}; erase = {k for k in ('blue', 'red', 'green') if k in flag('--erase')}
     all_pages = dict(pages(source, '--answers' in rest)); wanted = flag('--pages').split(',') if flag('--pages') else [str(n) for n in all_pages]
     folder.mkdir(parents=True, exist_ok=True); [f.unlink() for f in folder.glob('*.webp')]; lines, total = [], 0
     for i, want in enumerate(wanted, 1):

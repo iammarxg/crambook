@@ -479,7 +479,7 @@ dialog.box[open], dialog.box[open]::backdrop { opacity: 1; } dialog.box[open] { 
   .home-go .btn { flex: 1 1 100%; } .home-topics { margin-top: 40px; } .chapter-head { padding: 16px 14px 14px; gap: 2px 12px; } .topics li { padding-inline: 12px 14px; } .topics .tickbox { margin-inline-end: 4px; align-self: start; } .topics a { flex-wrap: wrap; } .topic-line { flex: 1 1 100%; } .topic-tags { display: flex; gap: 14px; } .strip-said { font-size: 1.0625rem; }
   .q { padding: 16px; } .match-row { grid-template-columns: minmax(0, 1fr); } .match-row .fix { grid-column: 1; }
   .parts { grid-template-columns: auto auto minmax(0, 1fr); } .part { row-gap: 5px; margin-bottom: 4px; } .part > :first-child { grid-column: 1 / -1; } .part .num-box { grid-column: 1 / -1; margin: 0; } .part > .fix { grid-column: 2 / -1; margin: 0; } .segmented { display: flex; } .segmented button { flex: 1; padding: 5px 6px; text-align: center; font-size: .9375rem; } .segmented .count { position: absolute; top: 1px; right: 5px; margin: 0; font-size: .75rem; line-height: 1.4; } /* in the corner: beside the word, the four tabs would need a second line */
-  .setup > .field, .setup > .field:first-child { flex: 1 1 calc(50% - 7px); } .paper .btn { flex: 1 1 auto; } .exam-bar { gap: 12px; padding-left: 14px; font-size: .9375rem; } .sum { font-size: 1.1875rem; }
+  .setup > .field, .setup > .field:first-child { flex: 1 1 calc(50% - 7px); } .paper .btn { flex: 1 1 auto; } .exam-bar { flex-wrap: wrap; gap: 6px 12px; padding-left: 14px; font-size: .9375rem; } .sum { font-size: 1.1875rem; }
   .toast { bottom: calc(var(--tabs) + 14px); } .flash-side { min-height: 230px; padding: 22px; } :is(.ai, .pad) { border-left: 0; padding-left: env(safe-area-inset-left); } .pad { width: 100%; } .pad-grip { display: none; } input, textarea, .pad-mirror { font-size: max(16px, 1rem) !important; } .finder { margin-top: 10px; }
 }
 @media (max-width: 23.125em) { .tablewrap { padding-inline-end: 5px; } .flash-side { padding: 22px 14px; } .flash-side b { font-size: min(1.75rem, 7.2vw); } .segmented button { padding: 5px 2px; font-size: .8125rem; letter-spacing: -.01em; } .segmented .count { margin-left: 2px; } }
@@ -528,6 +528,8 @@ dialog.box[open], dialog.box[open]::backdrop { opacity: 1; } dialog.box[open] { 
 }
 /* ---------- on paper: the text and the highlights, without anything to click ---------- */
 main .written { display: none; }
+/* a window so low that the bars would leave nothing between them, such as at 400% zoom: they scroll with the page */
+@media (max-height: 22em) { .exam-bar { position: static; flex-wrap: wrap; } } @media (max-height: 14em) { .top, .tabbar { position: static; } }
 @media print {
   .typed-text { outline: 0 !important; }
   main .written { display: block; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid #bbb; border-radius: 9px; padding: 10px 12px; margin: 8px 0; } textarea:has(+ .written) { display: none !important; } .q:has(.written) { break-inside: auto; }
@@ -536,6 +538,6 @@ main .written { display: none; }
   html, body { background: #fff; } body { padding: 0 !important; font-size: 10.5pt; } main { max-width: none; padding: 0; } .reader { display: block; } .topic { max-width: none; }
   mark, .asked { -webkit-print-color-adjust: exact; print-color-adjust: exact; } .slot { background: none; color: inherit; border: 1px solid #16181d; } /* most browsers print no backgrounds, and white letters on white can't be read */
   .code:not(.blanks), .code i, .codehead { background: none; color: #16181d; } .code:not(.blanks) { border: 1px solid #bbb; } .code pre { white-space: pre-wrap; }
-  html:has(.desk) { overflow: visible; } body:has(.desk) > :not(.desk) { display: none !important; } .desk, .desk-in, .desk-scroll { position: static; display: block; height: auto; overflow: visible; container: none; } .desk-in > :not(.desk-paper), .wet { display: none !important; } .desk .leaves { --w: 100vw !important; width: 100%; padding: 0; gap: 0; transform: none !important; } .desk .leaf { box-shadow: none; break-after: page; }
+  html:has(.desk) { overflow: visible; } body:has(.desk) > :not(.desk) { display: none !important; } .desk, .desk-in, .desk-scroll { position: static; display: block; height: auto; overflow: visible; container: none; } .desk-in > :not(.desk-paper), .wet { display: none !important; } .desk .leaves { --w: 99.6vw !important; width: 99.6vw; margin: 0 auto; padding: 0; gap: 0; transform: none !important; } .desk .leaf { box-shadow: none; break-after: page; max-height: 99.6vh; } .desk .leaf:last-child { break-after: auto; }
   .sheet section > h2 { margin-top: 16px; } .sheet-topic { padding: 6px 0; } .sheet.cover :is(li, .cell) { color: inherit; background: none; } .q, .code, .formula, figure, tr, .topics li { break-inside: avoid; } h1, h2, h3 { break-after: avoid; }
 }

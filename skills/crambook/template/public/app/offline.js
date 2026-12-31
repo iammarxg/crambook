@@ -2,6 +2,7 @@
 import { h, icon, touch } from './util.js';
 import { dialog } from './ui.js';
 import { grow } from './motion.js';
+import { ai } from './ai.js';
 
 const build = document.querySelector('meta[name="build"]')?.content, can = !!build && 'serviceWorker' in navigator && isSecureContext;          // not in a site that is one file: that one is on the device already
 const alone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -33,11 +34,11 @@ const apple = 'standalone' in navigator && touch();                  // an iPhon
 // the words of iOS 27.3, tried in the simulator
 function steps() {
   const box = dialog('Put it on your home screen', h('div.confirm', h('h2', 'Put it on your home screen'), h('ol', h('li', 'Tap the button with the lines, at the left of the address, then Share. In an older Safari, Share has a button of its own.'), h('li', 'Tap “Add to Home Screen”. It can be behind “View More”.'), h('li', 'Tap Add.')),
-    h('p', 'Do this before you start learning. The iPhone and iPad keep what you do in the app apart from what you do in Safari.'), h('div.row.end', h('button.btn', { autofocus: true, onclick: () => box.close() }, 'Got it'))));
+    h('p', 'Do this before you start learning. What you did in Safari does not appear in the app.'), h('div.row.end', h('button.btn', { autofocus: true, onclick: () => box.close() }, 'Close'))));
 }
 function paint() {
   const button = alone ? null : ask ? h('button.link', { onclick: async () => { const mine = ask; ask = null; await mine.prompt(); paint(); } }, 'Install it as an app') : apple ? h('button.link', { onclick: steps }, 'Put it on your home screen') : null;
-  const change = () => line.replaceChildren(...(ready && !alone ? [icon('check', 16), h('span', 'This site also works without internet.'), ...(button ? [button] : [])] : []));
+  const change = () => line.replaceChildren(...(ready && !alone ? [icon('check', 16), h('span', ai.mode === 'off' ? 'This site also works without internet.' : 'This site also works without internet. Only Ask AI needs it.'), ...(button ? [button] : [])] : []));
   line.isConnected ? grow(line, change) : change();
 }
 /** One quiet line for the end of the home page. */

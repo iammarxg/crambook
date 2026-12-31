@@ -4,7 +4,7 @@
 //   mouse, touchpad                        write. The wheel or two fingers scroll, pinching or Ctrl and the wheel zooms, Space or the middle button drags
 // The page itself never handles touches (touch-action: none in style.css), because browsers cannot tell a pen from a finger there.
 // What is written is saved in this browser, page by page, and nowhere else.
-import { h, fill, icon, store, plain, touch, roomy, reduced, rtl, go, backCloses, $, $$ } from './util.js';
+import { h, fill, icon, store, plain, plural, touch, roomy, reduced, rtl, go, backCloses, $, $$ } from './util.js';
 import { segmented, menuButton, disclosure, confirmBox, dialog, toast } from './ui.js';
 import { course, originals, questionOf, topicOf, record } from './data.js';
 import { ai, setupAI, askAbout, toggleAI, closeAI, gradeAnswer } from './ai.js';
@@ -50,7 +50,7 @@ export function desk(root, paper) {
     const el = h('div.leaf', { style: `aspect-ratio:${page.size[0]}/${page.size[1]}`, 'data-page': String(i + 1) }, h('img', { src: picture(page), width: page.size[0], height: page.size[1], alt: `Page ${i + 1} of ${n}`, loading: i < 2 ? null : 'lazy', decoding: 'async', draggable: 'false' }), under, lines, typed);
     return { page, i, tall, el, under, lines, typed, items: [], els: new Map(), key: `${paper.id}/${page.file}`, timer: 0 };
   });
-  const box = h('div.leaves', sheets.map(s => s.el)), scroll = h('div.desk-scroll', { tabindex: '0', role: 'group', 'aria-label': `${paper.title}, ${n} pages` }, box), wet = h('canvas.wet', { 'aria-hidden': 'true' }), pen = wet.getContext('2d');
+  const box = h('div.leaves', sheets.map(s => s.el)), scroll = h('div.desk-scroll', { tabindex: '0', role: 'group', 'aria-label': `${paper.title}, ${plural(n, 'page')}` }, box), wet = h('canvas.wet', { 'aria-hidden': 'true' }), pen = wet.getContext('2d');
 
   /* ---------- lines and texts on a page: { k: 'pen' | 'marker' | 'text', c: colour, s: size, pts } or { …, x, y, text } ---------- */
   function put(sheet, it) {
@@ -255,7 +255,7 @@ export function desk(root, paper) {
     if (now?.id === e.pointerId) { if (now.by === 'pen') penAt = performance.now(); if (e.type === 'pointercancel') finish(now.by === 'pen'); else { if (now.kind === 'draw' && !now.line) now.raw.push([...spot(e, now.rect).slice(0, 2), now.raw.at(-1)[2]]); finish(); } tap = null; return; }
     const quick = tap && !tap.far && performance.now() - tap.at < 280, before = fingers.size; letGo(e.pointerId, e.pointerType === 'touch');
     if (e.type === 'pointercancel' || !before || fingers.size) return; const t = tap; tap = null; if (!quick || e.pointerType !== 'touch') return;
-    if (t.n === 2) { if (undo()) toast('Taken back. A tap with three fingers brings it again.'); lastTap = null; return; } if (t.n === 3) { redo(); return; }
+    if (t.n === 2) { if (undo()) toast('Undone. Tap with three fingers to redo.'); lastTap = null; return; } if (t.n === 3) { redo(); return; }
     if (tool !== 'move') return;
     if (lastTap && performance.now() - lastTap.at < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) { lastTap = null; const a = scroll.getBoundingClientRect(); zoomTo(e.clientX - a.left, e.clientY - a.top, w > fit * 1.3 ? fit : fit * 2.2); } else lastTap = { at: performance.now(), x: e.clientX, y: e.clientY };
   }
@@ -327,7 +327,7 @@ export function desk(root, paper) {
   const answersBtn = h('button.btn.ghost.small.answers-btn', { 'aria-expanded': 'false', onclick: () => showAnswers(!answersOpen()) }, icon('check', 18), h('span', 'Answers'));
   function showAnswers(on) { on ? answersBack.on(() => showAnswers(false)) : answersBack.off(); if (on) { if (!roomy()) closeAI(); paintAnswers(); } inner.classList.toggle('answers-open', on); answers.inert = !on; answersBtn.setAttribute('aria-expanded', String(on)); if (!on && answers.contains(document.activeElement)) answersBtn.focus({ preventScroll: true }); }
   function paintAnswers(again) {
-    const list = asked(paper.pages[shown]), body = h('div.answers-body', list.length ? [h('p.muted', 'Write your own answer first. Then open one to compare.'), list.map(card)] : h('p.muted', 'No question of the site is on this page. Its questions and answers are on the pages before or after it.'));
+    const list = asked(paper.pages[shown]), body = h('div.answers-body', list.length ? [h('p.muted', 'Write your own answer first. Then open one to compare.'), list.map(card)] : h('p.muted', 'No question belongs to this page. Look at the page before or after it.'));
     fill(answers, h('div.answers-head', h('h2', `Page ${shown + 1}`), h('button.icon-btn', { 'aria-label': 'Close the answers', onclick: () => showAnswers(false) }, icon('x'))), body); if (again) enter(body, { y: 8 });
   }
   function card({ q, n }) {
@@ -357,7 +357,7 @@ export function desk(root, paper) {
       const pages = []; for (const s of sheets) { if (stopped) return; state.textContent = `Page ${s.i + 1} of ${n}`; const url = await flat(s, 1600, 0.86, clean), raw = atob(url.slice(url.indexOf(',') + 1)), jpeg = Uint8Array.from(raw, c => c.charCodeAt(0)), wide = Math.min(1600, Math.max(s.page.size[0], 1200)); pages.push({ jpeg, w: wide, h: Math.round(wide * s.page.size[1] / s.page.size[0]) }); await wait(0); }
       const name = `${course.code} ${paper.title}${clean ? '' : ' with my writing'}.pdf`.replace(/[\\/:*?"<>|]+/g, '-'), file = new File(pdf(pages), name, { type: 'application/pdf' }), url = URL.createObjectURL(file); setTimeout(() => URL.revokeObjectURL(url), 600e3);
       const shares = touch() && navigator.canShare?.({ files: [file] });
-      grow($('.confirm', made), () => { $('h2', made).textContent = 'Your PDF is ready'; state.textContent = `${n} pages, ${(file.size / 1e6).toFixed(1)} MB.`; fill(buttons, h('button.btn.ghost', { onclick: () => made.close() }, 'Close'), shares ? h('button.btn', { onclick: () => navigator.share({ files: [file] }).then(() => made.close()).catch(() => {}) }, 'Save or send') : h('a.btn', { href: url, download: name, onclick: () => setTimeout(() => made.close(), 300) }, 'Save')); }); $('.btn:not(.ghost)', buttons).focus();
+      grow($('.confirm', made), () => { $('h2', made).textContent = 'Your PDF is ready'; state.textContent = `${plural(n, 'page')}, ${(file.size / 1e6).toFixed(1)} MB.`; fill(buttons, h('button.btn.ghost', { onclick: () => made.close() }, 'Close'), shares ? h('button.btn', { onclick: () => navigator.share({ files: [file] }).then(() => made.close()).catch(() => {}) }, 'Save or send') : h('a.btn', { href: url, download: name, onclick: () => setTimeout(() => made.close(), 300) }, 'Save')); }); $('.btn:not(.ghost)', buttons).focus();
     } catch { made.close(); toast('The PDF could not be made. Check your connection and try again.'); }
   }
 
@@ -366,7 +366,7 @@ export function desk(root, paper) {
   const more = menuButton(named('', 'More', 'dots'), () => [...(ai.mode !== 'off' && !aiBtn.offsetWidth ? [{ label: 'Ask AI', hint: 'It knows which page you are on', icon: 'spark', run: () => aiBtn.click() }] : []), { label: 'Zoom in', hint: touch() ? 'Or with two fingers' : `Or ${CTRL} and the wheel`, icon: 'plus', run: () => middle(w * 1.4) }, { label: 'Zoom out', icon: 'minus', run: () => middle(w / 1.4) }, { label: 'Fit the width', icon: 'fit', run: () => middle(fit) },
     ...(navigator.maxTouchPoints ? [{ label: set.pens && !set.finger ? 'Write with a finger too' : set.pens ? 'Fingers only move the page' : 'I have a pen', hint: set.pens ? 'Your pen always writes' : 'Fingers then only move the page', icon: 'hand', run: () => { if (set.pens) set.finger = !set.finger; else { set.pens = true; choose(last); } save(); } }] : []),
     { label: 'Save as PDF', hint: 'The paper with your writing', icon: 'print', run: () => savePdf() }, { label: 'Save the empty paper', hint: 'A PDF to print', icon: 'papers', run: () => savePdf(true) },
-    { label: 'Clear this page', icon: 'trash', run: () => { const s = sheets[shown]; if (!s.items.length) return toast('Nothing is written on this page.'); change(s, [...s.items], []); toast('Page cleared. Undo brings it back.'); } }, { label: 'Clear the whole paper', icon: 'trash', run: async () => { if (!await confirmBox('Clear the whole paper?', `Everything you wrote on its ${n} pages is deleted from this browser.`, 'Clear it')) return; sheets.forEach(s => { if (s.items.length) change(s, [...s.items], []); }); toast('The paper is empty again.'); } }], '', 640);
+    { label: 'Clear this page', icon: 'trash', run: () => { const s = sheets[shown]; if (!s.items.length) return toast('Nothing is written on this page.'); change(s, [...s.items], []); toast('Page cleared. Undo brings it back.'); } }, { label: 'Clear the whole paper', icon: 'trash', run: async () => { if (!await confirmBox('Clear the whole paper?', `Everything you wrote on its ${plural(n, 'page')} is deleted from this browser.`, 'Clear it')) return; sheets.forEach(s => { if (s.items.length) change(s, [...s.items], []); }); toast('The paper is empty again.'); } }], '', 640);
   const aiBtn = h('button.icon-btn.desk-ai', { 'data-ai-toggle': '', 'aria-expanded': 'false', 'aria-controls': 'ai', 'aria-label': 'Ask AI', title: 'Ask AI', hidden: ai.mode === 'off', onclick: () => { if (!roomy() || answersOpen()) showAnswers(false); toggleAI(); } }, icon('spark'));
   const aiFlip = () => { aiBtn.hidden = ai.mode === 'off'; };
   const inner = h('div.desk-in', h('div.desk-left', h('a.icon-btn', { href: '#/papers/originals', 'aria-label': 'All papers', title: 'All papers' }, icon('back')), h('b.clip', { dir: rtl(paper.title) }, paper.title), pages), h('div.desk-tools', tools, h('div.opts-spot', dotBtn, opts), h('div.steps-btns', undoBtn, redoBtn)), h('div.desk-right', any ? answersBtn : null, more, aiBtn), h('div.desk-paper', scroll, wet), answers);

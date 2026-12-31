@@ -132,7 +132,7 @@ A real paper to write on (`desk.js`, with the drawing itself in `ink.js`). It co
 - **Nothing to learn first:** a pen writes the moment it touches, whatever is chosen. A finger scrolls at first and writes after a tool is chosen. The mouse writes at once.
 - **Every change can be taken back**, also clearing a page. Nothing asks "are you sure" except clearing the whole paper.
 - The line follows the pen on a canvas. When the pen is lifted it becomes an SVG path, so it stays sharp at any zoom. Never keep it as pixels.
-- Answers stand beside the paper (on a phone they come from below), one closed box for each question. "Got it" and "Missed it" count like any other answer.
+- Answers stand beside the paper (on a phone they come from below), one closed box for each question. “Got it” and “Missed it” count like any other answer.
 
 ## The notes
 

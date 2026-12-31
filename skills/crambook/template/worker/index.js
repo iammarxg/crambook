@@ -46,7 +46,7 @@ async function room(request, env, who, code) {
     }
     return json(503, { error: 'Could not make a code. Try again.' });
   }
-  if (!/^[A-Z2-9]{5}$/.test(code)) return json(404, { error: 'That code does not look right.' });
+  if (!/^[A-Z2-9]{5}$/.test(code)) return json(404, { error: 'That code does not look right. It has 5 letters and numbers.' });
   const guesses = await use(env, 'wrong:' + who.ip, WRONG, 'check');
   if (!guesses.ok) return tooMany(guesses);
   if (!(await (await stub(code).fetch('https://room/exists')).json()).ok) { await use(env, 'wrong:' + who.ip, WRONG, 'add'); return json(404, { error: 'No chat has that code. It may have ended.' }); }

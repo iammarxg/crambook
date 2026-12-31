@@ -87,7 +87,7 @@ function rise(y) {
   const look = () => { if (mine !== rising || performance.now() > until) { for (const type of types) removeEventListener(type, stop, how); return; } if (Math.abs(scrollY - Math.min(y, document.documentElement.scrollHeight - innerHeight)) > 1 || off()) set(); requestAnimationFrame(look); }; requestAnimationFrame(look);
 }
 addEventListener('hashchange', () => route());
-addEventListener('unsaved', () => toast('This browser can’t save your progress any more: its storage for this site is full or switched off. Delete some old AI chats.'));
+addEventListener('unsaved', () => toast('This browser can’t save your progress any more: its storage for this site is full or switched off. ' + (ai.mode === 'off' ? 'Make room in this browser, or close the private window and use a normal one.' : 'Delete some old AI chats, or close the private window and use a normal one.')));
 addEventListener('progress', () => { paintProgress(); current?.progress?.(); });
 addEventListener('narrow', () => { paintProgress(); current?.narrow?.(); });                    // the filter of filter.js
 
@@ -95,7 +95,7 @@ addEventListener('narrow', () => { paintProgress(); current?.narrow?.(); });    
 addEventListener('beforeprint', () => $$('main textarea').forEach(t => { if (t.value.trim()) t.after(h('div.written', { dir: 'auto' }, t.value)); }));
 addEventListener('afterprint', () => $$('main .written').forEach(el => el.remove()));
 
-setNotePlace(() => current?.note || { key: 'general', title: 'All other pages' });
+setNotePlace(() => current?.note || { key: 'general', title: 'General notes' });
 
 setPage(() => {
   let text = current?.context?.();

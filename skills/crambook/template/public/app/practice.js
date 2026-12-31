@@ -18,7 +18,7 @@ export function practice(root, [tab]) {
   const count = () => { const c = $('.count', tabs); if (c) tally(c, mistakeList().length || ''); };
   return { title: 'Practice', key: e => view.key?.(e), context: () => view.context?.(), progress: () => { count(); view.paint?.(); },
     // a set that was begun goes on: nobody loses an answer because the filter was changed, here or in another tab
-    narrow() { count(); if (writing || view.busy?.()) return toast('Your set goes on. The filter counts from the next one.'); redraw(); },
+    narrow() { count(); if (writing || view.busy?.()) return toast('This set stays as it is. Your choice is used for the next one.'); redraw(); },
     // the tabs stay, so the pill slides; the content comes in from the side of the tab
     update([to]) { to = known(to); if (to === now) return true; const side = Math.sign(place(to) - place(now)); now = to; tabs.set(to); paint(); for (const el of body.children) enter(el, { x: side * 20 }); return true; } };
 }
@@ -95,7 +95,7 @@ function quizView(root, redraw) {
     const t = topic.value, k = type.value, f = from.value, where = f.filter(v => places.some(p => p[0] === v)), how = f.filter(v => !where.includes(v)), ok = (list, v) => !list.length || list.includes(v);
     const list = questions.filter(q => within(q.topic) && ok(t, q.topic) && ok(k, q.type) && ok(where, origin(q)) && ok(how, result(q))), here = new Set(list.map(q => q.id)); return list.filter(q => !here.has(twin.get(q.id)));
   };
-  function paint() { const n = pool().length; note.textContent = group !== narrowed() ? '' : set.ai ? `New questions in the style of the ${exams.length ? 'past papers' : 'exam'}${+set.count > 10 ? ', 10 at a time' : ''}` :`${plural(n, 'question')} to draw from`; start.classList.toggle('second', set.ai); start.disabled = !set.ai && !n && group === narrowed(); source.classList.toggle('off', set.ai); source.inert = set.ai; }
+  function paint() { const n = pool().length; note.textContent = group !== narrowed() ? '' : set.ai ? `New questions in the style of the ${exams.length ? 'past papers' : 'exam'}${+set.count > 10 ? ', 10 at a time' : ''}` :`${plural(n, 'question')} to choose from`; start.classList.toggle('second', set.ai); start.disabled = !set.ai && !n && group === narrowed(); source.classList.toggle('off', set.ai); source.inert = set.ai; }
   const source = field('From', from);
   root.append(h('div.setup', field('Topic', topic), source, field('Type', type),
     field('How many', select({ label: 'How many', value: set.count, options: ['5', '10', '20'].map(v => ({ value: v, label: v })), onchange: v => { set.count = v; save(); } })),
@@ -161,7 +161,7 @@ function cardView(root) {
     open = false; tell();
     const c = deck[0];
     if (!c && !inDeck().length) { fill(stage, h('p.empty', 'There are no flashcards for these topics.')); return; }
-    if (!c) { fill(stage, h('div.empty', h('p', 'No cards are due. The ones you know come back later today.'), h('button.btn.ghost', { onclick: () => { deck = shuffle(inDeck()); next(); } }, 'Go through them again'))); enter(stage.firstChild, { y: 8 }); return; }
+    if (!c) { fill(stage, h('div.empty', h('p', 'No cards are due. The ones you know come back later.'), h('button.btn.ghost', { onclick: () => { deck = shuffle(inDeck()); next(); } }, 'Go through them again'))); enter(stage.firstChild, { y: 8 }); return; }
     const card = h('button.flash', { onclick: () => flip() }, h('span.flash-in', h('span.flash-side', h('b', { html: c.term, dir: way(c.term) }), h('small', 'Say it out loud, then turn the card')), h('span.flash-side.back', { 'aria-hidden': 'true' }, h('span', { html: c.meaning, dir: way(c.meaning) }))));
     const rateRow = h('div.row.rate', h('button.btn.ghost', { onclick: () => rate(false) }, 'Not yet'), h('button.btn', { onclick: () => rate(true) }, 'I knew it'));
     const extra = h('div.row.help', h('a.link', { href: '#/learn/' + c.topic, dir: rtl(topicOf.get(c.topic).title) }, topicOf.get(c.topic).title), ai.on ? h('button.link', { onclick: () => askAbout('Give me one short, vivid way to remember this.', `${plain(c.term)}: ${plain(c.meaning)}`, plain(c.term)) }, icon('spark', 16), 'Help me remember it') : null);

@@ -17,7 +17,7 @@ const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3], NARROWEST = 320, USUAL = 420
 const beside = () => matchMedia('(min-width: 47.5625em) and (min-height: 30em)').matches;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-let place = () => ({ key: 'general', title: 'All other pages' });       // main.js tells us which page the student is on
+let place = () => ({ key: 'general', title: 'General notes' });       // main.js tells us which page the student is on
 export const setNotePlace = fn => { place = fn; };
 
 let key = null, lines = [], past = [], timer = 0, told = false, loading = false;                       // loading: the drawing is still being read
@@ -25,7 +25,7 @@ let tool = 'type', color = 'black', now = null, penSeen = false;
 // wrap: how wide the text was when the drawing was begun. It stays that wide, so the words stay where the lines were drawn around them
 let wrap = 0, textWide = 0, zoom = clamp(Number(store.get('pad-zoom', 1)) || 1, ZOOMS[0], ZOOMS.at(-1)), wide = Number(store.get('pad-width', 0)) || 0;
 
-const area = h('textarea', { 'aria-label': 'Your note', placeholder: 'Type here, or take the pen and draw', dir: 'auto' });
+const area = h('textarea', { 'aria-label': 'Your note', placeholder: 'Type here, or choose the pen and draw', dir: 'auto' });
 const ink = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); ink.setAttribute('class', 'pad-ink'); ink.setAttribute('aria-hidden', 'true');
 const mirror = h('div.pad-mirror', { 'aria-hidden': 'true', dir: 'auto' });                    // the same text again, unseen, to find where the cursor is
 const paper = h('div.pad-paper', area, ink, mirror), sizer = h('div.pad-sizer', paper), body = h('div.pad-body', sizer), about = h('p.pad-about.clip');
@@ -34,7 +34,7 @@ const paper = h('div.pad-paper', area, ink, mirror), sizer = h('div.pad-sizer', 
    The words are in localStorage, one entry per note: { text, wrap, drawn: how many lines, at }. The drawing is in the database of kept.js: a page of handwriting takes 300 kB, and fifteen of them would
    leave no room for the student's progress. The same note may be open in two tabs, so nobody writes a whole note: a line has a name (n), and only what was added or rubbed out here is written. */
 let base = '', sent = new Set(), onWay = [], late = false, closing = false;       // base: the words as they were saved last. sent: the names of the lines that are in the database. onWay: changes that are not there yet
-const failed = ok => { if (!ok && !told && !closing) { told = true; toast('This browser can’t save your notes: its storage for this site is full or switched off.'); } };
+const failed = ok => { if (!ok && !told && !closing) { told = true; toast('This browser can’t save your notes: its storage for this site is full or switched off. Copy what you wrote before you close the page.'); } };
 const entry = k => { const e = store.get('pad.' + k, null); return e && typeof e === 'object' ? { ...e, text: typeof e.text === 'string' ? e.text : '' } : { text: '', wrap: 0, drawn: 0 }; };
 const put = (k, e) => { const ok = store.set('pad.' + k, e.text || e.drawn ? { ...e, at: Date.now() } : null); failed(ok); return ok; };             // at: so that another tab always hears of it
 /** Is there something in the note of this page? */

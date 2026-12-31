@@ -6,7 +6,7 @@ import { filterNote } from './filter.js';
 import { offlineLine } from './offline.js';
 import { course, chapters, ordered, topics, exams, complete, marksOf, totalMarks, learnedMarks, learnedCount, isLearned, setLearned, mistakeList, named, narrowed, within, round, LEVELS } from './data.js';
 
-export const marksTag = t => { const m = marksOf.get(t.id); return m >= 0.25 ? h('span.marks', { title: 'Average marks on past papers' }, h('mark', number(round(m) || 0.5)), round(m) === 1 ? ' mark' : ' marks') : null; };
+export const marksTag = t => { const m = marksOf.get(t.id); return m >= 0.25 ? h('span.marks', { title: complete.length > 1 ? 'Average marks on past papers' : 'Marks on the past paper' }, h('mark', number(round(m) || 0.5)), round(m) === 1 ? ' mark' : ' marks') : null; };
 
 export function home(root) {
   const said = h('p.strip-said', { 'aria-live': 'polite' }), next = h('div.row.home-go'), hasPapers = totalMarks > 0;

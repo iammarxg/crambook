@@ -20,7 +20,7 @@ async function ask() {
     try { const [{ SETTINGS }, { PRESETS, provider, modelsOf }] = await Promise.all([import('../ai/settings.js'), import('../ai/ai.js')]); own = { list: SETTINGS.providers.map(id => ({ id, ...PRESETS[id], models: modelsOf(id) })), provider, ...readKey(SETTINGS.providers) }; ai.on = true; ai.vision = !!provider(ownEnv()).vision; }
     catch { ai.problem = 'The AI could not be loaded. Load the page again.'; }
   } else {
-    try { const r = await fetch('api/config'); if (r.ok) { const c = await r.json(); Object.assign(ai, { on: !!c.ai, vision: !!c.vision, rooms: !!c.rooms, problem: c.problem }); } else { ai.problem = 'The AI needs the site’s server. This page is running without it.'; lost = r.status >= 500; } }
+    try { const r = await fetch('api/config'); if (r.ok) { const c = await r.json(); Object.assign(ai, { on: !!c.ai, vision: !!c.vision, rooms: !!c.rooms, problem: c.problem }); } else { ai.problem = 'Ask AI doesn’t work here. Open the site at its web address to use it.'; lost = r.status >= 500; } }
     catch { ai.problem = 'The AI needs an internet connection.'; lost = true; }
   }
   waiting = false;
@@ -50,7 +50,7 @@ function keyForm(then) {
   let id = own.id, keep = !!own.kept, model = own.model || '', free = false; const at = () => own.list.find(p => p.id === id);
   const box = h('input.blank.key-in', { type: 'password', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', 'aria-label': 'Your API key', placeholder: 'Paste your key' });
   const about = h('p'), get = h('a.link', { target: '_blank', rel: 'noopener noreferrer' }), problem = h('p.msg-error', { role: 'alert', hidden: true });
-  const paint = () => { about.textContent = `The AI runs on your own ${at().name} account. Your key goes straight from this browser to ${at().name}. This site never receives it.`; get.textContent = `Get a key from ${at().name}`; get.hidden = !at().keys; if (at().keys) get.href = at().keys; };
+  const paint = () => { about.textContent = `The AI runs on your own ${at().name} account. Your key goes straight from this browser to ${at().name}. This site never receives it.`; get.textContent = `Get a key from ${at().name}`; get.hidden = !at().keys; if (at().keys) get.href = at().keys; box.placeholder = own.key && id === own.id ? 'Leave empty to keep your key' : 'Paste your key'; };
   // which model: the ones the site offers, and any other name where one key opens many
   const which = h('div.key-model'), typed = h('input.blank.key-in', { autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', 'aria-label': 'Name of the model', placeholder: 'maker/model', oninput: () => { model = typed.value.trim(); } });
   const pickModel = () => {
@@ -61,13 +61,13 @@ function keyForm(then) {
   const back = () => { log.replaceChildren(); if (talk.items.length) talk.items.forEach(m => bubble(m, true)); else empty(); awake(); enter(log); if (!touch()) input.focus({ preventScroll: true }); };
   paint(); pickModel(); input.disabled = sendBtn.disabled = attach.disabled = true;
   log.replaceChildren(h('form.ai-empty.key-form', { onsubmit: e => {
-    e.preventDefault(); const key = box.value.trim();
+    e.preventDefault(); const key = box.value.trim() || (id === own.id ? own.key : '');          // only another model: the key stays
     if (!/^[\x21-\x7e]{12,400}$/.test(key)) { problem.textContent = 'That does not look like a key. Copy the whole key and paste it again.'; show(problem, true); return; }
     if (free && !model) { problem.textContent = `Type the name of the model as ${at().name} writes it, or choose one from the list.`; show(problem, true); typed.focus(); return; }
     box.value = ''; saveKey(id, key, keep, model); back(); then?.();
   } }, h('p', h('b', 'Use your own AI key')), about, own.list.length > 1 ? field('AI', select({ label: 'AI', options: own.list.map(p => ({ value: p.id, label: p.name })), value: id, onchange: v => { id = v; model = ''; paint(); pickModel(); } })) : null,
     which, field('API key', box), problem, get, location.protocol === 'file:' ? null : toggle('Remember it on this device', keep, v => { keep = v; }),
-    h('div.row', h('button.btn', { type: 'submit' }, 'Save key'), own.key ? h('button.btn.ghost', { onclick: back }, 'Cancel') : null), h('p.muted', `Make a key just for this, with a low spending limit if you can. On a shared computer, ${location.protocol === 'file:' ? 'close the tab when you finish' : 'don’t let it be remembered'}.`)));
+    h('div.row', h('button.btn', { type: 'submit' }, 'Save key'), own.key ? h('button.btn.ghost', { onclick: back }, 'Cancel') : null), h('p.muted', `Make a key just for this, with a low spending limit if you can. On a shared computer, ${location.protocol === 'file:' ? 'close the tab when you finish' : 'leave “Remember it on this device” off'}.`)));
 }
 const awake = () => { input.disabled = sendBtn.disabled = attach.disabled = false; attach.hidden = !ai.vision || !!room; };
 
@@ -108,7 +108,7 @@ const share = menuButton(h('button.icon-btn', { 'aria-label': 'Study together' }
 
 const newKey = () => { busy?.stop(); keyForm(); enter(log); };
 const keys = menuButton(h('button.icon-btn', { 'aria-label': 'Your AI key' }, icon('key')), () => own.key
-  ? [{ label: 'Change the key', hint: `${own.list.find(p => p.id === own.id).name}, ends in ${own.key.slice(-4)}`, icon: 'key', run: newKey }, { label: 'Remove the key', hint: 'Deletes it from this browser', icon: 'trash', run: () => { forgetKey(); newKey(); toast('Your key was removed.'); } }]
+  ? [{ label: own.list.some(p => p.many || p.models.length > 1) ? 'Change key or model' : 'Change the key', hint: `${own.list.find(p => p.id === own.id).name}, ends in ${own.key.slice(-4)}`, icon: 'key', run: newKey }, { label: 'Remove the key', hint: 'Deletes it from this browser', icon: 'trash', run: () => { forgetKey(); newKey(); toast('Your key was removed.'); } }]
   : [], 'You have not put in a key yet.');
 panel.append(h('div.ai-head', h('h2', 'Ask AI'), h('button.icon-btn', { 'aria-label': 'New chat', onclick: () => { newChat(); input.focus(); } }, icon('plus')), history, share, keys, h('button.icon-btn', { 'aria-label': 'Close', onclick: () => closeAI() }, icon('x'))),
   roomBar, log, h('form.ai-form', { onsubmit: e => { e.preventDefault(); submit(); } }, quote, thumbs, h('div.ai-row', attach, input, sendBtn), h('p.fine', 'It can be wrong. Check it against the slides.'), file));
@@ -139,7 +139,7 @@ function setPicked(p) { picked = p; show(quote, !!p); if (p) quote.replaceChildr
 function paintPhotos() { thumbs.replaceChildren(...photos.map((u, i) => h('div.thumb', h('img', { src: u, alt: '' }), h('button', { type: 'button', 'aria-label': 'Remove photo', onclick: () => { photos.splice(i, 1); paintPhotos(); } }, icon('x', 14))))); }
 let adding = null;                                 // a photo that is still being made smaller: sending waits for it
 const addPhotos = files => { const last = adding, now = adding = (async () => { await last; await takePhotos(files); if (adding === now) adding = null; })(); return now; };
-async function takePhotos(files) { for (const f of files) { if (photos.length >= 4) { toast('Four photos at most.'); break; } if (f.type.startsWith('image/')) try { const data = await photoData(f); photos.push(data); } catch { toast('That photo could not be opened.'); } } paintPhotos(); }
+async function takePhotos(files) { for (const f of files) { if (photos.length >= 4) { toast('Four photos at most.'); break; } if (f.type.startsWith('image/')) try { const data = await photoData(f); photos.push(data); } catch { toast('That photo could not be opened. Try another one.'); } } paintPhotos(); }
 file.addEventListener('change', () => { addPhotos([...file.files]); file.value = ''; });
 input.addEventListener('paste', e => { const f = [...e.clipboardData.files]; if (f.length && ai.vision && !room) { e.preventDefault(); addPhotos(f); } });
 const grow = () => { input.style.height = 'auto'; input.style.height = Math.min(160, input.scrollHeight + 2) + 'px'; };
@@ -286,7 +286,7 @@ function connect(code, fresh) {
   // Wi-Fi that looks connected and is not: a question that got no answer in time, or a ping without a pong, means connecting again
   let heard = true; const again = () => { const old = r.ws; old.onclose = old.onmessage = null; try { old.close(); } catch { /* closed */ } lostIt(); };
   r.check = () => { const ws = r.ws, asked = r.sent; setTimeout(() => { if (r === room && r.ws === ws && r.sent === asked && asked) again(); }, 8000); };
-  const lostIt = () => { if (r.over || r !== room) return; status.textContent = 'Reconnecting'; if (++r.tries > 6) { leave(); toast('Lost the connection to the shared chat.'); } else setTimeout(() => { if (r === room) open(); }, 600 * r.tries); };
+  const lostIt = () => { if (r.over || r !== room) return; status.textContent = 'Reconnecting'; if (++r.tries > 6) { leave(); toast('Lost the connection to the shared chat. Open “Study together” to join again.'); } else setTimeout(() => { if (r === room) open(); }, 600 * r.tries); };
   const back = () => { if (r.sent && !input.value) { input.value = r.sent; grow(); } r.sent = ''; };
   r.done = error => { if (w) { w.end(error || (w.m.content.trim() ? '' : NOTHING)); if (w.m.content.trim()) talk.items.push(w.m); } w = null; setBusy(null); };
   const open = () => {

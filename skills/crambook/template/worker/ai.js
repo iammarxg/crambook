@@ -32,7 +32,7 @@ export const PRESETS = {
   deepinfra:  { name: 'DeepInfra', keys: 'https://deepinfra.com/dash/keys', url: 'https://api.deepinfra.com/v1/openai', many: true, room: 3, list: 'deepinfra' },
   groq:       { name: 'Groq', keys: 'https://console.groq.com/keys', url: 'https://api.groq.com/openai/v1', many: true, room: 3, list: 'groq' },
   cerebras:   { name: 'Cerebras', keys: 'https://cloud.cerebras.ai', url: 'https://api.cerebras.ai/v1', many: true, room: 3, list: 'cerebras' },
-  custom:     { name: 'AI', room: 3 }
+  custom:     { get name() { try { return new URL(SETTINGS.baseUrl).hostname.replace(/^(api|www)\./, ''); } catch { return 'your AI service'; } }, room: 3 }
 };
 /** The models a site offers for a provider: one name in settings.json, or a list. The first one is used unless a student picks another. */
 export const modelsOf = id => [SETTINGS.models?.[id] ?? PRESETS[id]?.model ?? []].flat().filter(Boolean);
@@ -100,14 +100,15 @@ async function request(env, options, signal) {
       if (refused) { delete body[refused]; continue; }
     }
     const refusedKey = res.status === 401 || (res.status === 400 && /api.?key/i.test(detail));
+    const OWNER = 'Please tell the owner of this site.', others = env.OWN_KEY && (p.many || modelsOf(p.id).length > 1);          // a student can change their own key and model, and nothing else
     throw new AIError(
-      refusedKey ? (env.OWN_KEY ? `${p.name} refused your key. Check it, or put in a new one.` : `${p.name} refused the API key. Check the AI_API_KEY secret.`)
+      refusedKey ? (env.OWN_KEY ? `${p.name} refused your key. Check it, or put in a new one.` : `${p.name} refused the key of this site. ${OWNER}`)
       : res.status === 403 ? `${p.name} did not allow this. The key may be limited, or ${p.name} may not be available in this country.`
-      : res.status === 402 ? `The ${p.name} account has no balance left.`
-      : res.status === 404 ? `${p.name} does not know the model "${p.model}". ${env.OWN_KEY ? 'Choose another one: press the key at the top.' : 'Set another one in settings.json.'}`
+      : res.status === 402 ? env.OWN_KEY ? `Your ${p.name} account has no credit left. Add some there, or put in another key.` : `The ${p.name} account of this site has no credit left. ${OWNER}`
+      : res.status === 404 ? `${p.name} does not know the model "${p.model}". ${others ? 'Press the key at the top and choose another one.' : OWNER}`
       : res.status === 429 ? `${p.name} is busy. Try again in a moment.`
       : res.status === 400 && /image/i.test(detail) ? 'That photo could not be read. Try another one.'
-      : `${p.name} could not answer right now (${res.status}).`, refusedKey ? 401 : 502);
+      : `${p.name} could not answer right now (${res.status}). Try again in a moment.`, refusedKey ? 401 : 502);
   }
 }
 

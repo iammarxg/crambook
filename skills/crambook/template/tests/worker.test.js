@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../worker/index.js';
 import { arithmetic, cleanQuestion, cleanGrade, chatOptions } from '../worker/chat.js';
-import { provider, PRESETS } from '../worker/ai.js';
+import { provider, streamAnswer, PRESETS } from '../worker/ai.js';
 import { Limiter } from '../worker/limits.js';
 
 const KEY = 'sk-secret-123';
@@ -118,6 +118,14 @@ test('Claude gets its own request format', async t => {
   const seen = provide(t, () => new Response('data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Hi"}}\n\ndata: {"type":"message_stop"}\n\n', { headers: { 'content-type': 'text/event-stream' } }));
   assert.match(await (await call(setup({ AI_PROVIDER: 'anthropic' }), 'chat', ask)).text(), /"t":"Hi"/);
   assert.equal(seen[0].headers['x-api-key'], KEY); assert.ok(seen[0].body.max_tokens); assert.equal(seen[0].body.temperature, undefined);
+});
+test('an error of the AI says what the reader can do about it', async t => {
+  let status = 401; provide(t, () => new Response('{}', { status })); t.mock.method(console, 'log', () => {}); const said = env => streamAnswer({ AI_API_KEY: KEY, ...env }, { system: ['s'], messages: [{ role: 'user', content: 'x' }], max: 50 }, () => {}).then(() => '', e => e.message);
+  const shared = { AI_PROVIDER: 'deepseek' }, own = { ...shared, OWN_KEY: true };
+  for (status of [401, 402, 404]) { assert.match(await said(shared), /tell the owner of this site/); assert.doesNotMatch(await said(shared), /settings\.json|AI_API_KEY/); }
+  status = 402; assert.match(await said(own), /Your DeepSeek account.*Add some/); status = 401; assert.match(await said(own), /refused your key/);
+  status = 404; assert.match(await said({ ...own, AI_PROVIDER: 'openrouter', AI_MODEL: 'a/b' }), /choose another one/); assert.match(await said({ ...own, AI_MODEL: 'x' }), /tell the owner/); status = 500; assert.match(await said(own), /Try again/);
+  assert.notEqual(PRESETS.custom.name, 'AI');
 });
 test('a refused optional setting is dropped and tried again', async t => {
   const seen = provide(t, b => (b.thinking ? Response.json({ error: { message: 'Unknown parameter: thinking' } }, { status: 400 }) : stream('ok')));

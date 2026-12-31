@@ -198,7 +198,7 @@ export function mount(q, { mode = 'practice', n = null, showTopic = true, equati
       let photo = null;
       const showPhoto = async () => { const picture = [h('img', { src: photo, alt: 'Your answer' }), ...(api.done ? [] : [h('button.link', { onclick: () => { photo = null; grow(api.el, () => shot.replaceChildren()); } }, 'Remove photo')])]; await picture[0].decode?.().catch(() => {}); if (photo) grow(api.el, () => shot.replaceChildren(...picture)); };
       api.photo = { get: () => photo, set: data => { photo = data || null; return photo ? showPhoto() : grow(api.el, () => shot.replaceChildren()); } };                                   // a timed paper keeps it, see papers.js
-      const file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async () => { if (!file.files[0]) return; try { photo = await photoData(file.files[0]); await showPhoto(); } catch { toast('That photo could not be opened.'); } file.value = ''; } });
+      const file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async () => { if (!file.files[0]) return; try { photo = await photoData(file.files[0]); await showPhoto(); } catch { toast('That photo could not be opened. Try another one.'); } file.value = ''; } });
       const shot = h('div.shot');
       const model = () => h('div.model', h('b', 'Model answer'), h('div', { html: q.model, dir: rtl(q.model) }), q.points.length ? [h('b', 'What the answer needs'), h('ul', q.points.map(p => h('li', { html: p, dir: rtl(p) })))] : null);
       answer.append(area, shot, file);

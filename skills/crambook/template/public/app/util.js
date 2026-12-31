@@ -67,7 +67,8 @@ export const store = {
       return v === null || (fallback && typeof fallback === 'object' && kind(v) !== kind(fallback)) ? fallback : v;
     } catch { return fallback; }
   },
-  set(key, value) { try { localStorage.setItem(`${course.id}.${key}`, JSON.stringify(value)); return true; } catch { return false; } }
+  set(key, value) { try { localStorage.setItem(`${course.id}.${key}`, JSON.stringify(value)); } catch { return false; } this.changed?.(key); return true; },
+  changed: null                                                                       // kept.js makes a second copy of what changed
 };
 
 /* ---------- random numbers for drills (build.mjs tests drills with the same source) ---------- */

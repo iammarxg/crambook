@@ -10,7 +10,7 @@ It also fills in every answer the site shows and types it back: each one must be
 Works with any course and any settings.json. The AI is a stand-in. Exits with 1 when something fails.
 --course: only what depends on the course: the answers, the marks and the direction of the text. The rest is about the engine, which is tested before each release.
 """
-import asyncio, base64, hashlib, re, sys
+import asyncio, base64, hashlib, json, re, sys
 from pathlib import Path
 from playwright.async_api import async_playwright
 import stand_in
@@ -441,6 +441,32 @@ async def main():
             await door.shut(); await p.reload(); await stand_in.until(p, full); test('NEW-1' in (await p.evaluate(code) or ''), 'without internet the version before the last one is shown', name)
             test(not wrong, 'an error in the browser without internet', f'{name}: {wrong[:2]}'); await c.close()
 
+        async def ended(name, engine):
+            """Android ends the browser, and what localStorage took a moment ago is not on the disk. It comes back from the copy in the database."""
+            if not BASE.startswith('http') or len(topics) < 2: return
+            c = await context(engine, name); p = await c.new_page(); one, two = [t.split('/')[-1] for t in topics[:2]]; data = "import('./app/data.js')"
+            learned = f"{data}.then(d => [{one!r}, {two!r}].map(d.isLearned).join())"; tick = lambda t: p.evaluate(f"{data}.then(d => d.setLearned({t!r}, true))"); bare = lambda: p.goto(BASE + 'icon-180.png')
+            copies = f"{data}.then(d => new Promise(done => {{ const r = indexedDB.open(d.course.id + '.papers'); r.onsuccess = () => {{ const g = r.result.transaction('pages').objectStore('pages').getAll(IDBKeyRange.bound('copy:', 'copy:z')); g.onsuccess = () => {{ r.result.close(); done(g.result); }}; }}; }}))"
+            async def copied(n):
+                for _ in range(40):
+                    if any(x['key'] == 'learned' and (x['raw'] or '').count(':') == n for x in await p.evaluate(copies)): return True
+                    await nap(p, 100)
+                return False
+            async def comes(want):
+                await go(p, '')
+                for _ in range(30):
+                    try:
+                        if await p.evaluate(learned) == want: return True
+                    except Exception: pass                                 # it loads itself again
+                    await nap(p, 100)
+                return False
+            await go(p, ''); await p.evaluate(f"{data}.then(d => localStorage.setItem(d.course.id + '.ai-key', '\"secret\"'))"); await tick(one); test(await copied(1), 'progress has no second copy in the database', name)
+            before = await p.evaluate('({ ...localStorage })'); await tick(two); test(await copied(2), 'the second copy misses a change', name); test('secret' not in json.dumps(await p.evaluate(copies)), 'the AI key is in the copy of the progress', name)
+            await bare(); await p.evaluate('old => { localStorage.clear(); for (const [k, v] of Object.entries(old)) localStorage.setItem(k, v); }', before); test(await comes('true,true'), 'what the browser lost when the phone closed it does not come back', f'{name}: {await p.evaluate(learned)}')
+            await bare(); await p.evaluate('localStorage.clear()'); test(await comes('true,true'), 'everything the browser lost when the phone closed it stays lost', f'{name}: {await p.evaluate(learned)}')
+            await bare(); await p.evaluate("(() => { for (const k of Object.keys(localStorage)) if (k.endsWith('.learned')) localStorage.setItem(k, '{}'); else if (k.endsWith('.saved-at')) localStorage.setItem(k, Number(localStorage[k]) + 1e6); })()"); await go(p, ''); await nap(p, 700)
+            test(await p.evaluate(learned) == 'false,false', 'an old copy comes back over newer progress', name); test(await copied(0), 'the second copy stays older than the progress', name); await c.close()
+
         async def marks(name, engine):
             c = await context(engine, name); p = await c.new_page(); await go(p, ''); wrong = await p.evaluate("import(document.querySelector('script[type=importmap]') ? 'app/data.js' : './app/data.js').then(d => d.questions.filter(q => d.earned(1, q.marks || 1) !== (q.marks || 1) || d.earned(0.5, q.marks || 1) > (q.marks || 1)).map(q => q.id))"); test(not wrong, 'a full answer does not get exactly its marks', f'{name}: {wrong[:5]}')
             if 'questions' in tabs:
@@ -452,7 +478,7 @@ async def main():
         if COURSE: jobs.append(marks('chromium', engines[0][1]))
         for name, e in [] if COURSE else engines:
             jobs.append(marks(name, e)); jobs.append(noting(name, e))
-            jobs += [moving(name, e), damaged(name, e), focused(name, e), changing(name, e), filtering(name, e), twice(name, e), two_tabs(name, e), slow_start(name, e), bad_line(name, e), offline(name, e), full_up(name, e), same_place(name, e)] + ([practice(name, e), ticking(name, e)] if 'questions' in tabs else []) + [paper(name, e, r) for r in papers[:2]] + [together(name, e, r) for r in papers[:1]] + ([helper(name, e)] if has_ai else [])
+            jobs += [moving(name, e), damaged(name, e), focused(name, e), changing(name, e), filtering(name, e), twice(name, e), two_tabs(name, e), slow_start(name, e), bad_line(name, e), offline(name, e), ended(name, e), full_up(name, e), same_place(name, e)] + ([practice(name, e), ticking(name, e)] if 'questions' in tabs else []) + [paper(name, e, r) for r in papers[:2]] + [together(name, e, r) for r in papers[:1]] + ([helper(name, e)] if has_ai else [])
         jobs.append(sides('chromium', engines[0][1])); part = -(-len(topics) // 4); jobs += [answers('chromium', engines[0][1], topics[i:i + part]) for i in range(0, len(topics), part)]
         gate = asyncio.Semaphore(6)
         async def run(j):

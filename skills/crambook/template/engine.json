@@ -39,6 +39,6 @@
  "worker/index.js": "8fc89092be08bf5e",
  "worker/limits.js": "c85a95684408b81d",
  "worker/prompts.js": "d5e7f6fb54c13fe2",
- "worker/room.js": "56b6084956b970f2",
+ "worker/room.js": "0894c217bfdd5af7",
  "worker/tasks.js": "bcd0976d9eb38831"
 }

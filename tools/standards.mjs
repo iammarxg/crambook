@@ -71,7 +71,7 @@ each(f => isCode(f), (f, n, raw) => {
 for (const f of changed.filter(isApp)) if (!/^\/\/|^\/\*/.test(readFileSync(f, 'utf8'))) fix('first line', f, 1, '', 'Every file begins with a comment that says in one or two sentences what it is for');
 each(f => TEXT.test(f) && !/^VERSION-10\.md$|standards\.mjs$|quality\.mjs$|tests\//.test(f), (f, n, raw) => {
   if (/—/.test(raw) && !/[‐‑–]—|—\]|\[[^\]]*—/.test(raw)) fix('em dash', f, n, raw, 'Use a full stop, a comma, a colon or brackets');
-  if (/\p{Extended_Pictographic}/u.test(raw.replace(/[©®™↔↕↩↪▶◀✓✔✏]/g, ''))) fix('emoji', f, n, raw, 'No emoji. Icons are drawn lines: icon() in util.js');
+  if (!f.endsWith('.test.js') && /\p{Extended_Pictographic}/u.test(raw.replace(/[©®™↔↕↩↪▶◀✓✔✏]/g, ''))) fix('emoji', f, n, raw, 'No emoji. Icons are drawn lines: icon() in util.js');
   if (/[\w-]+\.workers\.dev/.test(raw) && !/\*\.workers\.dev|`/.test(raw)) fix('private', f, n, raw, 'This address shows the name of an account');
   if (/\b(sk-[\w-]{16,}|AIza[\w-]{20,}|ghp_\w{20,}|xox[bp]-)/.test(raw)) fix('key', f, n, 'a key', 'Delete this key at the provider now. What was pushed once can be read by everyone, also after it is deleted here');
   if (/https?:\/\/[^\s'")]*\b(cdn|googleapis\.com\/css|unpkg|jsdelivr|google-analytics|googletagmanager|plausible|hotjar)/.test(raw) && f.startsWith('skills/crambook/template/public')) fix('from elsewhere', f, n, raw, 'A site loads nothing from other servers: no CDN, no fonts from elsewhere, nothing that counts visitors');

@@ -53,7 +53,7 @@ const unknown = todo.filter(n => !['standards', 'test', ...BROWSER].includes(n))
 const run = (name, cmd, list, cwd = root) => new Promise(done => {
   const began = Date.now(), p = spawn(cmd, list, { cwd, env: { ...process.env, PYTHONUTF8: '1' }, shell: cmd === 'npm' && process.platform === 'win32' }); let said = '';
   p.stdout.on('data', d => { said += d; }); p.stderr.on('data', d => { said += d; }); p.on('error', e => { said += e.message; });
-  p.on('close', code => { if (code) bad.push(name); console.log(`\n--- ${name}: ${code ? 'to fix' : 'passed'} (${Math.round((Date.now() - began) / 1000)} s)\n${code ? gist(said, 60, 8000) : said.trim().split('\n').slice(-2).join('\n')}`); done(); });
+  p.on('close', code => { if (code) bad.push(name); console.log(`\n--- ${name}: ${code ? 'to fix' : 'passed'} (${Math.round((Date.now() - began) / 1000)} s)\n${code ? gist(said, name === 'standards' ? 400 : 60, 20000) : said.trim().split('\n').slice(-2).join('\n')}`); done(); });
 });
 console.log(`${what ? `${what.files} changed files. ` : ''}Running: ${todo.join(', ')}`);
 if (todo.includes('standards')) await run('standards', process.execPath, ['tools/standards.mjs', '--base', base]);

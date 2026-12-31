@@ -103,7 +103,7 @@ export function mount(q, { mode = 'practice', n = null, showTopic = true, equati
   const fillButton = (run, bodies = () => []) => { if (!exam) actions.append(h('button.btn.ghost.fill-btn', { onclick: () => grow(api.el, () => { given = '(I filled in the answers)'; run(); close(null, 0, { bodies: bodies() }); }) }, 'Fill in the answers')); };
 
   // an answer is kept as its words: after a change of the site the same option can stand in another place. Before version 10 it was its number
-  const index = (options, v) => (typeof v === 'number' ? v : options.indexOf(v));
+  const index = (options, v) => { if (typeof v === 'number') return v; const at = options.indexOf(v); if (at >= 0) return at; const like = options.map((o, i) => (plain(o) === plain(v) ? i : -1)).filter(i => i >= 0); return like.length === 1 ? like[0] : -1; };          // the same words, now in bold
 
   /* ---------- the answer area for each type ---------- */
   const kinds = {

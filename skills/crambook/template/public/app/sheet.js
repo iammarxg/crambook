@@ -34,7 +34,7 @@ function view(root, kind) {
   // "C not given?" stays readable when the points are covered; what to do about it is hidden
   const hidden = first => h('li.eq-first', h('span.eq-name', { html: first.missing + ' not given? ' }), first.steps.map(s => h('div', { html: [].concat(s)[0] })), h('div', 'Then ', h('span', { html: [].concat(first.into)[0] })));
   const has = l => topics.some(t => t.level === l), body = h('div.sheet');               // without past papers there may be no must-know topics
-  const options = [...(has('must') ? [{ value: 'must', label: 'Must know' }] : []), { value: 'exam', label: has('must') ? 'Must and likely' : 'Likely' }, { value: 'all', label: 'Everything' }];
+  const options = [...(has('must') ? [{ value: 'must', label: 'Must know' }] : []), { value: 'exam', label: has('must') ? '+ Good to know' : 'Good to know' }, { value: 'all', label: 'Everything' }];
   let level = store.get('sheet', 'exam'); if (!options.some(o => o.value === level)) level = 'exam';
   const any = !asked && topics.some(t => equationsOf(t).length); let only = any && store.get('sheet-equations', false);
   const topic = topicPicker({ value: store.get('sheet-topics', []), onchange: v => { store.set('sheet-topics', v); redo(); } });        // to read or print only some chapters

@@ -14,7 +14,7 @@ export const topicOf = new Map(topics.map(t => [t.id, t]));
 export const questionOf = new Map(questions.map(q => [q.id, q]));
 export const drillOf = new Map(drills.map(d => [d.id, d]));
 export const paperOf = new Map(course.papers.map(p => [p.id, p]));
-export const LEVELS = { must: 'Must know', likely: 'Likely', extra: 'Read once' };
+export const LEVELS = { must: 'Must know', likely: 'Good to know', extra: 'Read once' };
 export const TYPE_NAMES = { tf: 'True or false', mcq: 'Multiple choice', multi: 'Choose several', fill: 'Fill in the blank', match: 'Matching', calc: 'Calculation', short: 'Written answer' };
 
 export const chapters = course.chapters.map((c, i) => ({ ...c, n: i + 1, topics: topics.filter(t => t.ch === c.id) }));

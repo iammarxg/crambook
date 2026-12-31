@@ -187,7 +187,7 @@ export default [{
 | gives one mark for two things from two topics | one question, whole, in the topic it asks about most | shows the mark that is printed. Half of it would be a mark that nobody printed |
 | shows no time | no `minutes` | has no clock for it. The time of this semester's exam may be used if the user knows it: say so in the `note` |
 
-The marks of the items in a section must add up to the section, and the sections to `total`. A question can be on one paper only. Only real papers belong here: everything in this file counts as "asked before" on the whole site.
+The marks of the items in a section must add up to the section, and the sections to `total`. Every question belongs to one paper. **The same question came on two papers:** write it once for each, with the same words and the same answer, such as `{ ...old, id: 'wait-2024', paper: '2024', n: 'Q3', marks: 4 }`. The site knows that they are the same: each paper is complete, the marks count for both, and topics and practice show it once. Only real papers belong here: everything in this file counts as "asked before" on the whole site.
 
 ## lists.js: "list the types of X"
 

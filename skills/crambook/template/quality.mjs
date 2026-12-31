@@ -169,7 +169,8 @@ export function quality({ course, topics, questions, exams, drills, originals = 
     if (q.type === 'fill' && !q.code) blanks(at, String(q.text), original);
     if (q.type === 'fill' && !q.code && /\n\s*(?:\d+[.)]|\p{L}[.)]\s|[^\n:[]{1,40}:\s*\[\[)/u.test(q.text)) must(at, "has line breaks in text that nobody sees: the lines run into each other. Write <br> between them, or add code: 'text' when it is code");
     if (/<svg/.test(q.q) && !/<figcaption>/.test(q.q)) must(at, 'has a picture without a caption. The AI and a screen reader cannot see the picture: write its facts in the caption (names, numbers, addresses), but not the answer');
-    if (seen.has(key)) must(at, `asks the same as ${seen.get(key)}`); seen.set(key, at);
+    const twin = seen.get(key), answer = JSON.stringify([q.answer, q.answers, q.parts, q.rows]); seen.set(key, { at, answer, paper: q.paper });
+    if (twin && !(q.paper && twin.paper && q.paper !== twin.paper)) must(at, `asks the same as ${twin.at}`); else if (twin && twin.answer !== answer) must(at, `is the same question as ${twin.at}, but has another answer`);
     if (q.why && (LAZY_WHY.test(bare(q.why)) && words(q.why) < 12 || words(q.why) < 3)) must(at, 'the why only says that it is right. Give the reason, or why the tempting answer is wrong');
     if (words(q.why) > 45) look(at, `the why has ${words(q.why)} words. One or two sentences`);
     if (q.type === 'calc') calc(at, q);

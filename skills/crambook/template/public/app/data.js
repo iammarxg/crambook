@@ -56,6 +56,11 @@ for (const q of questions) {
   if (!entry) list.push(entry = { paper: q.paper, marks: 0, where: [] });
   entry.marks += q.marks || 0; entry.where.push(q.n);
 }
+/** The same question came on two papers: each paper keeps its own, and topics and practice show the one of the newest. Old id → that one. */
+export const twin = new Map(); {
+  const seen = new Map(), age = q => course.papers.findIndex(p => p.id === q.paper);
+  for (const q of questions.filter(q => q.paper).sort((a, b) => age(b) - age(a))) { const key = JSON.stringify([q.topic, q.type, q.q, q.text, q.options, q.rows]); if (seen.has(key)) twin.set(q.id, seen.get(key)); else seen.set(key, q.id); }
+}
 for (const list of askedIn.values()) list.sort((a, b) => course.papers.findIndex(p => p.id === a.paper) - course.papers.findIndex(p => p.id === b.paper));
 export const totalMarks = [...marksOf.values()].reduce((a, b) => a + b, 0);
 /** An average is shown in halves, the marks of a single paper as they are printed. */

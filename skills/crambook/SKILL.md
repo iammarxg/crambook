@@ -262,7 +262,7 @@ those that are right.
 Write `exams.js`. Now `node build.mjs --strict` has to print "The writing passes every quality check." Then **solve every past paper a second time**, or let a helper agent do it while you write (it gets only the questions and the slides, never your answers): copy only the questions into `<scratch>/again.md`, write out the full solution of each one from its
 text and the slides, and only then open `questions.js` and compare. For a different result, go back to the slide. Do the same for five drills: work one out by hand with the numbers the page shows.
 
-- **The same question on two papers** can be on one of them only. Put it on the newest, and say in the other paper's `note` which ones came back: that is what students want to know.
+- **The same question on two papers** is on both, so that the printed marks of each paper stay true: a second entry with its own `id`, `paper`, `n` and `marks`, and the same words and answer. Topics and practice show it once. Say in the newer paper's `note` which ones came back: that is what students want to know.
 - **Only some pages of a paper**: `part: true`. Its marks are shown, but the marks tracker on the home page only counts complete papers.
 - **Notes and copies without marks** can be a paper of their own, such as "Older finals (typed by students)", with `unmarked: true`. Then the site shows that something was asked, and no marks. Never make marks up.
 - **Never add a practice exam you invented** to `exams.js`. The site counts everything there as "asked before": the yellow marks, the progress bar and the table under Past papers would no longer be true.

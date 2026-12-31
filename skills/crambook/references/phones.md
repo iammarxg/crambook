@@ -80,6 +80,7 @@ Measured in the simulators of Xcode (iOS 18.3) in December 2026. No test browser
 
 - **Never the browser's own bar**, which on Windows is thick, with arrow buttons. The rules at the top of `style.css` cover everything. Do not
   write `scrollbar-width: thin` or `scrollbar-color` on an element: in Chrome and Edge that brings the system bar back.
+- **None on a phone.** The rules ask for `(pointer: fine)`, not `any-pointer`: a phone with a pen has a fine pointer too, and showed bars that took up room.
 - **Lists beside or above the text show no bar**: they fade at the edge while there is more (`.side`).
 - **No bar for a few pixels.** Make it fit. Measure a pop-up (`scrollHeight`) instead of guessing from the number of rows.
 - A short page does not scroll, and no page has empty space at its end. A closed menu is `display: none`: hidden any other way it still makes the

@@ -31,7 +31,7 @@ body { margin: 0; overflow-x: clip; background: var(--bg); color: var(--ink); fo
 
 /* scroll bars: one thin rounded thumb, no track, no arrow buttons. Do not set scrollbar-width: thin or scrollbar-color
    outside the Firefox rule: in Chrome and Edge either one brings back the system bar with its arrows. */
-@media (any-pointer: fine) {
+@media (pointer: fine) {          /* not any-pointer: a phone with a pen has that too, and would show bars that take up room */
   html { scrollbar-gutter: stable; }
   ::-webkit-scrollbar { width: 10px; height: 10px; } html::-webkit-scrollbar { width: 12px; }
   ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; } ::-webkit-scrollbar-button { display: none; }

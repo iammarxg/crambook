@@ -72,7 +72,7 @@ const UNITS = [
   { hz: 1, khz: 1e3, mhz: 1e6, ghz: 1e9 }, { mm: 1e-3, cm: 1e-2, m: 1, km: 1e3 }, { mg: 1e-3, g: 1, kg: 1e3 }, { byte: null, bit: null, kb: null, mb: null, gb: null, tb: null },
   { volt: 1, kv: 1e3 }, { amp: 1 }, { watt: 1, kw: 1e3 }, { ohm: 1 }, { joule: 1, kj: 1e3 }, { newton: 1, kn: 1e3 }, { pascal: 1, kpa: 1e3 }        // no single letters: W can be weeks, and A or N anything
 ];
-const LONG = { nanosecond: 'ns', microsecond: 'us', '\u00b5s': 'us', '\u03bcs': 'us', millisecond: 'ms', msec: 'ms', second: 's', sec: 's', minute: 'min', hour: 'h', hr: 'h', 'kb/s': 'kbps', 'mb/s': 'mbps', 'gb/s': 'gbps', 'bit/s': 'bps', 'kbit/s': 'kbps', 'mbit/s': 'mbps', 'gbit/s': 'gbps', hertz: 'hz', meter: 'm', metre: 'm', kilometer: 'km', kilometre: 'km', centimeter: 'cm', centimetre: 'cm', gram: 'g', kilogram: 'kg', ampere: 'amp', kilowatt: 'kw', kilovolt: 'kv', kilojoule: 'kj', v: 'volt', pa: 'pascal' };
+const LONG = { nanosecond: 'ns', nsec: 'ns', microsecond: 'us', usec: 'us', '\u00b5sec': 'us', '\u03bcsec': 'us', '\u00b5s': 'us', '\u03bcs': 'us', millisecond: 'ms', msec: 'ms', second: 's', sec: 's', minute: 'min', hour: 'h', hr: 'h', 'kb/s': 'kbps', 'mb/s': 'mbps', 'gb/s': 'gbps', 'bit/s': 'bps', 'kbit/s': 'kbps', 'mbit/s': 'mbps', 'gbit/s': 'gbps', hertz: 'hz', meter: 'm', metre: 'm', kilometer: 'km', kilometre: 'km', centimeter: 'cm', centimetre: 'cm', gram: 'g', kilogram: 'kg', ampere: 'amp', kilowatt: 'kw', kilovolt: 'kv', kilojoule: 'kj', v: 'volt', pa: 'pascal' };
 /** "$2m + $1m" and "3 million": m and k are only money beside a currency, else metres and kelvin. */
 const TIMES = { thousand: 1e3, thousands: 1e3, million: 1e6, millions: 1e6, mn: 1e6, mil: 1e6, billion: 1e9, billions: 1e9, bn: 1e9 }, CASH = { k: 1e3, m: 1e6 };
 /** "bits per second", "MB/s" and "Mb/s" as one word each. A capital B is a byte, eight times as much. */
@@ -86,76 +86,88 @@ const ARABIC = [['(?:مل+ي|ميلي)[ -]?ثاني[ةه]|(?:مل+ي|ميلي)[ 
   ['مل+يغرام|مل+غرام|ملغم?|مجم', 'mg'], ['كيلوغرام|كيلوجرام|كيلو|كغم?|كجم', 'kg'], ['غرام|جرام|غم?|جم', 'g'], ['كيلومتر|كم', 'km'], ['سنتيمتر|سم', 'cm'], ['مل+يمتر|مم', 'mm'], ['مترا?ً?|أمتار', 'm'], ['بايت', 'bytes'], ['بت', 'bits']].map(([names, unit]) => [new RegExp(`(?<!\\p{L})(?:${names})(?!\\p{L})`, 'gu'), ` ${unit} `]);
 const latin = s => (/[\u0600-\u06ff]/.test(s) ? ARABIC.reduce((all, [names, unit]) => all.replace(names, unit), s).trim() : s);
 const PERCENT = /%|٪|\bper ?cent/i;
-/** How many times as much something in MB is, when the box asks for Mb. Written small, "mb", it means what the box asks for. Between KB and MB nothing is said: some count with 1000 and some with 1024. */
-const eight = (unit, word) => { const asked = unit.match(/^([KkMGT])(B|b)$/), given = word.match(/^([KMGT])(B|b)$/); return asked && given && asked[1].toUpperCase() === given[1] && asked[2] !== given[2] ? (given[2] === 'B' ? 8 : 1 / 8) : 1; };
-/** Works out "7 + 1", "(3 + 4) / 2", "0.016 s / 2", "90% × 100 ns" and "1 min 20 s", in the unit of the box: { v, share }, where share says that the whole is a percentage. undefined: there is nothing to work out, v is NaN: it can't be right. */
+const MONEY = /[$€£¥]|\b(SAR|SR|USD|EUR|GBP|AED|EGP|KWD|QAR|riyals?|dollars?|euros?|pounds?)\b/i;
+/** Bytes or bits, and how many: "MB", "megabytes" and "Mb" are [m, B], [m, B] and [m, b]. Nothing for "mb" and "b": written small, they mean what the box asks for. */
+const kind = word => { const long = word.match(/^(kilo|mega|giga|tera)?(byte|bit)s?$/i), brief = word.match(/^([KkMGT])(B|b)$/); return long ? [(long[1] || '')[0]?.toLowerCase() || '', /byte/i.test(long[2]) ? 'B' : 'b'] : word === 'B' ? ['', 'B'] : brief && word !== 'kb' ? [brief[1].toLowerCase(), brief[2]] : null; };
+/** A byte is eight bits. Between KB and MB nothing is said: some count with 1000 and some with 1024. */
+const eight = (unit, word) => { const asked = kind(unit), given = kind(word); return asked && given && asked[0] === given[0] && asked[1] !== given[1] ? (given[1] === 'B' ? 8 : 1 / 8) : 1; };
+/** Works out "7 + 1", "(3 + 4) / 2", "0.016 s / 2", "90% × 100 ns", "50% of 16 ms" and "1 min 20 s", in the unit of the box: { v, p, only }, where v is 0.8 for 80% and p says that it was typed like that.
+ *  undefined: there is nothing to work out, or it has words that nobody knows. v is NaN: it can't be right. */
 function worked(s, unit, cash) {
-  s = rates(raised(s)).replace(new RegExp(PERCENT.source, 'gi'), '%').replace(/\([^()\d]*\)/g, ' ').replace(/(\d[^\d+*/×÷-]*)\b(plus|minus|times|divided by|over)\b(?=\s*[\d(])/gi, (all, a, word) => a + ({ plus: '+', minus: '-', times: '*' }[word.toLowerCase()] || '/')).replace(/(\d)\s*e\s*([-+]?\d+)/gi, '$1*10^($2)');
+  s = rates(raised(s)).replace(new RegExp(PERCENT.source, 'gi'), '%').replace(/%\s*of\b(\s*the\b)?/gi, '% ×').replace(/\([^()\d]*\)/g, ' ').replace(/(\d[^\d+*/×÷-]*)\b(plus|minus|times|divided by|over)\b(?=\s*[\d(])/gi, (all, a, word) => a + ({ plus: '+', minus: '-', times: '*' }[word.toLowerCase()] || '/')).replace(/(\d)\s*e\s*([-+]?\d+)/gi, '$1*10^($2)');
   const own = counts(unit), all = own && family(own), size = /^[kmgt](b|bps|byteps|hz)$/.test(own) ? own[0] : '';
   // "10M" and "10 Mb" are 10 Mbps, and "8 m" are minutes where minutes are asked
   const name = w => (all === UNITS[0] && /^m$/i.test(w) ? 'min' : size && (w.toLowerCase() === size || (own === size + 'bps' && w.slice(1) === 'b' && w[0].toLowerCase() === size)) ? own : short(w)), tokens = s.replace(/[$€£]/g, ' ').match(new RegExp(`${NUMBER}|[a-z\u00b5\u03bc]+(?:/s\\b)?|[-+*/()×÷·^]|[^\\s]`, 'gi')) || [];
   const isNumber = t => /^[\d.]/.test(t || '') && /\d/.test(t), isWord = t => /^[a-z\u00b5\u03bc]/i.test(t || ''), times = k => /^[×*·]$/.test(tokens[k] || '') || (/^x$/i.test(tokens[k] || '') && isNumber(tokens[k + 1]));
-  const words = [...new Set(tokens.filter((t, k) => isWord(t) && (isNumber(tokens[k - 1]) || tokens[k - 1] === ')') && !times(k)).map(name))], units = words.filter(family);
+  const typed = [...new Set(tokens.filter((t, k) => isWord(t) && (isNumber(tokens[k - 1]) || tokens[k - 1] === ')') && !times(k)))], eights = typed.filter(w => eight(unit, w) !== 1), units = [...new Set(typed.filter(w => !eights.includes(w)).map(name))].filter(family);
   if (all && units.some(u => u !== own && (!Object.hasOwn(all, u) || all[u] === null || all[own] === null))) return { v: NaN };                 // "8 kg" for milliseconds, "12 weeks" for days
   const change = all ? units.filter(u => u !== own) : [], sums = tokens.some((t, k) => k && (/^[-+/÷^]$/.test(t) || times(k) || (t === '(' && isNumber(tokens[k - 1]) && /^[\d.-]/.test(tokens[k + 1] || ''))));
-  if (!change.length && !sums && !(size && units.includes(own))) return;
+  if (!change.length && !eights.length && !sums && !(size && units.includes(own))) return;
   // one unit for everything, "0.004 + 0.004 s", counts for the whole line. With two of them, each number has its own
-  const whole = change.length === 1 && units.length === 1 ? all[change[0]] / all[own] : 1; let i = 0, deep = 0, factor = 1, named = false; const shares = [];          // factor, named: the unit of the last number
-  const power = v => { if (tokens[i] !== '^') return v; i++; return v ** atom(); };
+  const whole = change.length === 1 && units.length === 1 && !eights.length ? all[change[0]] / all[own] : 1; let i = 0;
+  // a number on its way: v, p (a percentage, also 50% × 2), only (nothing but a percentage, which is no answer in milliseconds), u (it has a unit), f (what that unit made of it)
+  const exponent = () => { let sign = 1; if (/^[-+]$/.test(tokens[i] || '')) sign = tokens[i++] === '-' ? -1 : 1; if (tokens[i] === '(') { i++; const x = sum(); if (tokens[i++] !== ')') throw 0; return sign * x.v; } if (!isNumber(tokens[i])) throw 0; return sign * digits(tokens[i++]); };          // a unit behind it belongs to the whole number
   const atom = () => {
-    const t = tokens[i++]; if (t === '-') return -atom(); if (t === '+') return atom();
+    const t = tokens[i++]; if (t === '-') { const x = atom(); return { ...x, v: -x.v }; } if (t === '+') return atom();
     if (isWord(t) && i < tokens.length) return atom();                                             // "about 7", "SAR 20"
-    let v, f = 1, has = false; if (t === '(') { const from = i; deep++; v = sum(); deep--; if (tokens[i++] !== ')') throw 0; has = tokens.slice(from, i).some(x => isWord(x) && family(name(x))); v = power(v); } else if (!isNumber(t)) throw 0; else v = power(digits(t));
-    while (isWord(tokens[i]) && !times(i) && tokens[i + 1] !== '^') {
-      const typed = tokens[i++], word = typed.toLowerCase(), u = name(typed); if (family(u)) has = true;
-      f *= TIMES[word] || (!all && cash && CASH[word]) || 1; f *= eight(unit, typed); if (whole === 1 && all && Object.hasOwn(all, u) && u !== own) f *= all[u] / all[own];
+    let x; if (t === '(') { x = sum(); if (tokens[i++] !== ')') throw 0; } else if (isNumber(t)) x = { v: digits(t) }; else throw 0;
+    if (tokens[i] === '^') { i++; x = { v: x.v ** exponent() }; }
+    let f = 1, u = !!x.u; while (isWord(tokens[i]) && !times(i) && tokens[i + 1] !== '^') {
+      const w = tokens[i++], word = w.toLowerCase(), is = name(w); u ||= !!family(is) || eight(unit, w) !== 1;
+      f *= TIMES[word] || (!all && cash && CASH[word]) || 1; f *= eight(unit, w); if (whole === 1 && all && Object.hasOwn(all, is) && is !== own && eight(unit, w) === 1) f *= all[is] / all[own];
     }
-    factor = f; named = has; return v * f;
+    return { v: x.v * f, p: x.p && !u, only: x.only && !u, u, f };
   };
-  // "1/2 s" is half a second, and not one for every two of them. A percent sign counts for everything that is multiplied before it
   const product = () => {
-    let v = atom(), has = named, share = false;
+    let x = atom();
     for (;;) {
-      if (tokens[i] === '%') { i++; v /= 100; share = true; }
-      else if (times(i)) { i++; v *= atom(); has ||= named; share = false; }
-      else if (/^[/÷]$/.test(tokens[i] || '')) { i++; const d = atom(); v = named && !has ? v / (d / factor) * factor : v / d; has ||= named; share = false; }
-      else if (tokens[i] === '(') { v *= atom(); share = false; }          // 0.8(10)
-      else { if (!deep) shares.push(share && !has); return v; }
+      const over = /^[/÷]$/.test(tokens[i] || '');
+      if (tokens[i] === '%') { i++; x = { v: x.v / 100, p: !x.u, only: !x.u, u: x.u }; }                       // it counts for everything that is multiplied before it: "1/2 × 100 %"
+      else if (over || times(i) || tokens[i] === '(') {                                          // also 0.8(10)
+        if (over || times(i)) i++; const y = atom(), late = over && y.u && !x.u && y.f, v = over ? (late ? x.v / (y.v / y.f) * y.f : x.v / y.v) : x.v * y.v, u = x.u || y.u;          // "1/2 s" is half a second, and not one for every two of them
+        x = { v, u, p: !u && !!(x.p || (y.p && !over)), only: over && !!x.only && !u };
+      } else return x;
     }
   };
-  function sum() { let v = product(); for (;;) if (tokens[i] === '+') { i++; v += product(); } else if (tokens[i] === '-') { i++; v -= product(); } else if (isNumber(tokens[i]) && isWord(tokens[i - 1])) v += product(); else return v; }      // "1 min 20 s"
+  function sum() {
+    const list = [product()]; for (;;) if (tokens[i] === '+') { i++; list.push(product()); } else if (tokens[i] === '-') { i++; const x = product(); list.push({ ...x, v: -x.v }); } else if (isNumber(tokens[i]) && isWord(tokens[i - 1])) list.push(product()); else break;          // "1 min 20 s"
+    if (list.length === 1) return list[0]; const v = list.reduce((n, x) => n + x.v, 0), u = list.some(x => x.u);
+    // where percent are asked, "50 + 30 %", "50% + 0.3" and "1 - 20%" are all meant as percent
+    if (unit === '%' && list.some(x => x.p)) return { v: list.reduce((n, x) => n + (x.p || Math.abs(x.v) <= 1 ? x.v : x.v / 100), 0), p: true, only: true };
+    return { v, u, p: list.some(x => x.p) && list.every(x => x.p || !x.v), only: list.every(x => x.only) };
+  }
   // nothing but numbers, signs and units, and still no result: "8 + (" is not finished, and its first number is not an answer
   const lost = () => (tokens.every((t, k) => isNumber(t) || (/^[-+*/×÷·^()%x]$/i.test(t) && !isWord(tokens[k + 1]) && !(t === '^' && isWord(tokens[k - 1]))) || family(name(t))) ? { v: NaN } : undefined);          // "m/s" and "m^2" are units
-  try { const v = sum(); return i === tokens.length ? { v: v * whole, share: shares.every(Boolean) } : lost(); } catch { return lost(); }
+  try { const x = sum(); return i === tokens.length ? { v: x.v * whole, p: x.p, only: x.only } : lost(); } catch { return lost(); }
 }
-const MONEY = /[$€£¥]|\b(SAR|SR|USD|EUR|GBP|AED|EGP|KWD|QAR|riyals?|dollars?|euros?|pounds?)\b/i;
 /** The numbers that something typed can mean, the likeliest first. part is the box it was typed in. */
 function readings(typed, part = {}) {
   const unit = unitOf(part);
-  let s = String(typed).trim().replace(/[٠-٩]/g, d => d.charCodeAt(0) - 0x660).replace(/[۰-۹]/g, d => d.charCodeAt(0) - 0x6f0).replace(/٫/g, '.').replace(/[٬،]/g, ',').replace(/[−–]/g, '-');
-  s = latin(s).replace(/[\s.;,!=]+$/, '').replace(/^[\s≈~=:]+/, ''); const result = s.slice(s.lastIndexOf('=') + 1); if (/\d/.test(result)) s = result;       // "40 / 50 = 0.8", "8 ms.", "12 ="
+  let s = String(typed).trim().replace(/[\uff10-\uff19]/g, d => d.charCodeAt(0) - 0xff10).replace(/[٠-٩]/g, d => d.charCodeAt(0) - 0x660).replace(/[۰-۹]/g, d => d.charCodeAt(0) - 0x6f0).replace(/٫/g, '.').replace(/[٬،]/g, ',').replace(/[−–]/g, '-');
+  s = latin(s).replace(/(\p{L})\.(?=$|[\s)+*/×÷-])/gu, '$1').replace(/[\s.;,!=]+$/, '').replace(/^[\s≈~=:]+/, ''); const result = s.slice(s.lastIndexOf('=') + 1); if (/\d/.test(result)) s = result;       // "40 / 50 = 0.8", "8 ms.", "12 ="
   // "1 1/2" is one and a half. "20 160/2" is a large number
   s = s.replace(/[½¼¾]/g, c => ' ' + { '½': '1/2', '¼': '1/4', '¾': '3/4' }[c]).trim().replace(/(^|[^\d.,/])(\d+)\s+(\d{1,2})\s*\/\s*(\d+)(?![\d.,])/g, (all, a, n, x, y) => (Number(x) < Number(y) ? `${a}(${n}+${x}/${y})` : all));
   if (/\d\s*\p{L}*\s*(\bor\b|\bto\b|\band\b|\?)\s*\d/iu.test(s)) return [];                                                  // "7 or 8" is not an answer
-  // MB is eight times Mb. Written small, "mb", it means what the box asks for
-  const asked = unit.match(/^([KkMGT])(B|b)$/), given = s.match(/^([\d.,\s]+)([KMGT])(B|b)$/); if (asked && given && asked[1].toUpperCase() === given[2] && asked[2] !== given[3]) return [digits(given[1]) * (given[3] === 'B' ? 8 : 1 / 8)];
-  if (/[-+*/×÷·^]\s*$|\d\s*e$/i.test(s) || s.includes('±')) return [];                        // "8 +" and "8e" are not finished, "8 ± 2" is three numbers
-  if (unit === '%' && /^[^%٪]*\d[^%٪]*[-+][^%٪]*[%٪]$/.test(s)) s = s.slice(0, -1).trim();          // "50 + 30 %": one sign for the whole sum
-  const sum = worked(s, unit, MONEY.test(`${s} ${part.pre || ''} ${unit} ${part.label || ''}`));
-  if (sum) return !Number.isFinite(sum.v) || (sum.share && counts(unit)) ? [] : !sum.share ? [sum.v] : unit === '%' ? [sum.v * 100] : Math.abs(part.answer) > 1.5 ? [sum.v * 100, sum.v] : [sum.v];          // "50% + 30%"
+  // "8 ms (0.008 s)" says the same thing twice
+  const twice = s.match(/^([^()]*\d[^()]*\p{L}[^()]*)\(([^()]*\d[^()]*\p{L}[^()]*)\)$/u); if (twice) { const [a] = readings(twice[1], part), [b] = readings(twice[2], part); if (Number.isFinite(a) && Math.abs(a - b) <= Math.abs(a) * .01) return [a]; }
+  if (/[-+*/×÷·^][^\d\p{L}]*$|\d\s*e$/iu.test(s) || s.includes('±')) return [];                        // "8 +" and "8e" are not finished, "8 ± 2" is three numbers
+  const money = MONEY.test(`${s} ${part.pre || ''} ${unit} ${part.label || ''}`); if (/^\([^()]*[\p{L}%٪][^()]*\)$/u.test(s) && !MONEY.test(s)) s = s.slice(1, -1).trim();          // "(8 ms)"
+  const sum = worked(s, unit, money);
+  if (sum) return !Number.isFinite(sum.v) || (sum.only && counts(unit)) ? [] : !sum.p || counts(unit) ? [sum.v] : unit === '%' ? [sum.v * 100] : Math.abs(part.answer) > 1.5 ? [sum.v * 100, sum.v] : [sum.v];          // "50% + 30%"
   if (PERCENT.test(s) && counts(unit)) return [];
   // the sign at the end counts for everything before it: "1/2 × 100 %". One in the middle is a hundredth: "50% × 200"
   const ends = s.match(/\s*(%|٪|\bper ?cent)\s*$/i), percent = ends && unit !== '%' && Math.abs(part.answer) <= 1.5 ? 100 : 1; if (ends) s = s.slice(0, ends.index); s = s.replace(/(\d[\d.,]*)\s*(%|٪|per ?cent\b)/gi, '($1/100)');
   if (unit) s = s.replace(new RegExp(`(^|[^a-z])${unit.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![a-z])`, 'i'), '$1 ');
   s = raised(s).trim();
-  const sign = /^\(.*\)$/.test(s) || /^[^\d.]*-/.test(s) ? -1 : 1, share = s.match(new RegExp(`^[^\\d.]*(${NUMBER})[/÷]\\s*(${NUMBER})[^\\d]*$`));
+  const loss = /^\([^()]*\)$/.test(s), sign = loss || /^[^\d.]*-/.test(s) ? -1 : 1, share = s.match(new RegExp(`^[^\\d.]*(${NUMBER})[/÷]\\s*(${NUMBER})[^\\d]*$`));
   if (share) return [sign * digits(share[1]) / digits(share[2]) / percent];
   const m = s.match(new RegExp(`(${NUMBER})(?:(?:[×x*·]\\s*10\\s*\\^|(e))\\s*\\(?([-+]?\\d+)|(\\^)\\s*\\(?([-+]?\\d+))?\\)?\\s*([a-z]*)`, 'i'));
   if (!m) return [];
   const [, n, , ten, , power, word] = m, v = sign * (power ? digits(n) ** Number(power) : digits(n) * 10 ** Number(ten || 0));
   const times = /^(k|thousands?)$/i.test(word) ? 1e3 : /^(m|mn|mil|millions?)$/i.test(word) ? 1e6 : /^(bn|billions?)$/i.test(word) ? 1e9 : 1;
   if (percent > 1) return [v / percent];
-  return times === 1 ? [v] : /^m$/i.test(word) && !MONEY.test(`${part.pre || ''} ${unit} ${part.label || ''}`) ? [v * times, v] : [v * times];          // "5 m" can be five metres
+  if (loss && !money) return [v, -v];                                                             // (3,500) is a loss where it is about money. Elsewhere somebody may just have put brackets around it
+  return times === 1 ? [v] : /^m$/i.test(word) && !money ? [v * times, v] : [v * times];          // "5 m" can be five metres
 }
 export const readNumber = typed => readings(typed)[0] ?? NaN;
 /** bare: typed without a % sign. Only then 0.8 can mean 80 %. */

@@ -15,7 +15,7 @@ fields exist. This file says how to fill them. A complete finished course to ope
 2. Write a topic with its source text **open in front of you**. Read the slides again, write, then compare each sentence and number with them.
 3. Keep the exact terms of the slides, even odd ones. The exam uses them. Explain the odd ones in simple words beside them.
 4. Two sources disagree → use the one the past papers or the instructor used, and say so in a `note()`.
-5. You are not sure → say so in a `note()` and in your last message to the user. Never hide a guess.
+5. You are not sure → say so in a `note()` and in your last message to the user. Never write a guess.
 
 ## A topic, field by field
 

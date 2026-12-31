@@ -14,6 +14,8 @@ make writes public/course/papers/<id>/01.webp and so on, and prints what goes in
             "all" instead of a page number is for every page that has no corners of its own.
             "blank": [[0, 600, 90, 760]] beside them, or alone, makes parts of the finished page white, such as a thumb or a name: left, top, right, bottom in thousandths of that page,
             or [[x, y], [x, y], [x, y]] for a slanted part. "shape": 1.41 is the height for a width of 1, when a page comes out too tall or too flat
+            "write": [[880, 30, "resolve conflicts"]] puts words that the photo cut off on the finished page, in blue: left edge, middle of the line, words, and if you like the size of the letters,
+            all in thousandths. "room": 150 first makes the page wider on the right. Only words you are more than 90% sure of. For the others write nothing, no "[cut off]" either
 --erase     blue, red, green or several: takes out what was written on the sheet with that pen, so the paper is empty again
 --grey      for a paper that was printed in black: takes yellow light and coloured shadows out of a photo
 --answers   keeps notes that were typed or drawn into the PDF afterwards. Without it they are left out, because students should find the answers themselves
@@ -24,7 +26,7 @@ from pathlib import Path
 
 try:
     import numpy as np
-    from PIL import Image, ImageDraw, ImageFilter, ImageOps
+    from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 except ImportError: sys.exit('First: pip install pymupdf pillow numpy')
 sys.stdout.reconfigure(encoding='utf-8')
 WIDE, PHOTOS = 1600, {'.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tif', '.tiff'}
@@ -101,6 +103,13 @@ def paper(pic, erase=(), grey=False):
     out = np.where(out.max(-1, keepdims=True) - out.min(-1, keepdims=True) < (9 if grey else .14), plain, out)                         # paper and print without a tint, coloured things stay
     return Image.fromarray((out * 255).astype(np.uint8)).filter(ImageFilter.UnsharpMask(2, 60, 3))
 
+def letters(size):
+    """A font like the one of a printed paper, on Windows, a Mac or Linux."""
+    for name in ('times.ttf', 'Times New Roman.ttf', 'LiberationSerif-Regular.ttf', 'DejaVuSerif.ttf'):
+        try: return ImageFont.truetype(name, size)
+        except OSError: pass
+    return ImageFont.load_default(size)
+
 def look(source, out):
     out = Path(out); out.mkdir(parents=True, exist_ok=True); n = 0
     for n, pic in pages(source):
@@ -122,11 +131,13 @@ def make(source, site, name, *rest):
         n, _, part = want.strip().partition(':'); pic = all_pages.get(int(n)); spot = corners.get(n, corners.get('all'))
         if pic is None: sys.exit(f'There is no page {n}.')
         if part: a, b = (float(x) / 100 for x in part.split('-')); pic = pic.crop((0, round(pic.height * a), pic.width, round(pic.height * b)))
-        blank = spot.get('blank', []) if isinstance(spot, dict) else []; spot = spot if spot and (isinstance(spot, list) or 'top' in spot) else None
+        blank, write, room = (spot.get(k, d) if isinstance(spot, dict) else d for k, d in (('blank', []), ('write', []), ('room', 0))); spot = spot if spot and (isinstance(spot, list) or 'top' in spot) else None
         if spot: pic = flat(pic, spot)
         if spot or erase: pic = level(paper(pic, erase, '--grey' in rest))
         for part in blank:
             corner = part if isinstance(part[0], list) else [part[:2], [part[2], part[1]], part[2:], [part[0], part[3]]]; ImageDraw.Draw(pic).polygon([(x * pic.width / 1000, y * pic.height / 1000) for x, y in corner], 'white')
+        if room: wider = Image.new('RGB', (round(pic.width * (1 + room / 1000)), pic.height), 'white'); wider.paste(pic, (0, 0)); pic = wider
+        for x, y, words, *size in write: ImageDraw.Draw(pic).text((x * pic.width / 1000, y * pic.height / 1000), words, font=letters(round((size[0] if size else 24) * pic.width / 1000)), fill=(38, 62, 190), anchor='lm')
         if pic.width > WIDE: pic = pic.resize((WIDE, round(pic.height * WIDE / pic.width)), Image.LANCZOS)
         file = folder / f'{i:02}.webp'; Image.frombytes('RGB', pic.size, pic.tobytes()).save(file, quality=80, method=6); total += file.stat().st_size
         lines.append(f"    {{ file: '{name}/{file.name}', size: [{pic.width}, {pic.height}], items: [] }}")

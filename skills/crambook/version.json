@@ -1,8 +1,8 @@
 {
  "version": 9,
  "files": {
-  "SKILL.md": "521ab33d026bea80",
-  "references/content-format.md": "902b73d151fa4e45",
+  "SKILL.md": "7cbaaa13dc6df717",
+  "references/content-format.md": "76540c06df749c2a",
   "references/design.md": "4064c25a07a4d569",
   "references/example/course/comparisons.js": "d88c0dcced0e5e92",
   "references/example/course/course.js": "e4d041c506e1215f",
@@ -23,7 +23,7 @@
   "references/pictures/desktop.jpg": "80851c38772a01a1",
   "references/pictures/phone.jpg": "ee3e5f0f0944e250",
   "references/pictures/topics.jpg": "8f75660abd16a380",
-  "references/writing.md": "72c0fe4d6d8adcca",
+  "references/writing.md": "a7667dbc63a318e4",
   "scripts/check_desk.py": "c716db8c4cc8cfcb",
   "scripts/check_live.py": "74333f71f3ddfce4",
   "scripts/check_motion.py": "9ea4a905eafdafdc",
@@ -32,7 +32,7 @@
   "scripts/check_use.py": "6f7a0a88b25bbbb5",
   "scripts/look.py": "721aa7197be88892",
   "scripts/material.py": "83570c0ffe63f17c",
-  "scripts/papers.py": "a7bddaf75e276173",
+  "scripts/papers.py": "012fc213b25fee94",
   "scripts/site.mjs": "18de8090cc4b7191",
   "scripts/slides.ps1": "b15b84e25eefd250",
   "scripts/stand_in.py": "c165b3d07969e29c",

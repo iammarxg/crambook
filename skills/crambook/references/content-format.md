@@ -105,7 +105,7 @@ The number of marks a topic is worth is **not** written here. The site works it 
 questions that point at the topic, so tag those carefully.
 
 - `must`: asked on a past paper, or the instructor singled it out.
-- `likely`: same shape as something asked, or a definition or list an exam would ask for.
+- `likely`: same shape as something asked, or a definition or list of the slides that belongs to the subject. Students see “Good to know”.
 - `extra`: read once.
 
 ## questions.js
@@ -235,6 +235,8 @@ of the picture, as on the grid of `papers.py look`:
 
 - A sheet that bends needs three to five points along its top and bottom edge. Read them off a printed line when the edge itself is hidden, and move it up or down by the same distance everywhere.
 - `--grey` for a paper printed in black: takes yellow light and shadows out. `blank` makes a thumb or a name white, in thousandths of the finished page.
+- `"write": [[880, 30, "resolve conflicts"]]` puts words that the photo cut off on the finished page, in blue: left edge and middle of the line in thousandths, then the words. A fourth number is the size of the letters, in thousandths of the width (24 if there is none).
+  `"room": 150` makes the page wider on the right first, by thousandths of its width, and the positions count on the wider page. Only words you are more than 90% sure of (step 5 of SKILL.md), and no marks such as "[cut off]" for the others.
 - Then open every page. Text that still climbs or falls: correct the points and run it again. A page that nobody can read stays out.
 - About 0.1 MB for each page. With `--host file` they go into the one file, so 30 pages make it 4 MB larger.
 

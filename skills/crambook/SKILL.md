@@ -21,7 +21,7 @@ follow the steps in order and don't go on until "Done when" is true.
    `public/course/`, `knowledge/`, `settings.json` and `wrangler.jsonc`. The build stops if an engine file was changed. To undo such a change: `node <skill>/scripts/site.mjs update <folder>`.
 2. **No styles, colours, classes or SVG of your own** in the content. Use the helpers in content-format.md and the diagrams in writing.md.
 3. **Never guess.** Facts come from the course material, not from memory. Unsure or in conflict: say so on the page with `note()` and tell the user. That also goes for the exam: no marks, totals, times or years that are not printed or
-   told by the instructor, no "often asked" or "usually half the marks", no words filled in where a photo cut them off (write `[…]`). A number may only be worked out from printed ones. What can't be proven stays out, also when a note would say that it is a guess.
+   told by the instructor, no "often asked" or "usually half the marks", and a word that a photo cut off is only completed when you are more than 90% sure of it (“Cut-off photos” in step 5). A number may only be worked out from printed ones. What can't be proven stays out, also when a note would say that it is a guess.
 4. **Every answer is worked out by you**, even when there is an answer key.
 5. **Protect the API key.** Never ask for one in chat, use one you find, or write one into a file. A shared key only ever lives on a server (step 1).
 6. **The user's choices are asked, not made**: where the site lives, AI or not, whose key, which AI, which language.
@@ -50,7 +50,7 @@ follow the steps in order and don't go on until "Done when" is true.
 [ ] 4 Wrote knowledge/, course.js, then chapter by chapter: topics + questions + drills
 [ ] 5 Wrote exams.js and solved every paper again. If the user wants it: the real papers to write on (originals.js)
 [ ] 6 build --strict, npm test, look, use, desk, phone, scroll and motion checks all pass; looked at the pictures
-[ ] 7 Told the user what repeats, what was guessed, and how to put it online. If it was deployed: check_live.py passes
+[ ] 7 Told the user what repeats, what could not be proven, and how to put it online. If it was deployed: check_live.py passes
 ```
 
 ## 0. Is there a newer version?
@@ -152,7 +152,7 @@ Write `<scratch>/plan.md` with three tables. Writing topics without it leads to 
 2. **Topics:** id, chapter, title, level, past-paper marks, which slides, the shape (table, steps, list, diagram, code), drill or not. 25 to 45 rows for a normal course, 3 to 8 chapters.
    A short course has fewer: never add a topic to reach a number.
    For a final over six or more big chapters it may be up to 8 small topics for each chapter: two short pages are learned faster than one long one.
-   `must` = asked on a paper or singled out by the instructor (also in colour on the slides). `likely` = the same shape as something asked, or a definition or list an exam would ask for. `extra` = read once. No topic for history, motivation or an introduction.
+   `must` = asked on a paper or singled out by the instructor (also in colour on the slides). `likely` (students see “Good to know”) = the same shape as something asked, or a definition or list of the slides that belongs to the subject. `extra` = read once. No topic for history, motivation or an introduction.
 3. **Equations:** each equation, which paper question or drill needs it, keep or leave out. And for each calculation: does the question give every number in the formula? If not, what is worked out first?
 
 **Done when** each past-paper question has a topic, each `must` topic has a reason, and no topic is there only because a slide exists.
@@ -233,9 +233,16 @@ python <skill>/scripts/papers.py make "<the same>" <site folder> <id> --pages 3,
 - **Empty is best.** Answers that someone typed into a PDF are left out by themselves (notes and highlights lie on top of the page), and `--erase blue` takes out handwriting in blue ink. A shared answer key is often wrong, and students should think first: the answers of
   the site stand beside the page.
 - **Photos**: give the four corners of each sheet with `--corners`, and the script makes it straight, white and free of what lies around it. Put the pages in the order of the paper, and leave out what is there twice.
+- **Cut-off photos.** Complete a missing word only when you are more than 90% sure of exactly that word: its visible letters allow only one, another paper has the same sentence, it is a definition from the slides or a known source, or a number can be worked
+  out from the others. "Which" or "what", "customer" or "client" is not sure. `"write"` in the corners file puts the word on the page in blue (content-format.md). For the rest, add nothing: no "[cut off]" and no "[…]", on the page or in the text. The picture stays as it is, and in
+  `questions.js` you ask the question with the words that can be read. Say in the paper's `note` that the photo was cut and that the blue words were added.
 - **Nobody may be recognised.** Open every finished page: no name of a student or an instructor, no student number, no greeting, no face or hand. Cut it off (`--pages 13:0-50`) or make it white (`"blank"`).
 - Only papers that were given back or shared by the instructor or the students. An exam that is still used, or was not meant to be shared, stays out: say so to the user.
 - Give each page its `items`, in the order of the page, or students can't open the answers beside it.
+
+**A second AI checks the facts. Optional:** most users have one AI, and the site is complete without this. Offer it once, in one sentence, and only when you can start an AI of another company from here, or the user said that they have one. No answer means no. It finds mistakes that the one who made
+them doesn't see. Give it the slides, `topics*.js`, `questions*.js` and `exams.js`, and this task: "Solve every question yourself first, from the slides, and only then compare. List only what is wrong or not in the slides, each with the slide that proves it. Change nothing." It can be wrong too: look up
+every point on its list in the slides before you change anything, and tell the user what it found.
 
 **Done when** both rounds agree on every question, and you have opened every page of every real paper.
 
@@ -279,7 +286,7 @@ With `shared`, the key comes last. If your tool has a **private field for secret
 Then ask the real AI one question on the site, and let it mark one written answer.
 
 Tell the user, briefly: how to put it online or where the file is, what the papers showed (what repeats),
-which equations you left out, and every place where you had to guess or correct something, so they can ask the instructor.
+which equations you left out, every place where you corrected something, and what you left out because it could not be proven, so they can ask the instructor.
 
 ## Changing a site later
 

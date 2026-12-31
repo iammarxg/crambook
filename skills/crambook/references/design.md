@@ -91,7 +91,7 @@ How to build them, and what never moves: [motion.md](motion.md).
 
 - Hover styles are inside `@media (hover: hover)`, so nothing stays coloured after a tap on a phone.
 - `:focus-visible` has a 2px pen line, 2px away. Everything works with the keyboard: arrows in dropdowns and segmented controls, Escape closes, letters jump to an option, Ctrl K searches.
-- Fields glow softly (3px, 22% pen) when active. On phones their text is 16px, or Safari zooms in.
+- Fields glow softly (3px, 22% pen) when active. On phones their text is `max(16px, 1rem)`, or Safari zooms in.
 - Dropdowns are our own (`select()`), never the browser's. They open up when there is no room below, are as wide as they need, and have a check beside the chosen row. Never a `<select>`, checkbox or radio in the browser's own style.
 - **Where more than one makes sense, more than one can be chosen**: topics, types, papers, calculations, flashcards, the cram sheet. `multi()` has a tick box before each row and stays open while the student ticks. No tick means no filter, and
   then "All topics" has the tick; ticking everything is the same. A whole chapter is one row, with a dash in its box when only some of its topics are ticked. The button says it in short: the name for one, "2 chapters", "5 topics", with all names as a tooltip.

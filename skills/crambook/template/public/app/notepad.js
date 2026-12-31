@@ -48,7 +48,7 @@ function setText(to) {
   if (document.activeElement === area) area.setSelectionRange(...at.map(i => (to.slice(0, i) === from.slice(0, i) ? i : Math.max(0, i + to.length - from.length))));          // the cursor stays with its words
 }
 const unsaved = new Map();                                                          // the storage is full: these texts are only here, until there is room
-function writeText() { clearTimeout(timer); timer = 0; if (key === null) return; const was = entry(key), text = merged(base, area.value, was.text); setText(text); if (put(key, { ...was, text })) { base = text; unsaved.delete(key); } else unsaved.set(key, text); }
+function writeText() { clearTimeout(timer); timer = 0; if (key === null) return; const was = entry(key), text = merged(base, area.value, was.text); setText(text); if (put(key, { ...was, text })) { base = text; unsaved.delete(key); } else unsaved.set(key, { text, base }); }
 const save = () => { clearTimeout(timer); timer = setTimeout(writeText, 250); }, flush = () => { if (timer) writeText(); };
 
 /** Puts a change into the lines that are saved. Doing it twice does no harm. */
@@ -58,7 +58,10 @@ const store1 = it => notes.alter('note:' + it.key, apply(it)).then(({ ok, items 
 function writeInk() {
   const names = new Set(lines.map(l => l.n)), it = { id: name(), key, wrap, add: lines.filter(l => !sent.has(l.n)).map(l => ({ n: l.n, c: l.c, pts: pack(l.pts) })), gone: [...sent].filter(n => !names.has(n)) };
   if (key === null || (!it.add.length && !it.gone.length)) return;
-  sent = names; onWay.push(it); store1(it).then(({ ok, items }) => { failed(ok); if (!ok && closing) return; onWay = onWay.filter(x => x !== it); if (it.key === key) adopt(items); });
+  sent = names; onWay.push(it); store1(it).then(({ ok, items }) => {
+    failed(ok); if (!ok && closing) return; onWay = onWay.filter(x => x !== it); if (it.key !== key) return;
+    if (ok) return adopt(items); for (const l of it.add) sent.delete(l.n); for (const n of it.gone) sent.add(n);          // full: these lines stay on the screen, and go along with the next change
+  });
 }
 /** Shows the lines that are in the database: those of another tab come, and those that were rubbed out there go. */
 function adopt(items) {
@@ -91,7 +94,8 @@ function line(c, pts, n = name()) {
   return { n, c, pts, el };
 }
 function read() {
-  const was = entry(key); base = was.text; area.value = unsaved.get(key) ?? was.text; lines = []; sent = new Set(); past = []; late = false; wrap = Number(was.wrap) || 0; loading = true; paintLines(); fit(); look();
+  const was = entry(key); base = was.text; area.value = was.text; lines = []; sent = new Set(); past = []; late = false; wrap = Number(was.wrap) || 0; loading = true; if (unsaved.has(key)) { const mine = unsaved.get(key); base = mine.base; area.value = mine.text; writeText(); }          // written while the storage was full, and another tab may have written since
+  paintLines(); fit(); look();
 }
 /** Shows the note of the page the student is on. */
 export function turnNote() {

@@ -85,17 +85,18 @@ export function desk(root, paper) {
     const { ok, items } = await notes.alter(sheet.key, list => applied(withNames(list), changes)); sheet.saving = sheet.saving.filter(c => !changes.includes(c));
     if (!ok) {                                                                        // nothing is given up: it stays in the journal and is tried again, with the next change or in a moment
       sheet.changes = [...changes, ...sheet.changes]; if (!sheet.timer && !closed && (write.tries = (write.tries || 0) + 1) < 20) sheet.timer = setTimeout(() => write(sheet), 3000);
-      if (!write.told) { write.told = true; toast('This browser does not keep your writing. Save it as a PDF before you close the page.'); } return;
+      warn(); return;
     }
     cross(changes); write.tries = 0; others?.postMessage({ key: sheet.key });
     const all = store.get('inked', {}); store.set('inked', { ...all, [paper.id]: { ...all[paper.id], [sheet.page.file]: items.length } }); merge(sheet, items);
     if (!write.asked) { write.asked = true; navigator.storage?.persist?.().catch(() => {}); }
   }
+  const warn = () => { if (!write.told) { write.told = true; toast('This browser does not keep your writing. Save it as a PDF before you close the page.'); } };
   const flush = () => sheets.forEach(s => { if (s.timer) write(s); });
   /** first: when the paper opens. What the student wrote in the meantime stays. */
   async function read(sheet, first) {
     const left = first ? journal().filter(c => c.key === sheet.key) : []; let items;                  // the tab was closed before these were saved
-    if (left.length) { const saved = await notes.alter(sheet.key, list => applied(withNames(list), left)); items = saved.items; if (saved.ok) cross(left); else sheet.changes = [...left, ...(sheet.changes || [])]; const all = store.get('inked', {}); store.set('inked', { ...all, [paper.id]: { ...all[paper.id], [sheet.page.file]: items.length } }); } else items = withNames(await notes.get(sheet.key) || []);
+    if (left.length) { const saved = await notes.alter(sheet.key, list => applied(withNames(list), left)); items = saved.items; if (saved.ok) cross(left); else { sheet.changes = [...left, ...(sheet.changes || [])]; warn(); } const all = store.get('inked', {}); store.set('inked', { ...all, [paper.id]: { ...all[paper.id], [sheet.page.file]: items.length } }); } else items = withNames(await notes.get(sheet.key) || []);
     merge(sheet, items);
   }
   /** Brings a page to what is saved, with what is not saved yet on top. What stays is not touched, so it can still be edited or taken back. */

@@ -13,7 +13,8 @@ export const notes = (() => {
     /** Reads and writes in one go, so that nothing another tab wrote in between is lost. */
     async alter(key, work) {
       try { const db = await open(); return await new Promise((done, fail) => { let items = []; const t = db.transaction('pages', 'readwrite'), s = t.objectStore('pages'), r = s.get(key); r.onsuccess = () => { try { items = work(r.result || []); items.length ? s.put(items, key) : s.delete(key); } catch (e) { fail(e); t.abort(); } }; t.oncomplete = () => { spare.set(key, items); done({ ok: true, items }); }; t.onerror = t.onabort = () => fail(t.error); }); }
-      catch { this.kept = false; const items = work(spare.get(key) || []); spare.set(key, items); return { ok: false, items }; }
+      catch { this.kept = false; const items = work(spare.get(key) || await run('readonly', s => s.get(key)).catch(() => null) || []);          // full: what is there can still be read
+        spare.set(key, items); return { ok: false, items }; }
     },
     async set(key, items) { spare.set(key, items); try { await run('readwrite', s => (items.length ? s.put(items, key) : s.delete(key))); return true; } catch { this.kept = false; return false; } } };
 })();

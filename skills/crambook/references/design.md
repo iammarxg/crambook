@@ -52,7 +52,7 @@ they don't wobble. Lines of text stay under about 75 characters.
 - **Widths:** page 1240, home 968, practice, papers and cram sheet 808, a topic 720 beside a 264 list with 64 between them.
 - **Space:** 8–14 between things that belong together, 28 between parts, 52 before a new section. Page padding 24, on phones 16.
 - **Steps in width:** 73.75em, or 1180 (below it the AI panel lies over the page), 62.5em, or 1000 (the topic list becomes a dropdown), 47.5em, or 760 (phone: tab bar at the bottom), 23.125em, or 370 (very small). Always in `em`: a student who
-  made the text larger then gets the layout for a narrower screen. In code, ask `roomy()`, never `innerWidth`. A table with three or more columns becomes cards when its own space is under 520.
+  made the text larger then gets the layout for a narrower screen. In code, ask `roomy()`, never `innerWidth`. A table with three or more columns becomes cards when its own space is under 520, unless `table()` marked it as `fit`: short words and numbers.
 - **Icons** are drawn lines: 24 box, 1.8 line, round ends, `icon('name', size)`. No emoji, no icon library.
 
 ## Motion

@@ -25,7 +25,7 @@ Shared helpers come from `../app/kit.js`:
 |---|---|
 | `frac(a, b)` | a stacked fraction |
 | `formula(html, caption?)` | a formula on its own line, large |
-| `table(['Head', …], [['cell', …], …])` | a table that turns into cards on phones |
+| `table(['Head', …], [['cell', …], …])` | a table. On a phone, two columns and tables of short words and numbers stay a table by themselves. Others with three or more columns become one card for each row |
 | `steps(['…', '…'])` | a numbered worked solution |
 | `code(source, lang)` | a highlighted, copyable code block (`js html css php sql python java c text`). An iPhone shows 33 characters in a line. A line that is only a little longer looks broken there: break it where the language allows, such as inside brackets, or put its comment on the line above. Never leave code out for this |
 | `bullets(['…', '…'])` | the parts of an answer, one line each, when the order does not count. With an order: `steps()` |
@@ -57,7 +57,7 @@ holds for the whole site: home page, topic list, practice, cram sheet and the ta
 
 ```js
 named: [
-  { id: 'list', label: 'Professor’s list', said: 'Professor’s email', note: 'The topics the professor’s email lists for the final.',
+  { id: 'list', label: 'Professor’s notes', said: 'Professor’s email', note: 'The topics the professor’s email lists for the final.',
     lines: { 'Risk analysis and exposure': ['risk-exposure', 'risk-table'], 'Cost estimation': ['cocomo'] } },
   { id: 'bold', label: 'In bold', said: 'In bold in the professor’s email', note: 'What the professor’s email has in bold.', lines: { 'COCOMO': ['cocomo'] } }
 ]
@@ -140,14 +140,14 @@ Questions from a past paper also have `paper: '2023'`, `n: 'Q8.4'`, `marks: 0.5`
 | `multi` | `options`, `answer: [0, 2]` |
 | `fill` | `text: 'EV is also called [[BCWP]].'` Each `[[answer]]` is a blank; other accepted answers after a bar: `[[ACWP\|AC]]`. The first one is shown in the sentence, so it must fit there: `the [[transmission\|transmission delay]] delay`. **One line for each blank:** write `<br>` between them (`1. [[Listen]]<br>2. [[Send]]`); a line break in the file is not shown. Add `code: 'js'` when the text is code, or `code: 'text'` for commands: line breaks are kept, and every `<` outside a blank is written `&lt;`. Where capitals don’t matter, such as Cisco commands or SQL, also `capitals: false`, or the site warns about them. See “Blanks” below |
 | `match` | `rows: [['prompt', 'answer'], …]`, `choices: ['…', …]` (every answer, plus distractors if wanted) |
-| `calc` | `parts: [{ label: 'Risk exposure', answer: 20160, pre: '$', unit: '' }]`, `steps: steps([...])`. Optional `layout`: HTML with `{{0}}`, `{{1}}`… where the input boxes go (for "fill the table" questions). Make it with `table()`, one box in a cell and nothing beside it: `$` goes in `pre`, a unit in `unit` or in the row's name, and the site lines the boxes up. Optional `tol` on a part: how far off is still right (default: 0.5%, at least 0.01; 5% for an answer under 0.05). It must be smaller than the answer, or 0 counts as right. Very small or very large: put the power of ten in the unit, `answer: 1.6, unit: '× 10⁻¹⁹ C'`. Optional `first`, see “Hidden steps”. Ask only for what the exam asks for: a box labelled “Components to build” tells the student the step they had to find |
+| `calc` | `parts: [{ label: 'Risk exposure', answer: 20160, pre: '$', unit: '' }]`, `steps: steps([...])`. Optional `layout`: HTML with `{{0}}`, `{{1}}`… where the input boxes go (for "fill the table" questions). Make it with `table()`, one box in a cell and nothing beside it: `$` goes in `pre`, a unit in `unit` or in the row's name, and the site lines the boxes up. Optional `tol` on a part: how far off is still right (default: 0.5%, at least 0.01; 5% for an answer under 0.05; and exact for a whole number of addresses, bytes, pages, hosts and other things that are counted). It must be smaller than the answer, or 0 counts as right. Very small or very large: put the power of ten in the unit, `answer: 1.6, unit: '× 10⁻¹⁹ C'`. Optional `first`, see “Hidden steps”. Ask only for what the exam asks for: a box labelled “Components to build” tells the student the step they had to find |
 | `short` | `model`: the model answer, `points: ['what earns a mark', …]`, `marks`. **An answer with parts has a line for each part**: `bullets(['<b>Hub</b>: …', '<b>Switch</b>: …'])`, or `steps([…])` when the order counts. See “Model answers” in writing.md |
 
 Numbers may have a unit of their own: with `unit: 'ms'`, `0.008 s` counts and `8 seconds` does not. A sum is worked out, so `7 + 1` is 8. In a blank, an address such as `10.0.3.2` must be exact, and a short word is never a spelling mistake
 for another one: `router E` is wrong for `router D`. So write down every form a marker would accept, such as `router D (3.3.3.3)` or `serial 0/1/0` beside `serial0/1/0`.
 
 Plurals (`defect` for `defects`), British and American spelling, the ways to write a number, and one wrong letter in a word of six letters or
-more are accepted by themselves; after a spelling mistake the site shows the correct word. In Arabic answers, vowel signs and
+more are accepted by themselves; after a spelling mistake the site shows the correct word. Another word of the course is never a spelling mistake: `interval` is wrong for `internal`. In Arabic answers, vowel signs and
 ال never matter, and a wrong hamza, ة or ى counts as a spelling mistake. Code must be exact. Everything else a fair marker
 would accept has to be listed after a bar: other forms of the word (`[[identify|identification|identifying]]`), synonyms from the slides
 (`[[probability|likelihood]]`), and the full name beside the abbreviation, unless the question asks for the abbreviation.
@@ -181,7 +181,7 @@ export default [{
 | The paper | Write | The site then |
 |---|---|---|
 | is complete | `total`, `marks`, `minutes` | counts it in the marks tracker on the home page |
-| is only partly there, such as three photographed pages | `part: true`, and the `total` of what is there | shows its marks, but doesn't count them in the tracker |
+| is only partly there, such as three photographed pages | `part: true`, and the `total` of what is there. No `minutes`: the printed time is for the whole paper | shows its marks, but doesn't count them in the tracker |
 | has no printed marks, such as questions that students remembered | `unmarked: true`, no `total`, no `marks` in sections and questions | shows a ✓ for "asked" and no marks |
 | shows no time | no `minutes` | has no clock for it. The time of this semester's exam may be used if the user knows it: say so in the `note` |
 
@@ -279,7 +279,7 @@ export default [{
 
 ## Large courses
 
-With more than about 30 topics, split the files by part of the course. `topics.js` and `questions.js` only join them, in the order of the chapters:
+With more than about 25 topics, split the files by part of the course. `topics.js` and `questions.js` only join them, in the order of the chapters:
 
 ```js
 import security from './topics-security.js';
@@ -310,4 +310,17 @@ automatically by the build, so don't copy them here.
 **Only right answers.** The AI believes what is written here. When an answer key has mistakes, correct them in the file or leave the key out.
 Equations you left out on purpose go in `not-on-past-papers.md`, one line for each, so the AI doesn't quiz on them.
 
-**`exam-format.md`** says what this semester's exam looks like, in the user's words: kinds of questions, how many, marks, what is covered, what is out, and what the instructor said will not be asked in depth. The AI then writes its questions like that. Say in it that it beats the old papers when they differ.
+**`exam-format.md`** says what this semester's exam looks like, in the user's words. The AI then writes and marks its questions like that. Copy this, one line for each, and write "not known" instead of leaving one out:
+
+```md
+# This semester's exam
+
+What the student said about it. When it differs from an old paper, this counts.
+
+- Kinds of questions: 16 open questions (list, compare, explain) and about 20 multiple choice.
+- Time and marks: 90 minutes, 30 marks. One mark for each open question.
+- Covered: chapters 2, 4, 5, 6, 7 and 9. Out: chapter 3.
+- Stressed by the instructor: "particularly the PERT and Critical Path Method calculations". Not in depth: IPv6.
+- Allowed: a calculator. Formulas are not given.
+- Not known: how many calculations there are.
+```

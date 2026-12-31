@@ -45,7 +45,7 @@ the detail as a table, list, steps or diagram → what earns or loses marks. Lea
 | Code | `code()`, then one line about the part that is easy to get wrong |
 | A definition the exam asks for word by word | one `<p>` with exactly that sentence |
 
-**Two columns stay a table on a phone.** With three or more, each row becomes a card with the headings repeated, which is good for a comparison and long for everything else. So put a step number or a small fact in the same cell:
+**Two columns stay a table on a phone,** and so does a table of short words and numbers, whatever its columns. Others with three or more columns become one card for each row with the headings repeated, which is good for a comparison and long for everything else. So put a step number or a small fact in the same cell:
 `['1 <b>Enable</b> it', '<code>ip dhcp snooping</code>']`, not `['1', 'Enable it', '<code>…</code>']`. Two procedures side by side are two `steps()` lists, not a table with a column for each.
 
 **Commands** that are longer than about 35 characters are cut off in a `code()` block on a phone, often exactly where they differ. A few of them go in a table or a list with `<code>`, which wraps. Leave prompts such as `R1(config-if)#` out and say in words where the command belongs.
@@ -227,7 +227,7 @@ Choose steps for `r.int(from, to, step)` that give whole numbers or at most two 
 
 ## Diagrams
 
-Draw only what a picture explains better than words: usually two to six in a whole course. **Do not write SVG by hand.** These fit their own
+Draw only what a picture explains better than words: usually two to six in a whole course. **Do not write SVG by hand** when one of these fits. These fit their own
 text, work in dark mode and on phones, and look like the rest. For every topic ask: are there steps, a cycle, kinds, levels, a schedule or a curve in it? A course with none at all is rare:
 
 ```js

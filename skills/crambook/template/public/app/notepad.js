@@ -100,7 +100,7 @@ export function turnNote() {
   if (!panel.open) return;
   const at = place(); about.textContent = at.title; about.dir = rtl(at.title) || 'ltr';
   if (at.key === key) return;
-  finish(true); flush(); key = at.key; read(); body.scrollTo(0, 0);
+  finish(true); flush(); key = at.key; read(); body.scrollTop = body.scrollLeft = 0;          // not scrollTo(0, 0): Safari on an iPhone ignores it while the panel is only just appearing, and the sheet looked empty
 }
 
 /* ---------- the sheet: at least as large as the box, and larger when the text or the drawing needs it ---------- */

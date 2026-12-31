@@ -85,7 +85,7 @@ test('what the instructor named needs their words, and a topic for each of them'
 test('the site keeps itself for the time without internet, and every change makes a new version', async t => {
   const one = await build(t, { pictures: { 'page 1.png': 'x' } }), two = await build(t, { topics: [topic('fine', { hook: 'Five.' })] }), file = await build(t, { settings: { host: 'file', ai: 'off' } });
   assert.ok(one.ok && two.ok && file.ok, one.said + two.said + file.said); const number = async b => (await b.read('public/index.html')).match(/<meta name="build" content="(\w{16})">/)?.[1], sw = await one.read('public/sw.js');
-  assert.ok(sw.includes(`BUILD = '${await number(one)}'`)); assert.notEqual(await number(one), await number(two)); assert.match(sw, /FILES = \["","app\/ai\.js"/); assert.match(sw, /LATER = \["course\/papers\/page%201\.png"/); assert.doesNotMatch(sw.split('\n')[1], /app\/sw\.js|_headers/);
+  assert.ok(sw.includes(`BUILD = '${await number(one)}'`)); assert.notEqual(await number(one), await number(two)); assert.match(sw, /FILES = \{"":"","app\/ai\.js":"\w{16}"/); assert.match(sw, /LATER = \{"course\/papers\/page%201\.png":"2d711642b726b044".*"icon-180\.png"/); assert.doesNotMatch(sw.split('\n')[1], /app\/sw\.js|_headers/);
   const icon = await one.read('public/icon-180.png', null); assert.equal(icon.readUInt32BE(16), 180); assert.equal(icon.subarray(1, 4).toString(), 'PNG'); assert.equal(JSON.parse(await one.read('public/manifest.webmanifest')).display, 'standalone');
   assert.equal(await number(file), undefined); await assert.rejects(file.read('public/sw.js'));
 });

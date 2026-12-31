@@ -1,29 +1,45 @@
-// Keeps the site on the device, so that it opens without internet. This is not loaded by the page: build.mjs puts BUILD, FILES and LATER in front of it and writes public/sw.js.
+// Keeps the site on the device, so that it opens without internet. This is not loaded by the page: build.mjs puts BUILD, and FILES and LATER with a fingerprint for each file, in front of it and writes public/sw.js.
 // A page asks the internet first. Is the site there the one that is kept here, every file comes from here, which is faster too. Is there a new one, every file comes from the internet, and the next worker keeps it.
 // So a page is never put together from an old and a new version. No answer, or none for some seconds: the site that is kept here opens.
 // No question to the AI and no answer goes through here (/api/ and other addresses), and nothing that a student writes is kept here.
-const scope = self.registration.scope, NAME = `crambook ${scope} `, CACHE = NAME + BUILD, WAIT = 3500, mine = new Set([...FILES, ...LATER]);
+const scope = self.registration.scope, NAME = `crambook ${scope} `, CACHE = NAME + BUILD, WAIT = 3500, mine = { ...FILES, ...LATER };
 const newer = new Set();                                             // the tabs that show another version than this one. '*': a browser that doesn't say which tab it is
 const versionOf = page => page.match(/<meta name="build" content="(\w+)">/)?.[1] || '';
-const get = async (cache, file) => { const r = await fetch(new Request(scope + file, { cache: 'no-cache' })); if (!r.ok) throw new Error(`${file}: ${r.status}`); await cache.put(scope + file, r); };
+/** Loads a file and keeps it, but only when it is exactly the one that was built. A host can answer with a page that says "not found", or already have the next version. The page itself may be changed by a host, so there the number of the build counts. */
+async function get(cache, file) {
+  const r = await fetch(new Request(scope + file, { cache: 'no-cache' })); if (!r.ok) throw new Error(`${file}: ${r.status}`); let bytes = new Uint8Array(await r.clone().arrayBuffer()); if (/\.(js|css|svg|webmanifest)$/.test(file)) bytes = bytes.filter(b => b !== 13);          // git may change the ends of lines on the way to the host
+  const same = mine[file] ? [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('') === mine[file] : versionOf(new TextDecoder().decode(bytes)) === BUILD;
+  if (!same) throw new Error(`${file} is not the one of this version`); await cache.put(scope + file, r);
+}
+/** Is everything there? A browser may clear its storage at any time. What is missing is loaded again. */
+async function whole() {
+  const cache = await caches.open(CACHE), there = new Set((await cache.keys()).map(r => r.url.slice(scope.length)));
+  await Promise.all(Object.keys(FILES).filter(f => !there.has(f)).map(f => get(cache, f)));
+  if (!self.navigator.connection?.saveData) await Promise.all(Object.keys(LATER).filter(f => !there.has(f)).map(f => get(cache, f).catch(() => {})));          // the icons, and the pages of real papers. One that is missing is loaded when it is opened
+}
+/** Are all open tabs of this version? One that was opened before the change still needs the files of its own version. No answer counts as no. */
+async function alone() {
+  for (const tab of await self.clients.matchAll({ type: 'window', includeUncontrolled: true })) if (tab.url.startsWith(scope)) {
+    const is = await new Promise(done => { const { port1, port2 } = new MessageChannel(); port1.onmessage = e => done(e.data); setTimeout(done, 1500, ''); tab.postMessage('which version?', [port2]); }); if (is !== BUILD) return false;
+  }
+  return true;
+}
 
-self.addEventListener('install', e => e.waitUntil((async () => {
-  const cache = await caches.open(CACHE); await Promise.all(FILES.map(f => get(cache, f)));
-  if (versionOf(await (await cache.match(scope)).text()) !== BUILD) throw new Error('The site was changed while it was loading. The next visit tries again');
-  if (!self.navigator.connection?.saveData) await Promise.all(LATER.map(f => get(cache, f).catch(() => {})));          // the pages of real papers. One that is missing is loaded when it is opened
-})()));
+self.addEventListener('install', e => e.waitUntil(whole()));                                        // something wrong: it is not installed, and the next visit tries again
 self.addEventListener('activate', e => e.waitUntil((async () => {
   for (const n of await caches.keys()) if (n.startsWith(NAME) && n !== CACHE) await caches.delete(n);          // other sites can have the same address up to the first slash
-  await self.clients.claim();
+  if (await alone()) await self.clients.claim();
 })()));
-// a page of this version is open: from now on this worker is the one
-self.addEventListener('message', e => { if (e.data === BUILD) self.skipWaiting(); });
+self.addEventListener('message', e => {
+  if (e.data === BUILD) e.waitUntil(alone().then(yes => yes && self.skipWaiting()));          // a page of this version is open: this worker takes over, unless there is still an older tab
+  if (e.data === 'whole?') e.waitUntil(whole().then(() => BUILD, () => '').then(is => e.ports[0].postMessage(is)));          // which version opens without internet
+});
 
 self.addEventListener('fetch', e => {
   const { request } = e, url = new URL(request.url), at = url.origin + url.pathname; if (request.method !== 'GET' || !at.startsWith(scope)) return;
   const file = at.slice(scope.length);
   if (request.mode === 'navigate') { if (file === '' || file === 'index.html') e.respondWith(open(e)); return; }
-  if (!mine.has(file) || request.cache === 'reload') return;
+  if (!Object.hasOwn(mine, file) || request.cache === 'reload') return;
   if (newer.has(e.clientId) || newer.has('*')) return e.respondWith(fetch(new Request(request, { cache: 'no-cache' })));
   e.respondWith(caches.open(CACHE).then(c => c.match(scope + file)).then(hit => hit || fetch(request)));
 });

@@ -24,7 +24,10 @@
     main.querySelector('button').onclick = function () {
       function again() { location.reload(); }
       setTimeout(again, 4000);
-      Promise.all(performance.getEntriesByType('resource').map(function (r) { return fetch(r.name, { cache: 'reload' }).catch(function () {}); })).then(again);
+      /* everything arrived: also drop what sw.js keeps, in case that is what is broken. It is built again at once */
+      Promise.all(performance.getEntriesByType('resource').map(function (r) { return fetch(r.name, { cache: 'reload' }).then(function (a) { return a.ok; }, function () { return false; }); })).then(function (all) {
+        return window.caches && all.indexOf(false) < 0 ? caches.keys().then(function (names) { return Promise.all(names.filter(function (n) { return n.indexOf('crambook ' + location.href.split(/[?#]/)[0].replace(/index\.html$/, '') + ' ') === 0; }).map(function (n) { return caches.delete(n); })); }) : null;
+      }).then(again, again);
     };
   }, 2000); }
   /* the design or a picture that did not arrive is asked for again, a few times */

@@ -332,8 +332,8 @@ else {
   // what is kept on the device: the site itself at once, the pages of real papers after it. With students' own keys also public/ai/, so that only the question needs the internet
   const all = []; for (const dir of ['app', 'course', ...(ai === 'own' ? ['ai'] : [])]) for (const f of await readdir(path.join(root, 'public', dir), { recursive: true })) if (/\.(js|css|woff2|svg|png|jpe?g|webp)$/i.test(f)) all.push(`${dir}/${f.split(path.sep).join('/')}`);
   const kept = [...all.filter(f => f !== 'app/sw.js'), ...OWN.slice(1)].sort(), mark = createHash('sha256').update(fresh), code = await readFile(path.join(root, 'public/app/sw.js')); mark.update(code);
-  for (const f of kept) mark.update(f).update(await readFile(path.join(root, 'public', f)));
-  const id = mark.digest('hex').slice(0, 16), names = l => JSON.stringify(l.map(f => new URL('http://x/' + f.replace(/[%?#]/g, encodeURIComponent)).pathname.slice(1))), big = f => f.startsWith('course/papers/');
+  const prints = new Map(); for (const f of kept) { let bytes = await readFile(path.join(root, 'public', f)); if (/\.(js|css|svg|webmanifest)$/.test(f)) bytes = bytes.filter(b => b !== 13); const print = createHash('sha256').update(bytes).digest('hex').slice(0, 16); prints.set(f, print); mark.update(f + print); }
+  const id = mark.digest('hex').slice(0, 16), names = l => JSON.stringify(Object.fromEntries(l.map(f => [new URL('http://x/' + f.replace(/[%?#]/g, encodeURIComponent)).pathname.slice(1), prints.get(f) || '']))), big = f => f.startsWith('course/papers/') || OWN.includes(f);          // what the site can do without comes after it
   fresh = fresh.replace('<meta name="build" content="">', `<meta name="build" content="${id}">`);
   await put('sw.js', `// Written by build.mjs. Do not edit: it is public/app/sw.js with the files of this site in front.\nconst BUILD = '${id}', FILES = ${names(['', ...kept.filter(f => !big(f))])}, LATER = ${names(kept.filter(big))};\n${code}`);
 }

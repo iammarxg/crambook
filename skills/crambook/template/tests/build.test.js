@@ -31,6 +31,10 @@ test('each mistake is named where it is', async t => {
   for (const [where, what] of [['topic open body', '<b> is still open'], ['topic twice', 'twice'], ['topic half', 'term 1 must be'], ['topic gap sum', 'a value is missing'], ['question bracket', 'Put a space'], ['question empty', 'empty answer'], ['question entity', 'plain text'], ['question around text', '<b> is never closed'], ['question nine', 'more than 8'], ['question tag option 1', 'never closed|shows nothing'], ['question gone', 'does not point at an option'],
     ['question tiny', 'power of ten'], ['question wide', 'tol'], ['question pair row 1', 'is empty'], ['question points point 1', 'is empty'], ['drill d', 'a value is missing']]) assert.match(r.said, new RegExp(`ERROR  ${where}[^\\n]*(${what})`), where);
 });
+test('the writing is checked while exams.js is still missing', async t => {
+  const r = await build(t, { questions: [mcq('early', ['a', 'b'], { why: 'It is correct.', paper: '2024', n: 'Q1', marks: 1 })] }); assert.equal(r.ok, false);
+  assert.match(r.said, /ERROR  question early[^\n]*exams\.js|ERROR  question early[^\n]*paper/); assert.match(r.said, /FIX    question early[^\n]*why only says/);
+});
 test('tags and signs that a browser would silently change are found, and right ones pass', async t => {
   const r = await build(t, { questions: [mcq('field', ['&lt;p&gt;', '<input type="text">', 'c']), fill('raw', '<input type="[[text]]">', { code: 'html' }), fill('sign', 'free(&copy); [[x]]', { code: 'c' }), mcq('url', ['a?b=1&section=2', 'b', 'c'])] });
   assert.equal(r.ok, false); for (const [where, what] of [['question field option 2', 'real <input>'], ['question raw text', 'write < as &lt;'], ['question sign text', '"&copy"'], ['question url option 1', '"&section"']]) assert.match(r.said, new RegExp(`ERROR  ${where}[^\\n]*(${what})`), where);

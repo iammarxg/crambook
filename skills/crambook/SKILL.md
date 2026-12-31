@@ -45,11 +45,11 @@ follow the steps in order and don't go on until "Done when" is true.
 
 ```
 [ ] 0 Looked for a newer version of this skill
-[ ] 1 Asked both pop-ups (and which AI and model), started the clock, wrote the answers about the exam into knowledge/exam-format.md
+[ ] 1 Asked both pop-ups (and which AI and model), started the clock, wrote the answers about the exam into <scratch>/exam-format.md
 [ ] 2 Read every file, and every past-paper page as a picture
 [ ] 3 Made plan.md: past-paper questions, topics, equations
-[ ] 4 Wrote knowledge/, course.js, then chapter by chapter: topics + questions + drills
-[ ] 5 Wrote exams.js and solved every paper again. If the user wants it: the real papers to write on (originals.js)
+[ ] 4 Created the site. Wrote knowledge/, course.js, then chapter by chapter: topics + questions + drills, then lists.js and comparisons.js
+[ ] 5 Wrote exams.js, build.mjs --strict passes, and solved every paper again. If the user wants it: the real papers to write on (originals.js)
 [ ] 6 check_site.py passes; looked at the pictures
 [ ] 7 Told the user what repeats, what could not be proven, and how to put it online. If it was deployed: check_live.py passes
 ```
@@ -122,7 +122,7 @@ says: into the host's secret store, or into `.env` for a server of their own. Wi
 
 **What to do with the answers about the exam:**
 
-- Write them into `knowledge/exam-format.md` right away, in the user's words: kinds and number of questions, marks, time, date, what is allowed, what was stressed, and what is not known. The AI on the site reads it.
+- Write them into `<scratch>/exam-format.md` right away, and copy it into the site's `knowledge/` as soon as the site exists (step 4 creates it, in an empty folder), in the user's words: kinds and number of questions, marks, time, date, what is allowed, what was stressed, and what is not known. The AI on the site reads it.
 - A midterm or quiz by the same instructor **from this semester** shows the format best. Hints from the instructor beat your own judgement, and this semester's format beats every old paper.
 - **"Not in depth" is not the same as "out".** When the instructor said that something will not be asked deeply, or the user is not sure: keep what one easy question could ask (what it is, what is different, one short command), in one small topic with
   easy questions, and make the rest `extra` or leave it out.
@@ -156,10 +156,10 @@ Run both at once, and create the site while they work (the command is at the sta
 
 ```
 python <skill>/scripts/material.py "<course folder>" <scratch>/material
-powershell -ExecutionPolicy Bypass -File <skill>/scripts/slides.ps1 "<course folder>" <scratch>/material
+powershell -ExecutionPolicy Bypass -File <skill>/scripts/slides.ps1 "<course folder>" <scratch>/slides        # only when there are PowerPoint files
 ```
 
-`material.py` needs `pip install pymupdf` for PDFs, and `papers.py` (step 5) `pip install pymupdf pillow numpy`. `slides.ps1` is for Windows with PowerPoint: it reads old `.ppt` files and makes a picture of every slide. Elsewhere, ask the user to export those slides to PDF.
+`material.py` needs `pip install pymupdf` for PDFs, and `papers.py` (step 5) `pip install pymupdf pillow numpy`. `slides.ps1` is for Windows with PowerPoint: it reads old `.ppt` files and makes a picture of every slide. It has a folder of its own, because both write a text for the same file: read the one of `material.py`, which also has the formulas, and the other one for `.ppt`. Elsewhere, ask the user to export those slides to PDF.
 
 `material.py` also writes, when it finds something:
 
@@ -205,17 +205,17 @@ It writes the answers to `settings.json`; every setting is explained in `DEPLOY.
 
 Read content-format.md and writing.md now. Replace **all** the sample files in `public/course/` and `knowledge/`.
 
-**Order:** `knowledge/` → `course.js` → then one chapter at a time: its topics, its past-paper questions, its extra questions, its drills, each chapter in one go. Run
-`node build.mjs` after each chapter and fix everything it prints while the slides are still open. Don't write all the topics first and check at the end.
-What it says about `exams.js`, or about a paper that it doesn't know, can wait for step 5: that file comes last. Everything else can't.
+**Order:** `knowledge/` → `course.js` → then one chapter at a time: its topics, its past-paper questions, its extra questions, its drills, each chapter in one go → `lists.js` and `comparisons.js`. Run
+`node build.mjs --check` after each chapter and fix every `FIX` and `ERROR` line of that chapter while the slides are still open. Don't write all the topics first and check at the end.
+Until step 5 it also names papers and questions that are not in `exams.js` yet: only those lines can wait, because that file comes last. Never take `paper`, `n` or `marks` away from a question to make them go.
 With more than about 25 topics, use one file for each part of the course: `topics-security.js`, `questions-security.js` and so on, and let `topics.js` and `questions.js` only join them (“Large courses” in content-format.md).
 Keep the last chapter as careful as the first: if you notice shorter bodies or lazier hooks, stop and compare with references/example/.
 
-**With helper agents** you write `knowledge/`, `course.js`, the files that join, and at the end `lists.js` and `comparisons.js`. Each helper gets one part of the course, two to four chapters, and this task, with the brackets filled in:
+**With helper agents** you write `knowledge/`, `course.js`, the files that join, and at the end `lists.js` and `comparisons.js`. Before they start, put an empty file for each part there (`export default [];`), or the build stops at the ones that are still missing. Each helper gets one part of the course, two to four chapters, and this task, with the brackets filled in:
 
 > Write a part of a study site. Read in full: [skill]/references/content-format.md, [skill]/references/writing.md, [scratch]/plan.md, [site]/knowledge/exam-format.md, and as an example [skill]/references/example/course/topics.js and questions.js. Your topics are these rows of the plan: [ids]. Their slides are in [text files of these chapters], the page pictures in [folders].
 > Write only these files: [site]/public/course/topics-[part].js, questions-[part].js and drills-[part].js. Every fact comes from those slides, never from memory. Work out every answer yourself, and write the slide numbers into `src`. No names of people. Change no other file.
-> Check your part with `node build.mjs` in [site]: ignore messages about files that are not yours. Finish within 10 minutes: if time gets short, leave out "extra" topics and say which.
+> Check your part with `node build.mjs --check` in [site] (always with --check: without it several of you write the same files). Repair every FIX and ERROR line of your files. Leave lines about papers, `exams.js` and the files of others. Finish within 10 minutes: if time gets short, leave out "extra" topics and say which.
 > Answer with: the ids you wrote, what you left out, everything in the slides that contradicts itself or that you could not prove.
 
 Read what they wrote before you use it: compare three topics of each helper, sentence by sentence, with the slides, and always the calculations. A mistake in one of them means that you compare that helper's whole part.
@@ -254,12 +254,12 @@ What makes it good:
 - **Be honest.** When an answer is yours because there was no key, when wording was rebuilt, when sources disagree or
   when something is not in the slides, say so on the page with `note()` or the paper's `note`.
 
-**Done when** every row of the plan is on the site and `node build.mjs --strict` prints "The writing passes every quality check." Read its `note` lines too, and act on
+**Done when** every row of the plan is on the site and `node build.mjs --check` prints no `FIX` line, and no `ERROR` except those about papers and `exams.js`. Read its `note` lines too, and act on
 those that are right.
 
 ## 5. Papers
 
-Write `exams.js`. Then **solve every past paper a second time**, or let a helper agent do it while you write (it gets only the questions and the slides, never your answers): copy only the questions into `<scratch>/again.md`, write out the full solution of each one from its
+Write `exams.js`. Now `node build.mjs --strict` has to print "The writing passes every quality check." Then **solve every past paper a second time**, or let a helper agent do it while you write (it gets only the questions and the slides, never your answers): copy only the questions into `<scratch>/again.md`, write out the full solution of each one from its
 text and the slides, and only then open `questions.js` and compare. For a different result, go back to the slide. Do the same for five drills: work one out by hand with the numbers the page shows.
 
 - **The same question on two papers** can be on one of them only. Put it on the newest, and say in the other paper's `note` which ones came back: that is what students want to know.
@@ -289,7 +289,7 @@ python <skill>/scripts/papers.py make "<the same>" <site folder> <id> --pages 3,
 them doesn't see. Give it the slides, `topics*.js`, `questions*.js` and `exams.js`, and this task: "Solve every question yourself first, from the slides, and only then compare. List only what is wrong or not in the slides, each with the slide that proves it. Change nothing." It can be wrong too: look up
 every point on its list in the slides before you change anything, and tell the user what it found.
 
-**Done when** both rounds agree on every question, and you have opened every page of every real paper.
+**Done when** `node build.mjs --strict` passes, both rounds agree on every question, and you have opened every page of every real paper.
 
 ## 6. Check
 
@@ -300,7 +300,7 @@ It takes about a minute. Run it when the writing is finished, not after each cha
 python <skill>/scripts/check_site.py <site folder> <scratch>/look
 ```
 
-It needs `pip install playwright pymupdf` and `playwright install chromium` once. If that is impossible, run `node build.mjs --strict`, open the site yourself (`npm run dev`) at phone and desktop width, light and dark, and say that the
+It needs `pip install playwright` and `playwright install chromium` once. If that is impossible, run `node build.mjs --strict`, open the site yourself (`npm run dev`) at phone and desktop width, light and dark, and say that the
 automatic checks were not run.
 
 - **Open the pictures** it names beside [references/pictures/](references/pictures/) and go through the list it prints. The two sets should look like the same website.
@@ -310,7 +310,7 @@ automatic checks were not run.
 - The checks use a stand-in for the AI, so they need no key and cost nothing. The real AI you can only test with `shared`, and only if the user put a key in `.env`: ask it one question. Otherwise say that it was not tried with a real key.
 - **Most students use an iPhone.** Its floating pill and keyboard can't be seen on a computer, so ask the user to try the list at the end of phones.md on theirs.
 
-**Done when** `check_site.py` says "All checks of the course passed" and the pictures match. Nothing less counts as finished.
+**Done when** `check_site.py` says "All checks of the course passed" and the pictures match. Nothing less counts as finished. (Playwright could not be installed: `build.mjs --strict` passes, you looked at every page yourself, and you say so.)
 
 ## 7. Hand over
 

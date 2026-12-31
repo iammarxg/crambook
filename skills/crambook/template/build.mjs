@@ -265,7 +265,8 @@ if (sealed) for (const [file, mark] of Object.entries(sealed)) {
 
 /* ---------- is it well written? ---------- */
 const sources0 = (await readdir(path.join(root, 'knowledge')).catch(() => [])).filter(f => /\.(md|txt)$/.test(f));
-const written = course.id === 'sample' || problems.length ? { fix: [], note: [] } : quality({ course, topics, questions, exams, drills, originals, lists, comparisons, knowledge: sources0, random });
+let written = { fix: [], note: [] };          // also while something is wrong: a course is written chapter by chapter, and exams.js comes last
+if (course.id !== 'sample') try { written = quality({ course, topics, questions, exams, drills, originals, lists, comparisons, knowledge: sources0, random }); } catch (e) { if (!problems.length) throw e; }
 warnings.push(...written.note);
 for (const f of sources0) { const key = (await readFile(path.join(root, 'knowledge', f), 'utf8')).match(/^\W*((?:answer key|answers|solutions)\b[^?\n]{0,60}?)[\s\-–—=*#:]*$/im); if (key) warn(`knowledge/${f}`, `has answers in it ("${key[1].trim()}"). The AI believes what is written there: correct the wrong ones, or leave them out. The answers on the site reach the AI by themselves`); }
 

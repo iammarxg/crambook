@@ -263,4 +263,4 @@ Labels have one to three words. The caption says what to notice, not what the pi
 - [ ] Every answer with several parts has a line for each part.
 - [ ] Every list, set of types and row of steps of this chapter is in `lists.js`, and every pair that gets mixed up is in `comparisons.js`.
 - [ ] I read each `sum` aloud, and it sounds like a person.
-- [ ] `node build.mjs` shows no problem and no `FIX` line for this chapter.
+- [ ] `node build.mjs --check` shows no `FIX` and no `ERROR` line for this chapter, except about papers that are not in `exams.js` yet.

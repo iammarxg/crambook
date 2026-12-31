@@ -336,7 +336,13 @@ async def main():
         async def slow_start(name, engine):
             c = await context(engine, name); p = await c.new_page()
             async def wait(route): await asyncio.sleep(5); await route.fallback()
-            await c.route('**/api/config', wait); await p.goto(BASE, wait_until='commit'); await nap(p, 3000); test(await p.evaluate("document.querySelector('#main')?.childElementCount > 0"), 'the page stays empty while the server is slow', name); await c.close()
+            await c.route('**/api/config', wait); await c.route('**/ai/settings.js', wait); await p.goto(BASE, wait_until='commit'); await nap(p, 3000); test(await p.evaluate("document.querySelector('#main')?.childElementCount > 0"), 'the page stays empty while the server is slow', name)
+            # the AI is found while a practice set is going on: what was answered stays
+            if has_ai and 'questions' in tabs:
+                await p.evaluate("location.hash = '#/practice'"); box = p.locator('.stage :is(.option, input.num, input.blank, textarea, .select-btn)').first; await nap(p, 500); kind = await box.evaluate('e => e.tagName'); USED = "(() => { const s = document.querySelector('.stage'); return !!s && !!s.querySelector('.correct, [aria-pressed=true], [aria-checked=true]') || [...(s?.querySelectorAll('input, textarea') || [])].some(i => i.value === '567'); })()"
+                await (box.fill('567') if kind in ('INPUT', 'TEXTAREA') else box.click())
+                if kind != 'BUTTON' or await p.evaluate(USED): await stand_in.until(p, "document.documentElement.dataset.ai === 'on'", 9000); await p.evaluate("location.hash = '#/sheet'"); await nap(p, 400); await p.go_back(); await nap(p, 400); test(await p.evaluate(USED), 'an answer in practice is gone when the AI is found late', name)
+            await c.close()
 
         async def bad_line(name, engine):
             """A file or an answer that never arrives: the page says so and offers a way on."""

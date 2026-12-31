@@ -53,9 +53,10 @@ if (action === 'new') {
   const set = path.join(to, 'settings.json'), settings = JSON.parse(await readFile(set, 'utf8')), notes = [];
   // the public list of models knows if a name exists today and if it reads photos. No connection: go on without it
   let photos = settings.photos; const known = providers.some(p => models[p]) ? await import('./models.mjs').then(m => Promise.all(providers.map(async p => [p, models[p] && await m.models(p, 6000).catch(() => null)]))) : [], sees = [];
-  for (const [p, list] of known) for (const name of [models[p] || []].flat()) { const hit = list?.find(m => m.id === name); if (list?.length && !hit) notes.push(`"${name}" is not in the public list of ${PRESETS[p].name}'s models today. Check the name before you go on: node models.mjs ${p}`); if (hit) sees.push(hit.photos); }
-  const open = providers.filter(p => PRESETS[p].vision === undefined);                 // for the others the engine knows it
-  if (open.length && sees.length === providers.flatMap(p => models[p] || []).length && sees.every(Boolean)) { photos = 'on'; notes.push('Every model you chose reads photos, so students can send some ("photos": "on" in settings.json).'); }
+  for (const [p, list] of known) for (const name of [models[p] || []].flat()) { const hit = list?.find(m => m.id === name); if (list?.length && !hit) notes.push(`"${name}" is not in the public list of ${PRESETS[p].name}'s models today. Check the name before you go on: node models.mjs ${p}`); sees.push([name, hit?.photos]); }
+  const blind = sees.filter(([, can]) => can === false).map(([n]) => n), open = providers.some(p => PRESETS[p].vision === undefined);                 // for the others the engine knows it
+  if (blind.length) { photos = 'off'; notes.push(`${blind.join(', ')} can't read photos, so students can't send any ("photos": "off" in settings.json). Tell the user, and which model of theirs could.`); }
+  else if (open && sees.length && sees.every(([, can]) => can)) { photos = 'on'; notes.push('Every model you chose reads photos, so students can send some ("photos": "on" in settings.json).'); }
   for (const p of providers) if (PRESETS[p].note) notes.push(`Tell the user now: ${PRESETS[p].note}`);
   await writeFile(set, JSON.stringify({ ...settings, host, ai, providers, models, photos }, null, 2) + '\n');
   console.log(`Created ${to} (name: ${name}, host: ${host}, AI: ${ai}${providers.length ? ' with ' + providers.map(p => `${p} ${[models[p] || PRESETS[p].model].flat().join(' or ')}`).join(', ') : ''}). These choices are in settings.json.\n${notes.map(n => n + '\n').join('')}Next: replace public/course/ and knowledge/, then run: node build.mjs`);

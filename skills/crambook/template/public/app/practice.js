@@ -81,7 +81,8 @@ function lastChoices() {
   return { count: ['5', '10', '20'].includes(s.count) ? s.count : '10', topics: list(s.topics, s.topic?.startsWith('ch:') ? topics.filter(t => 'ch:' + t.ch === s.topic).map(t => t.id) : s.topic), from: list(s.from, s.source === 'papers' ? course.papers.map(p => 'paper:' + p.id) : s.source), types: list(s.types, s.type) };
 }
 function quizView(root, redraw) {
-  if (quiz?.ai === ai.on && (quiz.group === narrowed() || quiz.busy())) { root.append(...quiz.nodes); quiz.paint(); return quiz; }
+  if (quiz && (quiz.busy() || (quiz.ai === ai.on && quiz.group === narrowed()))) {          // a set that was begun stays, also when the AI is only found now
+    root.append(...quiz.nodes); quiz.paint(); return quiz; }
   const old = lastChoices(), set = { count: old.count, ai: false };
   const places = exams.length ? [...course.papers.map(p => ['paper:' + p.id, p.label]), ['extra', 'Not on past papers']] : [];
   const save = () => { store.set('quiz', { count: set.count, topics: topic.value, from: from.value, types: type.value }); paint(); };
@@ -99,9 +100,9 @@ function quizView(root, redraw) {
   root.append(h('div.setup', field('Topic', topic), source, field('Type', type),
     field('How many', select({ label: 'How many', value: set.count, options: ['5', '10', '20'].map(v => ({ value: v, label: v })), onchange: v => { set.count = v; save(); } })),
     h('div.setup-go', start, ai.on ? toggle('Write new ones with AI', set.ai, v => { set.ai = v; paint(); }) : null, note)), stage);
-  const group = narrowed();
+  const group = narrowed(), helped = ai.on;
   async function run() {
-    if (group !== narrowed()) { quiz = null; return redraw(); }              // the filter was changed while the last set was going on
+    if (group !== narrowed() || helped !== ai.on) { quiz = null; return redraw(); }              // the filter was changed, or the AI came, while the last set was going on
     if (!set.ai) {
       // unseen and past-paper questions first, then chance
       const list = shuffle(pool()).map(q => ({ q, w: (lastAnswer(q.id) ? (lastAnswer(q.id).ok ? 2 : 0) : 0.5) + (q.paper ? 0 : 0.6) + Math.random() * 1.6 })).sort((a, b) => a.w - b.w).slice(0, +set.count).map(x => x.q);

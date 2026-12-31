@@ -102,6 +102,9 @@ export function mount(q, { mode = 'practice', n = null, showTopic = true, equati
   /** For every type with something to type, choose or match: puts the right answer wherever the student left a gap, and marks what they did. Not counted as right. */
   const fillButton = (run, bodies = () => []) => { if (!exam) actions.append(h('button.btn.ghost.fill-btn', { onclick: () => grow(api.el, () => { given = '(I filled in the answers)'; run(); close(null, 0, { bodies: bodies() }); }) }, 'Fill in the answers')); };
 
+  // an answer is kept as its words: after a change of the site the same option can stand in another place. Before version 10 it was its number
+  const index = (options, v) => (typeof v === 'number' ? v : options.indexOf(v));
+
   /* ---------- the answer area for each type ---------- */
   const kinds = {
     tf: () => choices(['True', 'False'], q.answer ? 0 : 1, 'pair'),
@@ -112,7 +115,7 @@ export function mount(q, { mode = 'practice', n = null, showTopic = true, equati
       answer.append(h('div.options', { role: 'group' }, boxes));
       const go = checkButton(() => api.finish()); go.disabled = true;
       api.answered = () => on.size > 0; api.focusFirst = () => boxes[0].focus(); api.key = pressing(boxes);
-      api.save = () => (on.size ? [...on] : null); api.load = v => boxes.forEach((_, i) => { if (on.has(i) !== v.includes(i)) flip(i); });
+      api.save = () => (on.size ? [...on].map(i => q.options[i]) : null); api.load = v => { const was = v.map(x => index(q.options, x)); boxes.forEach((_, i) => { if (on.has(i) !== was.includes(i)) flip(i); }); };
       const paint = () => boxes.forEach((b, i) => { b.setAttribute('aria-disabled', 'true'); if (q.answer.includes(i)) b.classList.add('correct'); else if (on.has(i)) b.classList.add('mistake'); });
       fillButton(() => { paint(); q.answer.forEach(i => boxes[i].setAttribute('aria-checked', 'true')); });
       api.finish = () => {
@@ -239,7 +242,7 @@ export function mount(q, { mode = 'practice', n = null, showTopic = true, equati
     } }, h('span.letter', cls ? options[i][0] : LETTERS[i]), h('span', { html: o, dir: rtl(o) })));
     const pick = i => { picked = i; buttons.forEach((b, k) => b.setAttribute('aria-pressed', String(k === i))); };
     answer.append(h('div.options', { class: cls }, buttons));
-    api.answered = () => picked !== null; api.focusFirst = () => buttons[0].focus(); api.save = () => picked; api.load = v => { if (buttons[v]) pick(v); };
+    api.answered = () => picked !== null; api.focusFirst = () => buttons[0].focus(); api.save = () => (picked === null ? null : options[picked]); api.load = v => { const i = index(options, v); if (buttons[i]) pick(i); };
     api.key = cls ? e => { const i = { t: 0, f: 1, 1: 0, 2: 1 }[e.key.toLowerCase()]; if (i !== undefined) buttons[i].click(); } : pressing(buttons);
     api.finish = () => {
       given = picked === null ? '' : plain(options[picked]);

@@ -21,7 +21,7 @@ make writes public/course/papers/<id>/01.webp and so on, and prints what goes in
 --answers   keeps notes that were typed or drawn into the PDF afterwards. Without it they are left out, because students should find the answers themselves
 Nothing about the camera, the place or the author is kept in the new files.
 """
-import json, sys
+import json, re, sys
 from pathlib import Path
 
 try:
@@ -35,13 +35,22 @@ def pages(source, answers=False):
     """Every page as a picture, one after the other: (number, picture)."""
     source = Path(source)
     if source.suffix.lower() == '.pdf':
-        import pymupdf
-        for n, page in enumerate(pymupdf.open(source), 1):
+        try: import pymupdf; doc = pymupdf.open(source)
+        except ImportError: sys.exit('First: pip install pymupdf')
+        except Exception as e: sys.exit(f'{source.name} could not be opened: {e}')
+        if doc.needs_pass: sys.exit(f'{source.name} needs a password. Ask the user to save it without one.')
+        for n, page in enumerate(doc, 1):
             pic = page.get_pixmap(dpi=min(400, round(72 * 2000 / page.rect.width)), annots=answers); yield n, Image.frombytes('RGB', (pic.width, pic.height), pic.samples)
         return
-    files = sorted(f for f in source.iterdir() if f.suffix.lower() in PHOTOS) if source.is_dir() else [source]
+    in_order = lambda f: [int(x) if x.isdigit() else x.lower() for x in re.split(r'(\d+)', f.name)]                    # page2 before page10
+    files = sorted((f for f in source.iterdir() if f.suffix.lower() in PHOTOS), key=in_order) if source.is_dir() else [source]
+    left = sorted(f.name for f in source.iterdir() if f.is_file() and f not in files) if source.is_dir() else []
+    if files and left: print(f"NOT used: {', '.join(left)}." + (' An iPhone photo (.heic) has to be saved as .jpg first.' if any(f.lower().endswith(('.heic', '.heif')) for f in left) else ''))
     if not files: sys.exit(f'There is no PDF or photo in {source}. An iPhone photo (.heic) has to be saved as .jpg first.')
-    for n, f in enumerate(files, 1): yield n, ImageOps.exif_transpose(Image.open(f)).convert('RGB')
+    for n, f in enumerate(files, 1):
+        try: pic = ImageOps.exif_transpose(Image.open(f)).convert('RGB')
+        except (OSError, ValueError): sys.exit(f'{f.name} is not a picture that can be read.')
+        yield n, pic
 
 def flat(pic, spot):
     """The sheet cut out of a photo and made straight."""
@@ -89,7 +98,7 @@ def level(pic):
 def paper(pic, erase=(), grey=False):
     """Shadows out, paper white, print dark. Pictures on the sheet keep their greys."""
     def lit(look, wide, least):                                                       # how bright the empty paper is around each point: first the light in the room, then what is left of a shadow
-        light = Image.fromarray(np.clip(look, 0, 255).astype(np.uint8)).resize((pic.width // 12, pic.height // 12), Image.BOX).filter(ImageFilter.MedianFilter(3))
+        light = Image.fromarray(np.clip(look, 0, 255).astype(np.uint8)).resize((max(1, pic.width // 12), max(1, pic.height // 12)), Image.BOX).filter(ImageFilter.MedianFilter(3))
         for _ in range(wide): light = light.filter(ImageFilter.MaxFilter(5))
         return look / np.maximum(np.asarray(light.filter(ImageFilter.GaussianBlur(wide * 1.6)).resize(pic.size, Image.BICUBIC), np.float32), least)
     look = lit(lit(np.asarray(pic, np.float32), 3, 40) * 235, 2, 130)
@@ -110,6 +119,16 @@ def letters(size):
         except OSError: pass
     return ImageFont.load_default(size)
 
+RIGHT_TO_LEFT = re.compile(r'[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]')
+def put(pic, x, y, words, size):
+    """Words in blue, (x, y) is the left edge and the middle of the line. Arabic and Hebrew need joined letters and run from the right, which Pillow often can't do, so PyMuPDF draws them."""
+    if not RIGHT_TO_LEFT.search(words): return ImageDraw.Draw(pic).text((x, y), words, font=letters(size), fill=(38, 62, 190), anchor='lm')
+    import html, pymupdf
+    wide, high = len(words) * size + 40, size * 3; doc = pymupdf.open(); page = doc.new_page(width=wide, height=high)
+    page.insert_htmlbox(pymupdf.Rect(0, 0, wide, high), f'<p dir="rtl" style="margin:0;font-size:{size}px;color:rgb(38,62,190);text-align:right">{html.escape(words)}</p>')
+    shot = page.get_pixmap(alpha=True); one = Image.frombytes('RGBA', (shot.width, shot.height), shot.samples); one = one.crop(one.getbbox())
+    pic.paste(one, (round(x), round(y - one.height / 2)), one)
+
 def look(source, out):
     out = Path(out); out.mkdir(parents=True, exist_ok=True); n = 0
     for n, pic in pages(source):
@@ -121,23 +140,32 @@ def look(source, out):
     print(f'{n} pages in {out}. Open them all. Note: the right order, pages that are there twice or are no paper at all, handwriting, and names, people or hands that must not be on the site.')
 
 def make(source, site, name, *rest):
-    flag = lambda k: rest[rest.index(k) + 1] if k in rest else ''
+    def flag(k):
+        if k not in rest: return ''
+        at = rest.index(k) + 1
+        if at >= len(rest) or rest[at].startswith('--'): sys.exit(f'{k} needs something behind it. See: python papers.py')
+        return rest[at]
     folder = Path(site) / 'public/course/papers' / name
     if not (Path(site) / 'public/course/course.js').exists(): sys.exit(f'{site} is not a study site.')
     corners = json.loads(Path(flag('--corners')).read_text('utf-8')) if flag('--corners') else {}; erase = {k for k in ('blue', 'red', 'green') if k in flag('--erase')}
     all_pages = dict(pages(source, '--answers' in rest)); wanted = flag('--pages').split(',') if flag('--pages') else [str(n) for n in all_pages]
+    corners = {str(int(k)) if k.isdigit() else k: v for k, v in corners.items()}
+    # everything that was asked for is there? Only then the pages from before go
+    for want in wanted:
+        n, _, part = want.strip().partition(':')
+        if not n.isdigit() or int(n) not in all_pages: sys.exit(f'There is no page {n}. The paper has {len(all_pages)}. Nothing was changed.')
+        if part and not re.fullmatch(r'\d+(\.\d+)?-\d+(\.\d+)?', part): sys.exit(f'{want}: write a part of a page as 13:0-55. Nothing was changed.')
     folder.mkdir(parents=True, exist_ok=True); [f.unlink() for f in folder.glob('*.webp')]; lines, total = [], 0
     for i, want in enumerate(wanted, 1):
-        n, _, part = want.strip().partition(':'); pic = all_pages.get(int(n)); spot = corners.get(n, corners.get('all'))
-        if pic is None: sys.exit(f'There is no page {n}.')
+        n, _, part = want.strip().partition(':'); pic = all_pages[int(n)]; spot = corners.get(str(int(n)), corners.get('all'))
         if part: a, b = (float(x) / 100 for x in part.split('-')); pic = pic.crop((0, round(pic.height * a), pic.width, round(pic.height * b)))
         blank, write, room = (spot.get(k, d) if isinstance(spot, dict) else d for k, d in (('blank', []), ('write', []), ('room', 0))); spot = spot if spot and (isinstance(spot, list) or 'top' in spot) else None
         if spot: pic = flat(pic, spot)
-        if spot or erase: pic = level(paper(pic, erase, '--grey' in rest))
+        if spot or erase or '--grey' in rest: pic = level(paper(pic, erase, '--grey' in rest))
         for part in blank:
             corner = part if isinstance(part[0], list) else [part[:2], [part[2], part[1]], part[2:], [part[0], part[3]]]; ImageDraw.Draw(pic).polygon([(x * pic.width / 1000, y * pic.height / 1000) for x, y in corner], 'white')
         if room: wider = Image.new('RGB', (round(pic.width * (1 + room / 1000)), pic.height), 'white'); wider.paste(pic, (0, 0)); pic = wider
-        for x, y, words, *size in write: ImageDraw.Draw(pic).text((x * pic.width / 1000, y * pic.height / 1000), words, font=letters(round((size[0] if size else 24) * pic.width / 1000)), fill=(38, 62, 190), anchor='lm')
+        for x, y, words, *size in write: put(pic, x * pic.width / 1000, y * pic.height / 1000, words, round((size[0] if size else 24) * pic.width / 1000))
         if pic.width > WIDE: pic = pic.resize((WIDE, round(pic.height * WIDE / pic.width)), Image.LANCZOS)
         file = folder / f'{i:02}.webp'; Image.frombytes('RGB', pic.size, pic.tobytes()).save(file, quality=80, method=6); total += file.stat().st_size
         lines.append(f"    {{ file: '{name}/{file.name}', size: [{pic.width}, {pic.height}], items: [] }}")

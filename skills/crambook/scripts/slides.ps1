@@ -13,15 +13,18 @@ function Get-ShapeText($shape) {
   elseif ($shape.HasTextFrame -and $shape.TextFrame.HasText) { $shape.TextFrame.TextRange.Text -replace "`r", "`n" }
   elseif ($shape.Type -in 13, 7) { '[picture: look at the page image]' }
 }
+$used = @{}                                                     # the keys of a hashtable don't tell Lecture1 from lecture1, and neither does Windows
 $decks | ForEach-Object {
   $name = $_.BaseName -replace '[^\w-]+', '_'
+  while ($used.ContainsKey($name)) { $name += '_2' }
+  $used[$name] = $true
   $deck = $powerpoint.Presentations.Open($_.FullName, -1, 0, 0)      # read-only, no window
   New-Item -ItemType Directory -Force "$Output\pages\$name" | Out-Null
   $lines = foreach ($slide in $deck.Slides) {
     "`n## Slide $($slide.SlideIndex)"
     foreach ($shape in $slide.Shapes) { Get-ShapeText $shape }
     if ($slide.HasNotesPage) { foreach ($shape in $slide.NotesPage.Shapes) { if ($shape.Type -eq 14 -and $shape.PlaceholderFormat.Type -eq 2 -and $shape.TextFrame.HasText) { '[notes] ' + $shape.TextFrame.TextRange.Text } } }
-    $slide.Export("$Output\pages\$name\$('{0:d2}' -f $slide.SlideIndex).png", 'PNG', 960, 720)
+    $slide.Export("$Output\pages\$name\$($slide.SlideIndex.ToString('d' + [Math]::Max(2, "$($deck.Slides.Count)".Length))).png", 'PNG', 960, 720)
   }
   [IO.File]::WriteAllText("$Output\text\$name.txt", ($lines -join "`n"))
   "$name : $($deck.Slides.Count) slides"

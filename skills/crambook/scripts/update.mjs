@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inflateRawSync } from 'node:zlib';
 
-const from = process.env.CRAMBOOK_FROM || 'https://crambook.com', me = fileURLToPath(import.meta.url), skill = path.join(path.dirname(me), '..'), at = f => path.join(skill, f);
+const from = (process.env.CRAMBOOK_FROM || 'https://crambook.com').replace(/\/+$/, ''), me = fileURLToPath(import.meta.url), skill = path.join(path.dirname(me), '..'), at = f => path.join(skill, f);
 const [action = 'check', ...rest] = process.argv.slice(2), command = `node "${me}" install`;
 // the same fingerprint as in tools/build.mjs, which writes version.json. Line ends don't count
 const mark = (f, b) => createHash('sha256').update(/\.(woff2|jpg|png|webp)$/.test(f) ? b : b.toString('utf8').replace(/\r\n/g, '\n')).digest('hex').slice(0, 16);
@@ -37,11 +37,13 @@ const changed = async (own, next) => {
 
 const run = async () => {
   if (!['check', 'install'].includes(action)) { console.error('Use: node update.mjs   or   node update.mjs install'); return 1; }
-  const own = existsSync(at('version.json')) ? JSON.parse(await readFile(at('version.json'), 'utf8')) : { version: 0, files: {} };
+  const plain = v => v && typeof v === 'object' && !Array.isArray(v);
+  let own = null; try { own = JSON.parse(await readFile(at('version.json'), 'utf8')); } catch { /* not there, or damaged */ }
+  if (!plain(own) || !plain(own.files) || !Number.isInteger(own.version)) own = { version: 0, files: {} };
   let next, answer;
   try {
     answer = await get('version.json'); next = JSON.parse(answer.toString('utf8'));
-    if (!Number.isInteger(next.version) || !next.files || !Array.isArray(next.changes)) throw new Error('version.json is not what was expected');
+    if (!Number.isInteger(next.version) || !plain(next.files) || !Object.keys(next.files).length || !Array.isArray(next.changes) || !next.changes.every(c => plain(c) && Number.isInteger(c.version) && Array.isArray(c.news))) throw new Error('version.json is not what was expected');
   } catch (e) {
     console.log(`Could not see if there is a newer version (${e.cause?.code || e.message}). This copy is version ${own.version}.\n${answer || e.status ? '' : 'If your commands run without internet access, ask once for access and run this again. Otherwise: '}Go on with this version.`);
     return action === 'install' ? 1 : 0;
@@ -69,8 +71,9 @@ const run = async () => {
   const wrong = names.filter(f => outside(f) || !files.has(f) || mark(f, files.get(f)) !== next.files[f]);
   if (wrong.length || !files.has('version.json')) { console.error(`The download is not complete (${wrong[0] || 'version.json'}). Nothing was changed. Try again in a minute, or go on with version ${own.version}.`); return 1; }
   try {
-    for (const f of names) { await mkdir(path.dirname(at(f)), { recursive: true }); await writeFile(at(f), files.get(f)); }
+    // the old ones go first: Windows and macOS don't tell deploy.md from DEPLOY.md, so a file that only changed its capitals would be written and then deleted
     for (const f of Object.keys(own.files)) if (!Object.hasOwn(next.files, f) && !outside(f)) await rm(at(f), { force: true });
+    for (const f of names) { await mkdir(path.dirname(at(f)), { recursive: true }); await writeFile(at(f), files.get(f)); }
     await writeFile(at('version.json'), files.get('version.json'));                // last: after an interruption the next check offers the update again
   } catch (e) { console.error(`The update stopped halfway: ${e.message}\nIf you are not allowed to write in ${path.resolve(skill)}, ask the user for permission and run it again: ${command}`); return 1; }
   console.log(`Crambook is now version ${next.version}. Read ${at('SKILL.md')} again from the start, because its steps may have changed.`);

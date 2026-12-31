@@ -12,6 +12,7 @@ import asyncio, base64, sys, tempfile
 from pathlib import Path
 from playwright.async_api import async_playwright
 import stand_in
+sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
 BASE = (sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8787/').rstrip('/') + '/'
 OUT = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(tempfile.gettempdir()) / 'crambook-look'; OUT.mkdir(parents=True, exist_ok=True)
@@ -47,9 +48,9 @@ async def main():
         topics = await first.evaluate("[...new Set([...document.querySelectorAll('.topics a')].map(a => a.getAttribute('href').slice(2)))]"); await visit(first, 'learn', 'learn')
         # the busiest topic shows the most kinds of content
         plain = await first.context.new_page(); await plain.goto(BASE + 'course/topics.js')       # beside the site, where no security policy stops the import
-        best = await plain.evaluate("""async () => { const t = (await import('/course/topics.js')).default, n = b => ['class="formula', 'class="steps', '<table', '<figure', '<mark', 'class="trap'].filter(x => b.includes(x)).length; return 'learn/' + [...t].sort((a, b) => n(b.body) + !!b.drill - n(a.body) - !!a.drill)[0].id; }""")
+        best = await plain.evaluate("""async () => { const t = (await import(new URL('topics.js', location.href))).default, n = b => ['class="formula', 'class="steps', '<table', '<figure', '<mark', 'class="trap'].filter(x => b.includes(x)).length; return 'learn/' + [...t].sort((a, b) => n(b.body) + !!b.drill - n(a.body) - !!a.drill)[0].id; }""")
         pages = [('home', ''), ('topic', best), ('questions', 'practice'), ('calculations', 'practice/drills'), ('flashcards', 'practice/cards'), ('papers', 'papers'), ('cram sheet', 'sheet'), ('list questions', 'sheet/lists'), ('comparisons', 'sheet/comparisons')]
-        real = await plain.evaluate("async () => ((await import('/course/originals.js').catch(() => ({}))).default || []).map(o => 'papers/originals/' + o.id)")
+        real = await plain.evaluate("async () => ((await import(new URL('originals.js', location.href)).catch(() => ({}))).default || []).map(o => 'papers/originals/' + o.id)")
         if real: pages[6:6] = [('real papers', 'papers/originals'), ('the desk', real[0])]
         async def mains(width, height, dark, kind):
             p = await page_for(width, height, dark)

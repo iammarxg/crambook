@@ -1,8 +1,8 @@
 {
  "version": 9,
  "files": {
-  "SKILL.md": "f174f1efb29d0db1",
-  "references/content-format.md": "2472a57b5c3d4243",
+  "SKILL.md": "fea875670c66f654",
+  "references/content-format.md": "aa293c51e861160c",
   "references/design.md": "18876f40f89ca096",
   "references/example/course/comparisons.js": "d88c0dcced0e5e92",
   "references/example/course/course.js": "0711317436971c4b",
@@ -24,7 +24,7 @@
   "references/pictures/desktop.jpg": "80851c38772a01a1",
   "references/pictures/phone.jpg": "ee3e5f0f0944e250",
   "references/pictures/topics.jpg": "8f75660abd16a380",
-  "references/writing.md": "c07121fddea9edf6",
+  "references/writing.md": "dbebc6f1bd0b8bbf",
   "scripts/check_desk.py": "7a501846649880f4",
   "scripts/check_live.py": "1cbcd763f1730c94",
   "scripts/check_motion.py": "6f1fd9f4931b18f5",
@@ -32,7 +32,7 @@
   "scripts/check_scroll.py": "da06b35b2366eaec",
   "scripts/check_site.py": "d1952abe02b86b18",
   "scripts/check_use.py": "6d4d00779a965358",
-  "scripts/clock.mjs": "b702164c641c36ca",
+  "scripts/clock.mjs": "e9f35086ae157131",
   "scripts/look.py": "6e8dd3c87ba92779",
   "scripts/material.py": "b63ba32155de35e8",
   "scripts/models.mjs": "9c30bc8dcb7c4937",

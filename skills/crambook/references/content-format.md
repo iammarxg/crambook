@@ -183,6 +183,8 @@ export default [{
 | is complete | `total`, `marks`, `minutes` | counts it in the marks tracker on the home page |
 | is only partly there, such as three photographed pages | `part: true`, and the `total` of what is there. No `minutes`: the printed time is for the whole paper | shows its marks, but doesn't count them in the tracker |
 | has no printed marks, such as questions that students remembered | `unmarked: true`, no `total`, no `marks` in sections and questions | shows a ✓ for "asked" and no marks |
+| has a mark that can't be read, but the printed totals leave only one number | that number | the same. Say in the paper's `note` that it was worked out |
+| gives one mark for two things from two topics | one question, whole, in the topic it asks about most | shows the mark that is printed. Half of it would be a mark that nobody printed |
 | shows no time | no `minutes` | has no clock for it. The time of this semester's exam may be used if the user knows it: say so in the `note` |
 
 The marks of the items in a section must add up to the section, and the sections to `total`. A question can be on one paper only. Only real papers belong here: everything in this file counts as "asked before" on the whole site.
@@ -295,6 +297,7 @@ export const mcq = (id, topic, q, options, answer, why, x = {}) => ({ id, type: 
 export const open = (id, topic, q, model, points, why, x = {}) => ({ id, type: 'short', topic, q, model, points, marks: 1, why, ...x });
 export const calc = (id, topic, q, parts, s, why, x = {}) => ({ id, type: 'calc', topic, q, parts, steps: steps(s), why, ...x });
 export const p25 = (n, marks) => ({ paper: '2025', n: 'Q' + n, marks });
+export const older = n => ({ paper: 'older', n: 'Q' + n, marks: undefined });          // a paper that is unmarked: takes the marks of open() away again
 // in questions-security.js: mcq('e25-15', 'port-security', 'Which …?', ['…', '…', '…'], 1, 'Because …', p25(15, 0.5))
 ```
 

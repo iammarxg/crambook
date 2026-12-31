@@ -48,7 +48,7 @@ the detail as a table, list, steps or diagram → what earns or loses marks. Lea
 **Two columns stay a table on a phone,** and so does a table of short words and numbers, whatever its columns. Others with three or more columns become one card for each row with the headings repeated, which is good for a comparison and long for everything else. So put a step number or a small fact in the same cell:
 `['1 <b>Enable</b> it', '<code>ip dhcp snooping</code>']`, not `['1', 'Enable it', '<code>…</code>']`. Two procedures side by side are two `steps()` lists, not a table with a column for each.
 
-**Commands** that are longer than about 35 characters are cut off in a `code()` block on a phone, often exactly where they differ. A few of them go in a table or a list with `<code>`, which wraps. Leave prompts such as `R1(config-if)#` out and say in words where the command belongs.
+**Commands** that are longer than 33 characters are cut off in a `code()` block on a phone, often exactly where they differ. A few of them go in a table or a list with `<code>`, which wraps. Leave prompts such as `R1(config-if)#` out and say in words where the command belongs.
 
 `<b>` is for the two to five words in a paragraph that carry it, and for results. A whole bold sentence helps nobody.
 Say each thing once: not in a table and again in a list below it.

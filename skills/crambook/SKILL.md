@@ -152,7 +152,7 @@ node <skill>/scripts/clock.mjs <scratch> done 2      # after each step: how much
 
 ## 2. Read everything
 
-Run both at once, and create the site (step 4) while they work:
+Run both at once, and create the site while they work (the command is at the start of step 4):
 
 ```
 python <skill>/scripts/material.py "<course folder>" <scratch>/material
@@ -163,9 +163,9 @@ powershell -ExecutionPolicy Bypass -File <skill>/scripts/slides.ps1 "<course fol
 
 `material.py` also writes, when it finds something:
 
-- `highlights/`: the words an instructor put **in another colour** on the slides. Nobody does that for nothing: read them before you decide what is `must`.
+- `highlights/`: the words an instructor put **in another colour** on the slides. Nobody does that for nothing: read them before you decide what is `must`. Only when most slides are full of it, it says nothing: then go by the papers.
 - `knowledge/`: a first draft of each source file for the AI, with footers and page numbers taken out and the slide numbers kept. Read it, add in words what the pictures show, and correct slips
-  of the slides in a line that starts with "Remark:". Then it can go into the site's `knowledge/`.
+  of the slides in a line that starts with "Remark:". Then it can go into the site's `knowledge/`. With hidden slides, page 26 of the file can be slide 27: on the site always write the number that is printed on the slide, as in `knowledge/`.
 
 It also prints which pages have pictures worth opening. Speaker notes stand under their slide as `[notes]`: what the instructor says out loud, often clearer than the slide. A formula from Word or PowerPoint is written in one line, `(a+b)/2`: compare it with the file once. Then:
 
@@ -184,7 +184,7 @@ It also prints which pages have pictures worth opening. Speaker notes stand unde
 Write `<scratch>/plan.md` with three tables. Writing topics without it leads to missing questions and lopsided chapters.
 
 1. **Past-paper questions:** paper, number, marks, type, short text, your own answer, the slide that answers it, topic id. Every question is in it. The marks add up to the paper's total.
-2. **Topics:** id, chapter, title, level, past-paper marks, which slides, the shape (table, steps, list, diagram, code), drill or not. 25 to 45 rows for a normal course, 3 to 8 chapters.
+2. **Topics:** id, chapter, title, level, past-paper marks, which slides, the shape (table, steps, list, diagram, code), drill or not. 25 to 45 rows for a normal course, 3 to 8 chapters. **Count the rows before you write:** more than 50, or more than 8 for each chapter in a large course, is too many, and the build says so only at the end.
    A short course has fewer: never add a topic to reach a number.
    For a final over six or more big chapters it may be up to 8 small topics for each chapter: two short pages are learned faster than one long one.
    `must` = asked on a paper or singled out by the instructor (also in colour on the slides). `likely` (students see “Good to know”) = the same shape as something asked, or a definition or list of the slides that belongs to the subject. `extra` = read once. No topic for history, motivation or an introduction.
@@ -207,6 +207,7 @@ Read content-format.md and writing.md now. Replace **all** the sample files in `
 
 **Order:** `knowledge/` → `course.js` → then one chapter at a time: its topics, its past-paper questions, its extra questions, its drills, each chapter in one go. Run
 `node build.mjs` after each chapter and fix everything it prints while the slides are still open. Don't write all the topics first and check at the end.
+What it says about `exams.js`, or about a paper that it doesn't know, can wait for step 5: that file comes last. Everything else can't.
 With more than about 25 topics, use one file for each part of the course: `topics-security.js`, `questions-security.js` and so on, and let `topics.js` and `questions.js` only join them (“Large courses” in content-format.md).
 Keep the last chapter as careful as the first: if you notice shorter bodies or lazier hooks, stop and compare with references/example/.
 

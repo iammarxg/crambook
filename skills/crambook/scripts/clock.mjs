@@ -25,8 +25,8 @@ await writeFile(file, JSON.stringify(state));
 const last = Math.max(1, ...Object.keys(state.done).map(Number)), next = STEPS.find(s => s[0] > last);
 if (!next) console.log(`Finished after ${n(used)} minutes.${used > LIMIT ? ` That is ${n(used - LIMIT)} over the limit: tell the user why.` : ''}`);
 else {
-  const [id, by, name, late] = next, before = STEPS.find(s => s[0] === last)?.[1] ?? 0, behind = used - before;
+  const [id, by, name, late] = next, before = STEPS.find(s => s[0] === last)?.[1] ?? 0, behind = Math.max(used - by, (state.done[last] ?? 0) - before);          // the last step was finished late, or this one should be finished by now. Early is not late
   console.log(`${n(used)} of ${LIMIT} minutes used. Now step ${id}, ${name}: finished by minute ${by}, so ${n(by - used)} minutes.`);
   if (used >= LIMIT - 2) console.log('STOP writing. Run check_site.py if it has not passed yet, then hand over what is finished and checked, and say what is missing.');
-  else if (used > by || (last > 1 && behind > 1)) console.log(`${n(Math.max(behind, used - by))} minutes behind. ${late}`);
+  else if (behind >= 1) console.log(`${n(behind)} minutes behind. ${late}`);
 }

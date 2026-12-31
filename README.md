@@ -96,7 +96,7 @@ npm run website     the website on http://127.0.0.1:8798
 npm run pictures    take the pictures again (the example site must be running)
 ```
 
-There is nothing to install for the build and tests. With the example site running, these open it in a real browser (`pip install playwright && playwright install chromium webkit`):
+There is nothing to install for the build and tests. With the example site running, these open it in a real browser (`pip install playwright pymupdf && playwright install chromium webkit firefox`):
 
 ```
 python skills/crambook/scripts/check_use.py    http://127.0.0.1:8799/

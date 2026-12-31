@@ -1,0 +1,38 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# An AI that reads every pull request and answers the author. Free for public repositories. It works once the app is installed: https://github.com/apps/coderabbitai
+# The rules themselves are in AGENTS.md. What a machine can check for sure is checked by tools/standards.mjs, so this one looks at the rest.
+language: en-US
+tone_instructions: Kind, short and plain. Many authors are students, and English is their second language. Say what goes wrong for a student, then how to fix it. No praise as filler, no emoji.
+reviews:
+  profile: chill
+  request_changes_workflow: true
+  poem: false
+  in_progress_fortune: false
+  sequence_diagrams: false
+  estimate_code_review_effort: false
+  auto_review:
+    enabled: true
+    drafts: false
+    auto_pause_after_reviewed_commits: 0
+  path_filters: ['!**/engine.json', '!**/version.json', '!**/references/pictures/**', '!**/*.woff2']
+  path_instructions:
+    - path: 'skills/crambook/template/public/app/**'
+      instructions: >-
+        Follow AGENTS.md, references/design.md, references/motion.md and references/phones.md. Ask of every change: what happens at a reload, in a second tab, with a full or switched-off storage, when the phone closes the page, with only a keyboard, in Arabic, and while an animation runs?
+        Is an existing helper of util.js, ui.js or motion.js built again? Does something lie over the text on a phone? The dense style with long lines is on purpose: don't ask for reformatting, JSDoc or TypeScript.
+    - path: 'skills/crambook/template/worker/**'
+      instructions: The shared key must never reach a visitor, a log or an error message. Every number, text and picture from the page is untrusted. Limits are counted before money is spent.
+    - path: 'skills/crambook/**/*.md'
+      instructions: Weak models follow this word by word. Look for steps that can be read in two ways, that contradict each other or the code, and for commands or options that don't exist. Nothing here may lead to a guessed mark, time or claim about an exam.
+    - path: '.github/workflows/**'
+      instructions: check.yml runs code of strangers and may only read. answer.yml may write and must never check out, run or import anything of a pull request.
+  pre_merge_checks:
+    title: { mode: 'off' }
+    description: { mode: 'off' }
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns: ['AGENTS.md', 'skills/crambook/references/design.md', 'skills/crambook/references/motion.md', 'skills/crambook/references/phones.md']
+chat:
+  auto_reply: true
+  art: false

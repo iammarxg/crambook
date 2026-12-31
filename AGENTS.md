@@ -1,0 +1,85 @@
+# Working on Crambook
+
+For everyone who changes Crambook, with an AI agent or without one. The goal: **a change by anybody looks as if the same person had made it.** If you are an agent, read this file to the end before you touch anything.
+
+Making a study site for a course is something else: that is in [skills/crambook/SKILL.md](skills/crambook/SKILL.md).
+
+## What is where
+
+| Folder | What | Changed by hand? |
+|---|---|---|
+| `skills/crambook/SKILL.md`, `references/` | what an agent reads to build a site | yes |
+| `skills/crambook/template/` | **the engine**: `public/app/` in the browser, `worker/` on the server, `build.mjs` and `quality.mjs` check a course | yes |
+| `skills/crambook/scripts/` | tools for the agent, and the checks (`check_*.py`) | yes |
+| `skills/crambook/references/example/` | the example course. The demo and the tests use it | yes |
+| `site/src/`, `site/worker/` | crambook.com | yes |
+| `tools/` | tools for this repository only | yes |
+| `demo/`, `site/public/`, `engine.json`, `version.json` | made by `npm run build` | **never** |
+
+No packages, no framework, no build step for the browser: plain JavaScript modules, one CSS file, Node.js 20.12 or newer, Python only for reading files and driving browsers.
+
+## The five rules that matter most
+
+1. **Never guess.** Students learn from this. Marks, times, answers and claims about an exam need a source, or they stay out.
+2. **Nothing jumps.** What appears, moves, closes or changes its size goes through `motion.js`.
+3. **A phone first.** Most students have an iPhone. Every change is looked at on a phone and a computer, in light and dark.
+4. **Nothing gets lost.** Not at a reload, in a second tab, with a full storage, without a connection, or when the phone closes the page.
+5. **Nothing leaves the browser.** No tracking, no files from other servers, no key in a log, a link or a chat.
+
+## The look
+
+It is finished and written down. Read before you change something that can be seen: [design.md](skills/crambook/references/design.md) (colours, sizes, letters, controls), [motion.md](skills/crambook/references/motion.md), [phones.md](skills/crambook/references/phones.md).
+
+- Use what is there: `select`, `multi`, `segmented`, `toggle`, `menuButton`, `dialog`, `confirmBox`, `toast` from `ui.js`, `icon()` from `util.js`. A new kind of control needs a reason.
+- Colours are variables from the top of `style.css`. **Yellow only means "asked on a past paper".**
+- One loud button on a screen. A new thing starts quiet, beside what it belongs to, and never lies over the text.
+- Texts on the site: short, plain English, sentence case, curly apostrophes (don’t), no em dash, no emoji, no exclamation marks. Say what the student can do, not what the software does.
+
+## The code
+
+Read the file you change and the one beside it first. Then write like them:
+
+- 2 spaces, single quotes, semicolons, `const` and arrow functions. Lines may be long when they are one thought.
+- A file begins with one or two sentences about what it is for. A comment says **why**, or what surprised us ("Safari does not focus a button that is clicked"), never what the line does.
+- Small functions with short, ordinary names: `keep`, `paint`, `tell`. No classes, no abstractions for later, no options that nobody uses.
+- Elements are made with `h('div.box', { onclick }, …)`. Text from a student or an AI never becomes HTML.
+- `store` for what is saved, `kept.js` for what can grow large (drawings, photos). Read again before you write: another tab may have written.
+- Keep an element and change it, instead of building it again. What is on screen can then move, and keeps the focus and what was typed.
+- Python and the documents: the same plain words, `'single quotes'`, no packages beyond those that are named at the top of a script.
+
+## Step by step
+
+1. `git switch -c short-name` from `main`. One thing in each pull request. Something large: open an issue first, so nobody works for nothing.
+2. Change `template/`, never a finished site. New in the interface: two lines in `design.md`. New for people who write a course: `content-format.md`.
+3. **Add a check that would have failed before.** Something a student does: a few lines in `scripts/check_use.py`. Something that moves: `check_motion.py`. Something that is worked out: `template/tests/`. Run it once against the old state, to see that it finds the fault.
+4. `npm run build`, and commit `engine.json` and `version.json` with it.
+5. `npm run check`. It finds out what your change can break and runs only that. `npm run check -- --all` runs everything.
+6. Look at it yourself: `npm run example`, then a phone width and a computer, light and dark, keyboard only, and a very long word.
+7. Open the pull request and fill in the form. Its first sentence tells students what is new. Pictures when something looks different.
+
+The browser checks need once: `pip install playwright pymupdf` and `playwright install chromium webkit firefox`.
+
+## Don't
+
+- Don't set a version number and don't add to `CHANGELOG.md`: several changes go into one release.
+- Don't weaken a check so that something passes. Is the check wrong? Say so in the pull request.
+- Don't reformat, rename or tidy what you don't need to change. It hides your change.
+- Don't put in real course material, names, student numbers, keys, or an address with an account name.
+- Don't add a package, a service or a font.
+
+## What happens on GitHub
+
+The checks run by themselves: a change in the documentation takes seconds, one in the interface about four minutes, on computer and phone sizes, in the engines of Chrome, Safari and Firefox. Then a bot answers in the pull request: what is to fix, where, and how. Push again and it checks again, until everything passes. After that a person looks at it.
+
+| It says | It means | On your computer |
+|---|---|---|
+| Looks like the rest | a rule of this file | `node tools/standards.mjs` |
+| Tests | the build, the marking of answers, the server side | `npm test` |
+| Used like a hurried student | reloads, two tabs, bad connection, keyboard only | `npm run check -- --only use` |
+| Phones | nine screen sizes, the keyboard, the notch, large letters | `… --only phone` |
+| Writing on a real paper, Scroll bars, Movement | | `… --only desk`, `scroll`, `motion` |
+| What looks different | pictures before and after. Did you mean to change all of them? | `python tools/compare.py main <folder>` |
+
+## Releases (for the owner)
+
+Lines in `CHANGELOG.md` with the next number, `npm run check -- --all`, `npm run pictures`, commit, push, `npm run deploy`, then `site.mjs update` and `check_live.py` for each study site.

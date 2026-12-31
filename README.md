@@ -55,8 +55,8 @@ The build refuses a shared key on a file host or in a single file, because visit
 - **Practice**: seven kinds of questions, flashcards, and a list of your mistakes, for any mix of topics, papers and kinds
 - **Fair marking**: capitals, plurals and small spelling mistakes are accepted, and you see the exact spelling
 - **Cram sheet** for the night before: the key points, only the equations, every “list the types of…” question with its answer, or every “compare X and Y” as a table
-- **Notes** beside every topic, to type or draw on
-- **AI helper**, if you want one, that knows the course material. Works with DeepSeek, OpenAI, Claude, Gemini and others
+- **Notes** beside every topic, to type or draw on, with a pen, a finger or the mouse
+- **AI helper**, if you want one, that knows the course material. Works with DeepSeek, OpenAI, Claude, Gemini, OpenRouter and 16 more services, with the model you choose
 - Light and dark, made for phones, no tracking. Progress stays in the browser
 
 Yellow has one meaning everywhere: this was asked on a past paper.
@@ -71,7 +71,7 @@ Yellow has one meaning everywhere: this was asked on a past paper.
 
 ## Please check the content
 
-The site is written by AI from your files. The skill makes the agent name the slides behind each topic, solve each past paper twice and mark the places where it had to guess. It can still misread a slide, so read the site through and check anything that looks odd.
+The site is written by AI from your files. The skill makes the agent name the slides behind each topic, solve each past paper twice, and leave out what it can't prove. It can still misread a slide, so read the site through and check anything that looks odd.
 
 Slides and past papers belong to the people who wrote them. A study site shows its explanations, past-paper questions and, if you choose so, the pages of the papers to anyone with the link, and its AI can quote the slides. When students use their own keys, the course texts themselves can be read too, because the AI runs in the browser. Ask before you put it online if you are not sure, and never use an exam that was not meant to be shared.
 
@@ -83,7 +83,7 @@ Slides and past papers belong to the people who wrote them. A study site shows i
 | `skills/crambook/references/example/` | A small invented course that shows how good content looks |
 | `site/` | The website, crambook.com |
 | `site/redirect/` | Leads the old addresses to the new ones |
-| `tools/` | Builds the website, the example site and the zip, and takes the pictures |
+| `tools/` | Builds the website, the example site and the zip, takes the pictures, and checks changes |
 
 ## Work on it
 
@@ -106,11 +106,19 @@ python skills/crambook/scripts/check_motion.py http://127.0.0.1:8799/
 ```
 
 Run `check_motion.py` by itself, since it measures frames.
-
 **A new version** is an entry at the top of `CHANGELOG.md` with the next number. People who have the skill are only offered an update when that number goes up, so `npm run deploy` stops if the
 skill changed without one.
 
-Found a mistake, or have an idea? [Open an issue](https://github.com/iammarxg/crambook/issues). Pull requests are welcome.
+`npm run check` finds out what your change can break and runs only that.
+
+## Give something back
+
+Crambook is free, and it gets better because students give back what they improved. The next one with an exam in two days gets it too.
+
+- Something is wrong, or you have an idea: [open an issue](https://github.com/iammarxg/crambook/issues/new/choose).
+- You changed something while you made your own site: tell your agent "Give this back to Crambook". It prepares everything, shows you what would be sent, and sends nothing without your yes. You need no GitHub account.
+- You want to work on it: [CONTRIBUTING.md](CONTRIBUTING.md), and for agents [AGENTS.md](AGENTS.md). A bot checks every pull request within minutes and says what is still to fix.
+- A security hole: [please tell us privately](SECURITY.md).
 
 ## License
 

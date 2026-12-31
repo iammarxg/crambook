@@ -1,0 +1,14 @@
+name: An idea
+description: Something that would help you or other students
+labels: [idea]
+body:
+  - type: textarea
+    id: problem
+    attributes: { label: 'What is hard or annoying today?', description: "The problem first. There may be more than one way to solve it." }
+    validations: { required: true }
+  - type: textarea
+    id: idea
+    attributes: { label: 'What would help?' }
+  - type: dropdown
+    id: build
+    attributes: { label: 'Would you like to build it?', options: ["No, I just had the idea", "Yes, with my AI agent", "Yes"] }

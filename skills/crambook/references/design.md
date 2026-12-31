@@ -118,7 +118,7 @@ How to build them, and what never moves: [motion.md](motion.md).
 - **Two tabs are normal.** Never write a whole list back that was read a while ago. Save only what was changed in this tab, on top of what is there now (`tick()` in `papers.js`, `applied()` in `ink.js`, `save()` in `ai.js`).
 - **Marks add up exactly:** full marks for every question must give the total of the paper. Parts are given in steps that fit the question (`earned()` in `data.js`).
 - **A question to the AI is never lost:** when it fails it goes back into the box, and a second click on Send is not Stop.
-- **A panel over the page** makes everything behind it `inert`, and Escape closes it wherever the focus is.
+- **A panel over the page** makes everything behind it `inert`, Escape closes it wherever the focus is, and so does Back on Android (`backCloses()`), instead of leaving the page.
 - **Nothing a student started is lost:** a timed paper with its answers and clock, also after a reload, a practice set while they look at its topic, the place where they were reading after Back or a reload, and what is done in two open tabs.
 - **On a bad connection there is always a way on.** A page that did not arrive says so with "Load again" (the script in `index.html`), the site opens without waiting for a slow server, and the AI panel has "Try again".
 - "Reduce motion" turns all movement off.
@@ -133,6 +133,21 @@ A real paper to write on (`desk.js`, with the drawing itself in `ink.js`). It co
 - **Every change can be taken back**, also clearing a page. Nothing asks "are you sure" except clearing the whole paper.
 - The line follows the pen on a canvas. When the pen is lifted it becomes an SVG path, so it stays sharp at any zoom. Never keep it as pixels.
 - Answers stand beside the paper (on a phone they come from below), one closed box for each question. "Got it" and "Missed it" count like any other answer.
+
+## The notes
+
+A panel beside the page to type and draw on while reading (`notepad.js`; the place it slides into, shared with Ask AI, is `side.js`: only one of the two is open). Each topic has its own note, all other pages share one.
+
+- **The page makes room** from 47.5em on, earlier than for Ask AI, because notes are written while reading. Below that the panel covers the page, which is `inert` then. Its left edge can be dragged, also with the arrow keys.
+- **One sheet for both:** the text is a `textarea`, the drawing an SVG on top of it with the same size and zoom. The words never wrap differently once something is drawn (`wrap`), or a circle would end up around another word.
+- The four pen colours are variables of their own, so a note written in light mode can be read in dark mode.
+- **Text is saved in `localStorage`, drawings in the database** (`kept.js`): one page of handwriting can be 300 KB. Every line has a name, and only lines that came or went are written, so two tabs don't undo each other.
+- The cursor stays in sight above the keyboard and at every zoom (`follow()`).
+
+## The filter
+
+Only when the instructor named what the exam covers (`named` in `course.js`). One `select()` beside the search, and its choice holds for every page, after a reload and in other tabs (`filter.js`). It is quiet while it shows everything and has the colour of the pen when it hides something.
+A practice set that was begun stays as it is.
 
 ## Words on buttons
 

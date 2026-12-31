@@ -4,12 +4,13 @@
 //   mouse, touchpad                        write. The wheel or two fingers scroll, pinching or Ctrl and the wheel zooms, Space or the middle button drags
 // The page itself never handles touches (touch-action: none in style.css), because browsers cannot tell a pen from a finger there.
 // What is written is saved in this browser, page by page, and nowhere else.
-import { h, fill, icon, store, plain, touch, roomy, reduced, rtl, go, $, $$ } from './util.js';
+import { h, fill, icon, store, plain, touch, roomy, reduced, rtl, go, backCloses, $, $$ } from './util.js';
 import { segmented, menuButton, disclosure, confirmBox, dialog, toast } from './ui.js';
 import { course, originals, questionOf, topicOf, record } from './data.js';
 import { ai, setupAI, askAbout, toggleAI, closeAI, gradeAnswer } from './ai.js';
 import { solution } from './question.js';
 import { closePad } from './notepad.js';
+import { notes } from './kept.js';
 import { enter, grow } from './motion.js';
 import { seenFrom } from './keyboard.js';
 import { smooth, simplify, pack, unpack, shape, touches, rub, straight, pdf, withNames, applied } from './ink.js';
@@ -25,21 +26,6 @@ export const picture = page => page.src || 'course/papers/' + page.file;
 
 /* ---------- saved in this browser: one entry per page ---------- */
 const CTRL = /Mac|iP/.test(navigator.platform) ? '⌘' : 'Ctrl';
-export const notes = (() => {
-  let opened, db; const spare = new Map();                                             // a private window may have no storage: then it lasts until the page closes
-  const open = () => opened ||= new Promise((done, fail) => { const r = indexedDB.open(course.id + '.papers', 1); r.onupgradeneeded = () => r.result.createObjectStore('pages'); r.onsuccess = () => { r.result.onversionchange = () => { r.result.close(); opened = null; }; done(db = r.result); }; r.onerror = () => fail(r.error); });
-  const run = async (mode, work) => { const db = await open(); return new Promise((done, fail) => { const t = db.transaction('pages', mode), r = work(t.objectStore('pages')); t.oncomplete = () => done(r.result); t.onerror = t.onabort = () => fail(t.error); }); };
-  // Safari keeps a page that was left for the Back button, as it is. A transaction that is still open in it then blocks the next page for good
-  addEventListener('pagehide', () => { db?.close(); db = opened = null; });
-  return { kept: true,
-    async get(key) { try { return await run('readonly', s => s.get(key)); } catch { this.kept = false; return spare.get(key); } },
-    /** Reads and writes in one go, so that nothing another tab wrote in between is lost. */
-    async alter(key, work) {
-      try { const db = await open(); return await new Promise((done, fail) => { let items = []; const t = db.transaction('pages', 'readwrite'), s = t.objectStore('pages'), r = s.get(key); r.onsuccess = () => { try { items = work(r.result || []); items.length ? s.put(items, key) : s.delete(key); } catch (e) { fail(e); t.abort(); } }; t.oncomplete = () => { spare.set(key, items); done({ ok: true, items }); }; t.onerror = t.onabort = () => fail(t.error); }); }
-      catch { this.kept = false; const items = work(spare.get(key) || []); spare.set(key, items); return { ok: false, items }; }
-    },
-    async set(key, items) { spare.set(key, items); try { await run('readwrite', s => (items.length ? s.put(items, key) : s.delete(key))); return true; } catch { this.kept = false; return false; } } };
-})();
 /* What was changed a moment ago and is not in the database yet. It is written at once, also when the tab is being closed, and picked up when the paper is opened again. */
 const journal = () => store.get('desk-changes', []), cross = done => { const names = new Set(done.map(c => c.n)); store.set('desk-changes', journal().filter(c => !names.has(c.n))); };
 const newName = () => Math.random().toString(36).slice(2, 10);
@@ -313,7 +299,8 @@ export function desk(root, paper) {
   tools.addEventListener('click', e => { const b = e.target.closest('button'); if (b && tools.was === b.dataset.value) options(!opts.classList.contains('open')); }); tools.addEventListener('pointerdown', () => { tools.was = tool; }, true);
   const opts = h('div.desk-opts'), dotBtn = named('.dot-btn', 'Colour and thickness', 'x', () => options(!opts.classList.contains('open')), { 'aria-expanded': 'false' }), undoBtn = named('', `Undo (${CTRL} Z)`, 'undo', () => undo()), redoBtn = named('', `Redo (${CTRL} ${CTRL === 'Ctrl' ? 'Y' : '⇧ Z'})`, 'redo', () => redo());
   const paintSteps = () => { undoBtn.disabled = !done.length; redoBtn.disabled = !undone.length; };
-  function options(on) { if (on) $('#toast').classList.remove('on'); opts.classList.toggle('open', on); dotBtn.setAttribute('aria-expanded', String(on)); }
+  const optsBack = backCloses(), answersBack = backCloses();             // Back on Android closes what is open, not the whole paper
+  function options(on) { on ? optsBack.on(() => options(false)) : optsBack.off(); if (!on && opts.classList.contains('open') && opts.contains(document.activeElement)) dotBtn.focus({ preventScroll: true }); if (on) $('#toast').classList.remove('on'); opts.classList.toggle('open', on); dotBtn.setAttribute('aria-expanded', String(on)); }
   function choose(t) { if (t === tool) return; endTyping(); tool = t; if (t !== 'move') last = t; tools.set(t); paintOpts(); cursor(); }
   const radio = (label, list, value, pick, draw) => h('div.dots-row', { role: 'radiogroup', 'aria-label': label }, list.map(([v, name]) => h('button.dot', { role: 'radio', 'aria-checked': String(v === value), 'aria-label': name, title: name, onclick: e => { $$('.dot', e.currentTarget.parentNode).forEach(b => b.setAttribute('aria-checked', String(b === e.currentTarget))); pick(v); save(); cursor(); paintDot(); } }, draw(v))));
   const blob = (c, d) => h('span.blob', { style: `background:${c};width:${d}px;height:${d}px` }), paintDot = () => { const t = tool === 'move' ? last : tool; dotBtn.replaceChildren(t === 'eraser' ? h('span.blob.ring', { style: `width:${10 + (set.size.eraser ?? 1) * 5}px;height:${10 + (set.size.eraser ?? 1) * 5}px` }) : blob(COLORS[t][color(t)], 12 + (set.size[t] ?? 1) * 4)); };
@@ -333,7 +320,7 @@ export function desk(root, paper) {
   /* ---------- the answers to the page on the screen, beside the paper ---------- */
   const answers = h('aside.desk-answers', { 'aria-label': 'Answers', inert: true }), any = paper.pages.some(p => p.items?.length), answersOpen = () => inner.classList.contains('answers-open');
   const answersBtn = h('button.btn.ghost.small.answers-btn', { 'aria-expanded': 'false', onclick: () => showAnswers(!answersOpen()) }, icon('check', 18), h('span', 'Answers'));
-  function showAnswers(on) { if (on) { if (!roomy()) closeAI(); paintAnswers(); } inner.classList.toggle('answers-open', on); answers.inert = !on; answersBtn.setAttribute('aria-expanded', String(on)); if (!on && answers.contains(document.activeElement)) answersBtn.focus({ preventScroll: true }); }
+  function showAnswers(on) { on ? answersBack.on(() => showAnswers(false)) : answersBack.off(); if (on) { if (!roomy()) closeAI(); paintAnswers(); } inner.classList.toggle('answers-open', on); answers.inert = !on; answersBtn.setAttribute('aria-expanded', String(on)); if (!on && answers.contains(document.activeElement)) answersBtn.focus({ preventScroll: true }); }
   function paintAnswers(again) {
     const list = asked(paper.pages[shown]), body = h('div.answers-body', list.length ? [h('p.muted', 'Write your own answer first. Then open one to compare.'), list.map(card)] : h('p.muted', 'No question of the site is on this page. Its questions and answers are on the pages before or after it.'));
     fill(answers, h('div.answers-head', h('h2', `Page ${shown + 1}`), h('button.icon-btn', { 'aria-label': 'Close the answers', onclick: () => showAnswers(false) }, icon('x'))), body); if (again) enter(body, { y: 8 });
@@ -400,5 +387,5 @@ export function desk(root, paper) {
   if (!store.get('desk-seen')) { store.set('desk-seen', 1); setTimeout(() => { if (!over) toast(!touch() ? 'Write with the mouse or a pen. Press T to type.' : set.pens ? 'Your pen writes. Your fingers move and zoom the page.' : 'Choose the pen to write with a finger. Two fingers zoom.'); }, 500); }
   return { title: paper.title,
     context() { const list = asked(paper.pages[shown]); return `The student writes on the real paper "${paper.title}", page ${shown + 1} of ${n}.${list.length ? ` On this page:\n${list.map(({ q, n }) => `${n} ${plain(q.q)}\nCorrect answer: ${solution(q).textContent}`).join('\n\n')}` : ''}`; },
-    leave() { over = true; endTyping(); if (now) finish(); stop(); settle(); left(); flush(); sized.disconnect(); others?.removeEventListener('message', heard); document.removeEventListener('keydown', down1); document.removeEventListener('keyup', up2); document.removeEventListener('visibilitychange', away); removeEventListener('pagehide', closing); removeEventListener('pageshow', again); behind.forEach(x => { x.inert = false; }); el.remove(); } };
+    leave() { over = true; optsBack.off(); answersBack.off(); endTyping(); if (now) finish(); stop(); settle(); left(); flush(); sized.disconnect(); others?.removeEventListener('message', heard); document.removeEventListener('keydown', down1); document.removeEventListener('keyup', up2); document.removeEventListener('visibilitychange', away); removeEventListener('pagehide', closing); removeEventListener('pageshow', again); behind.forEach(x => { x.inert = false; }); el.remove(); } };
 }

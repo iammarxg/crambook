@@ -4,6 +4,7 @@ import { h, icon, store, touch, rtl, $ } from './util.js';
 import { segmented, toast } from './ui.js';
 import { course } from './data.js';
 import { sidePanel } from './side.js';
+import { notes } from './kept.js';
 import { smooth, simplify, shape, touches, pack, unpack } from './ink.js';
 
 // colours of the theme, so that a drawing stays readable when light changes to dark
@@ -18,7 +19,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 let place = () => ({ key: 'general', title: 'All other pages' });       // main.js tells us which page the student is on
 export const setNotePlace = fn => { place = fn; };
 
-let key = null, lines = [], past = [], timer = 0, told = false;
+let key = null, lines = [], past = [], timer = 0, told = false, loading = false;                       // loading: the drawing is still being read
 let tool = 'type', color = 'black', now = null, penSeen = false;
 // wrap: how wide the text was when the drawing was begun. It stays that wide, so the words stay where the lines were drawn around them
 let wrap = 0, textWide = 0, zoom = clamp(Number(store.get('pad-zoom', 1)) || 1, ZOOMS[0], ZOOMS.at(-1)), wide = Number(store.get('pad-width', 0)) || 0;
@@ -28,37 +29,79 @@ const ink = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); ink.s
 const mirror = h('div.pad-mirror', { 'aria-hidden': 'true', dir: 'auto' });                    // the same text again, unseen, to find where the cursor is
 const paper = h('div.pad-paper', area, ink, mirror), sizer = h('div.pad-sizer', paper), body = h('div.pad-body', sizer), about = h('p.pad-about.clip');
 
-/* ---------- saved in this browser: one entry per note ---------- */
-function write() {
-  clearTimeout(timer); timer = 0; if (key === null) return;
-  const ok = store.set('pad.' + key, { text: area.value, wrap: lines.length ? wrap : 0, lines: lines.map(l => ({ c: l.c, pts: pack(l.pts) })) });
-  if (!ok && !told) { told = true; toast('This browser can’t save your notes: its storage for this site is full or switched off.'); }
-}
-const save = () => { clearTimeout(timer); timer = setTimeout(write, 250); };
-const flush = () => { if (timer) write(); };
+/* ---------- saved in this browser ----------
+   The words are in localStorage, one entry per note: { text, wrap, drawn: how many lines, at }. The drawing is in the database of kept.js: a page of handwriting takes 300 kB, and fifteen of them would
+   leave no room for the student's progress. The same note may be open in two tabs, so nobody writes a whole note: a line has a name (n), and only what was added or rubbed out here is written. */
+let base = '', sent = new Set(), onWay = [], late = false, closing = false;       // base: the words as they were saved last. sent: the names of the lines that are in the database. onWay: changes that are not there yet
+const failed = ok => { if (!ok && !told && !closing) { told = true; toast('This browser can’t save your notes: its storage for this site is full or switched off.'); } };
+const entry = k => { const e = store.get('pad.' + k, null); return e && typeof e === 'object' ? { ...e, text: typeof e.text === 'string' ? e.text : '' } : { text: '', wrap: 0, drawn: 0 }; };
+const put = (k, e) => failed(store.set('pad.' + k, e.text || e.drawn ? { ...e, at: Date.now() } : null));             // at: so that another tab always hears of it
+/** Is there something in the note of this page? */
+export const hasNote = k => { const e = entry(k); return !!(e.text || e.drawn); };
 
-function line(c, pts) {
+/** Two tabs changed the same words: both changes stay. */
+function merged(was, mine, theirs) {
+  if (theirs === was || theirs === mine) return mine; if (mine === was) return theirs;
+  const change = to => { let i = 0, j = 0; const most = Math.min(was.length, to.length); while (i < most && was[i] === to[i]) i++; while (j < most - i && was[was.length - 1 - j] === to[to.length - 1 - j]) j++; return [i, was.length - j, to.slice(i, to.length - j)]; };
+  const [a, b, my] = change(mine), [c, d, other] = change(theirs);
+  if (a === c && b === d) return was.slice(0, a) + my + (my && other ? '\n' : '') + other + was.slice(b);
+  return b <= c ? was.slice(0, a) + my + was.slice(b, c) + other + was.slice(d) : d <= a ? was.slice(0, c) + other + was.slice(d, a) + my + was.slice(b) : mine + (other ? '\n' + other : '');
+}
+function setText(to) {
+  const from = area.value, at = [area.selectionStart, area.selectionEnd]; if (to === from) return; area.value = to;
+  if (document.activeElement === area) area.setSelectionRange(...at.map(i => (to.slice(0, i) === from.slice(0, i) ? i : Math.max(0, i + to.length - from.length))));          // the cursor stays with its words
+}
+function writeText() { clearTimeout(timer); timer = 0; if (key === null) return; const was = entry(key); setText(merged(base, area.value, was.text)); base = area.value; put(key, { ...was, text: base }); }
+const save = () => { clearTimeout(timer); timer = setTimeout(writeText, 250); }, flush = () => { if (timer) writeText(); };
+
+/** Puts a change into the lines that are saved. Doing it twice does no harm. */
+const apply = it => items => { const gone = new Set(it.gone), there = new Set(items.map(l => l.n)); return [...items.filter(l => !gone.has(l.n)), ...it.add.filter(l => !there.has(l.n))]; };
+const store1 = it => notes.alter('note:' + it.key, apply(it)).then(({ ok, items }) => { const was = entry(it.key); put(it.key, { ...was, drawn: items.length, wrap: items.length ? was.wrap || it.wrap : 0 }); return { ok, items }; });
+/** Writes what was drawn or rubbed out here, at once: the database can't be written any more when the page closes. */
+function writeInk() {
+  const names = new Set(lines.map(l => l.n)), it = { id: name(), key, wrap, add: lines.filter(l => !sent.has(l.n)).map(l => ({ n: l.n, c: l.c, pts: pack(l.pts) })), gone: [...sent].filter(n => !names.has(n)) };
+  if (key === null || (!it.add.length && !it.gone.length)) return;
+  sent = names; onWay.push(it); store1(it).then(({ ok, items }) => { failed(ok); if (!ok && closing) return; onWay = onWay.filter(x => x !== it); if (it.key === key) adopt(items); });
+}
+/** Shows the lines that are in the database: those of another tab come, and those that were rubbed out there go. */
+function adopt(items) {
+  if (now) { late = true; return; }                                                 // not in the middle of a line
+  const mine = onWay.filter(x => x.key === key), going = new Set(mine.flatMap(x => x.gone)), coming = new Set(mine.flatMap(x => x.add.map(l => l.n))), have = new Map(lines.map(l => [l.n, l])), there = new Set(items.map(l => l.n));
+  const next = [...items.filter(l => !going.has(l.n) && COLORS[l.c] && l.pts?.length >= 3).map(l => have.get(l.n) || line(l.c, unpack(l.pts), l.n)), ...lines.filter(l => !there.has(l.n) && (coming.has(l.n) || !sent.has(l.n)))];
+  sent = new Set([...items.map(l => l.n).filter(n => !going.has(n)), ...coming]);
+  if (next.length === lines.length && next.every(l => have.has(l.n))) return; lines = next; wrap = lines.length ? wrap || Number(entry(key).wrap) || 390 : 0; paintLines(); fit();
+}
+const look = () => { const mine = key; saved.then(() => notes.get('note:' + mine)).then(items => { if (key !== mine) return; loading = false; adopt(items || []); }); };
+
+/** The page closed before the database had the last change: it waited in localStorage, and the next page, or another tab, puts it there. */
+function recover() { const list = store.get('pad-last', []).filter(it => it?.key && Array.isArray(it.add) && Array.isArray(it.gone)); return Promise.all(list.map(it => store1(it).then(({ ok }) => { if (ok) store.set('pad-last', store.get('pad-last', []).filter(x => x.id !== it.id)); }).catch(() => {}))); }
+let saved = recover();
+addEventListener('pagehide', () => { closing = true; finish(true); flush(); if (onWay.length) store.set('pad-last', [...store.get('pad-last', []), ...onWay]); });
+addEventListener('pageshow', e => { closing = false; if (e.persisted) { onWay = []; saved = recover(); if (key !== null) look(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
+addEventListener('storage', e => {
+  if (e.key === `${course.id}.pad-last` && e.newValue) saved = recover();
+  if (key === null || e.key !== `${course.id}.pad.${key}`) return;
+  const was = entry(key); if (!timer && was.text !== base) { setText(was.text); base = was.text; fit(); }          // something typed here that is not saved yet is put together with it in writeText()
+  look();
+});
+
+const name = () => Math.random().toString(36).slice(2, 10);
+function line(c, pts, n = name()) {
   const el = document.createElementNS('http://www.w3.org/2000/svg', 'path');
   el.style.fill = `var(${COLORS[c]})`; el.setAttribute('d', shape({ k: 'pen', s: THICK, pts }).d);
-  return { c, pts, el };
+  return { n, c, pts, el };
 }
 function read() {
-  const saved = store.get('pad.' + key, null);
-  area.value = typeof saved?.text === 'string' ? saved.text : '';
-  lines = (saved?.lines || []).filter(l => COLORS[l.c] && l.pts?.length >= 3).map(l => line(l.c, unpack(l.pts)));
-  wrap = lines.length ? Number(saved.wrap) || 390 : 0;
-  past = []; paintLines(); fit();
+  const was = entry(key); area.value = base = was.text; lines = []; sent = new Set(); past = []; late = false; wrap = Number(was.wrap) || 0; loading = true; paintLines(); fit(); look();
 }
 /** Shows the note of the page the student is on. */
 export function turnNote() {
   if (!panel.open) return;
   const at = place(); about.textContent = at.title; about.dir = rtl(at.title) || 'ltr';
   if (at.key === key) return;
-  finish(false); flush(); key = at.key; read(); body.scrollTo(0, 0);
+  finish(true); flush(); key = at.key; read(); body.scrollTo(0, 0);
 }
-addEventListener('storage', e => { if (key !== null && e.key === `${course.id}.pad.${key}` && !timer && !now) read(); });          // written in another tab
-addEventListener('pagehide', flush);
-document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
 
 /* ---------- the sheet: at least as large as the box, and larger when the text or the drawing needs it ---------- */
 function paintLines() { ink.replaceChildren(...lines.map(l => l.el)); undoBtn.disabled = !past.length; }
@@ -74,7 +117,7 @@ function fit() {
   sizer.style.width = Math.floor(w * zoom) + 'px'; sizer.style.height = Math.floor(t * zoom) + 'px';
   ink.setAttribute('viewBox', `0 0 ${w / UNIT} ${t / UNIT}`); area.scrollTop = area.scrollLeft = 0;
 }
-new ResizeObserver(fit).observe(body);
+let fitting = 0, high = 0; new ResizeObserver(() => { fitting ||= requestAnimationFrame(() => { fitting = 0; fit(); if (body.clientHeight < high) follow(); high = body.clientHeight; }); }).observe(body);          // a frame later: fit() changes the box that is watched. Lower: the keyboard came up over the line that was pressed
 /** Keeps what is being typed in sight, also when the sheet is zoomed in. */
 function follow() {
   if (document.activeElement !== area) return;
@@ -84,7 +127,8 @@ function follow() {
   if (y < body.scrollTop) body.scrollTop = y - 12; else if (y + line > body.scrollTop + body.clientHeight) body.scrollTop = y + line - body.clientHeight + 12;
 }
 area.addEventListener('input', () => { fit(); save(); follow(); });
-area.addEventListener('keyup', e => { if (/^(Arrow|Home|End|Page)/.test(e.key)) follow(); });
+// the arrow keys, and an iPhone that puts the cursor in its place only after the text has come. Not while something is being selected: the end of it may be far away
+document.addEventListener('selectionchange', () => { if (document.activeElement === area && area.selectionStart === area.selectionEnd) requestAnimationFrame(follow); });
 
 /* ---------- zoom: the buttons, Ctrl and the wheel, two fingers ---------- */
 /** The spot of the sheet under (x, y) of the box stays there. The buttons keep the top corner: a note is read from there. */
@@ -132,13 +176,14 @@ addEventListener('resize', paintWidth);
 /* ---------- drawing ---------- */
 const remember = step => { past.push(step); if (past.length > 100) past.shift(); };
 function undo() {
-  finish(false); const step = past.pop(); if (!step) return;
-  lines = step.lines; wrap = step.wrap; if (step.text && !area.value) area.value = step.text;          // a cleared text comes back, unless something new was typed
-  paintLines(); fit(); save();
+  finish(true); const step = past.pop(); if (!step) return;
+  // only what this step did is undone: a line that came from another tab meanwhile stays
+  lines = [...lines.filter(l => !step.drop.includes(l.n)), ...step.back.filter(l => !lines.includes(l))]; wrap = lines.length ? wrap || step.wrap : 0; if (step.text && !area.value) { area.value = step.text; save(); }          // a cleared text comes back, unless something new was typed
+  paintLines(); fit(); writeInk(); flush();
 }
 function clear() {
-  finish(false); if (!lines.length && !area.value) return toast('This note is empty.');
-  remember({ lines, wrap, text: area.value }); lines = []; area.value = ''; paintLines(); fit(); save(); toast('Note cleared. Undo brings it back.');
+  finish(true); if (loading) return; if (!lines.length && !area.value) return toast('This note is empty.');
+  remember({ back: lines, drop: [], wrap, text: area.value }); lines = []; wrap = 0; area.value = ''; paintLines(); fit(); writeInk(); writeText(); toast('Note cleared. Undo brings it back.');
 }
 const spot = e => { const r = ink.getBoundingClientRect(), px = zoom * UNIT; return [(e.clientX - r.left) / px, (e.clientY - r.top) / px, e.pointerType === 'pen' ? Math.max(0.08, Math.min(1, 0.85 * Math.sqrt(e.pressure || 0.05))) : 0.5]; };
 function erase(to) {
@@ -147,7 +192,7 @@ function erase(to) {
 }
 ink.addEventListener('pointerdown', e => {
   if (e.pointerType === 'pen') penSeen = true;
-  if (now || e.button > 0 || (penSeen && e.pointerType === 'touch')) return;                    // one line at a time, and a resting hand does nothing
+  if (now || loading || e.button > 0 || (penSeen && e.pointerType === 'touch')) return;                    // one line at a time, and a resting hand does nothing
   e.preventDefault(); try { ink.setPointerCapture(e.pointerId); } catch { /* it has gone already */ }
   const at = spot(e);
   const by = { id: e.pointerId, pen: e.pointerType === 'pen' };
@@ -163,9 +208,9 @@ ink.addEventListener('pointermove', e => {
 /** Ends the line or the rubbing that is going on. keep: false throws away a line that is not finished. */
 function finish(keep) {
   const s = now; now = null; if (!s) return;
-  if (s.before) { if (lines === s.before) return; remember({ lines: s.before, wrap }); }
-  else if (keep) { remember({ lines, wrap }); if (!lines.length) wrap = textWide; lines = [...lines, line(color, simplify(smooth(s.raw)))]; }
-  paintLines(); fit(); save();
+  if (s.before) { const back = s.before.filter(l => !lines.includes(l)); if (back.length) remember({ back, drop: [], wrap }); }
+  else if (keep) { if (!lines.length) wrap = textWide; const l = line(color, simplify(smooth(s.raw))); lines = [...lines, l]; remember({ back: [], drop: [l.n], wrap }); }
+  paintLines(); fit(); writeInk(); if (late) { late = false; look(); }
 }
 ink.addEventListener('pointerup', e => { if (now?.id === e.pointerId) finish(true); });
 ink.addEventListener('pointercancel', e => { if (now?.id === e.pointerId) finish(false); });
@@ -178,12 +223,12 @@ const dots = h('div.dots-row', { role: 'radiogroup', 'aria-label': 'Colour' }, O
 }));
 const tools = segmented({ label: 'Tool', value: tool, options: [['type', 'Type', 'type'], ['pen', 'Pen', 'pen'], ['eraser', 'Eraser', 'eraser']].map(([value, name, ic]) => ({ value, name, label: icon(ic, 21) })), onchange: v => choose(v) });
 function choose(t) {
-  finish(false); tool = t; tools.set(t); paper.dataset.tool = t;
+  finish(true); tool = t; tools.set(t); paper.dataset.tool = t;
   for (const b of dots.children) b.setAttribute('aria-checked', String(b.dataset.color === color));
   dots.classList.toggle('off', t !== 'pen');
   if (t === 'type') { if (!touch()) area.focus({ preventScroll: true }); } else area.blur();
 }
-const undoBtn = h('button.icon-btn', { 'aria-label': 'Undo the drawing', title: 'Undo the drawing', disabled: true, onclick: undo }, icon('undo'));
+const undoBtn = h('button.icon-btn', { 'aria-label': 'Undo', title: 'Undo', disabled: true, onclick: undo }, icon('undo'));
 const level = h('button.pad-level', { onclick: () => setZoom(1) });
 const out = h('button.icon-btn', { 'aria-label': 'Zoom out', title: 'Zoom out', onclick: () => zoomStep(-1) }, icon('minus', 18)), into = h('button.icon-btn', { 'aria-label': 'Zoom in', title: 'Zoom in', onclick: () => zoomStep(1) }, icon('plus', 18));
 function paintZoom() {
@@ -195,8 +240,8 @@ const el = h('aside.pad', { id: 'pad', 'aria-label': 'Notes' }, grip,
   h('div.pad-tools', tools, dots, h('div.pad-steps', undoBtn, h('button.icon-btn', { 'aria-label': 'Clear the note', title: 'Clear the note', onclick: clear }, icon('trash')))),
   h('div.pad-row', about, h('div.pad-zoom', out, level, into)), body);
 document.body.insertBefore(el, $('#scrim'));
-const panel = sidePanel(el, 'notes', { fits: beside, closed: () => { finish(false); flush(); } });
-el.addEventListener('keydown', e => { if (tool !== 'type' && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); } });
+const panel = sidePanel(el, 'notes', { fits: beside, closed: () => { finish(true); flush(); } });
+el.addEventListener('keydown', e => { if ((tool !== 'type' || (!area.value && past.at(-1)?.text)) && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); } });
 paper.dataset.tool = tool; dots.classList.add('off'); paintZoom(); paintWidth();
 
 export function openPad() {

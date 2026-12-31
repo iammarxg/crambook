@@ -5,7 +5,8 @@ import { course, exams, originals, ordered, questionOf, topicOf, askedIn, marksO
 import { mount } from './question.js';
 import { ai, askPlain } from './ai.js';
 import { fromAIInto } from './practice.js';
-import { desk, inked, notes, picture } from './desk.js';
+import { desk, inked, picture } from './desk.js';
+import { notes } from './kept.js';
 import { enter, grow } from './motion.js';
 import { filterNote } from './filter.js';
 

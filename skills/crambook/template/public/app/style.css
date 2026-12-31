@@ -11,7 +11,7 @@
   --code: #1b2030; --code-ink: #e6e9f2; --shadow: 0 18px 44px -18px rgb(28 33 48 / .32), 0 2px 6px rgb(28 33 48 / .06);
   --font: 'Atkinson Next', 'Segoe UI', 'Noto Sans Arabic', 'Geeza Pro', Tahoma, sans-serif; --mono: 'Atkinson Mono', ui-monospace, Consolas, monospace;
   --turn: cubic-bezier(.3, 1.35, .55, 1); --ease: cubic-bezier(.2, .7, .2, 1); --follow: cubic-bezier(.22, 1, .36, 1);
-  --bar: 60px; --top: var(--bar); --ai: 420px; --pad-w: var(--ai);
+  --bar: max(60px, 3.4rem); --top: var(--bar); --ai: 420px; --pad-w: var(--ai);
   --pad: 24px; --left: max(var(--pad), env(safe-area-inset-left)); --right: max(var(--pad), env(safe-area-inset-right)); /* clear of the notch when a phone is on its side */
   --tabs: 0px; --low: calc(env(safe-area-inset-bottom) + min(8px, env(safe-area-inset-bottom)));   /* where Safari's small address pill floats */
   color-scheme: light;
@@ -432,7 +432,7 @@ dialog.box[open], dialog.box[open]::backdrop { opacity: 1; } dialog.box[open] { 
 
 /* ---------- the on-screen keyboard (keyboard.js) ----------
    Fixed things are pushed into the part that can be seen. The AI panel itself stays full height, so the page never shows through behind Safari's address pill. */
-.keyboard :is(.tabbar, .ask-btn, .pad-btn) { display: none !important; } .keyboard body { padding-bottom: calc(var(--covered) + 24px); } .keyboard .toast { bottom: calc(var(--covered) + 14px); } .keyboard .desk { bottom: var(--covered); } .keyboard .desk-in { grid-template-rows: calc(var(--bar) + 1px) minmax(0, 1fr) auto; }
+.keyboard :is(.tabbar, .ask-btn, .pad-btn) { display: none !important; } .keyboard body { padding-bottom: calc(var(--covered) + 96px); } .keyboard .toast { bottom: calc(var(--covered) + 14px); } .keyboard .desk { bottom: var(--covered); } .keyboard .desk-in { grid-template-rows: calc(var(--bar) + 1px) minmax(0, 1fr) auto; }
 .keyboard :is(.ai, .pad) { padding-top: var(--seen-top); padding-bottom: var(--covered); } .keyboard .ai-form { padding-bottom: 14px; } .keyboard .ai .fine { display: none; } .keyboard .ai-row textarea { max-height: calc(var(--seen) * .4); }
 /* a phone on its side: only what is being typed, and the button that sends it */
 .squeezed .top { position: static; } .squeezed .ai-log { padding-block: 0; min-height: 0; } .squeezed .ai-empty { margin-block: 0; } .squeezed textarea::-webkit-scrollbar { display: none; } .squeezed .desk-scroll::-webkit-scrollbar { display: none; } .squeezed :is(.desk-left, .desk-tools, .desk-right, .ai-head, .pad-head, .pad-tools, .pad-row, .room) { display: none !important; } .keyboard.squeezed .desk-in { grid-template-rows: 0 minmax(0, 1fr) 0; } .keyboard.squeezed .ai-form { padding-block: 4px 12px; border-top: 0; } .squeezed .thumbs, .squeezed .ai-quote, .squeezed .ai:has(.key-form) .ai-form { display: none; }
@@ -448,7 +448,7 @@ dialog.box[open], dialog.box[open]::backdrop { opacity: 1; } dialog.box[open] { 
 @media (min-width: 73.75em) { .ai-open { padding-right: var(--ai); } .ai-open .desk { right: var(--ai); } .ai-open .top { margin-right: calc(-1 * var(--ai)); padding-right: var(--ai); } /* the bar goes on under the panel, so its line never gets shorter at once */ .ai-open .search-btn :is(span, kbd) { display: none; } }
 @media (min-width: 73.75em) and (max-width: 97.5em) { .ai-open .reader { grid-template-columns: minmax(0, 720px); justify-content: center; } .ai-open .side { display: none; } .ai-open .toc-mobile { display: block; } }
 /* the notes, the same sizes as in notepad.js: with room for both, the page moves over and nothing of it is covered */
-@media (min-width: 47.5625em) and (min-height: 30em) { .notes-open { padding-right: var(--pad-w); } .notes-open .top { margin-right: calc(-1 * var(--pad-w)); } .pad { top: calc(var(--top) + 1px); } .keyboard .pad { padding-top: 0; }
+@media (min-width: 47.5625em) and (min-height: 30em) { .notes-open .toast { right: var(--pad-w); } .notes-open { padding-right: var(--pad-w); } .notes-open .top { margin-right: calc(-1 * var(--pad-w)); } .pad { top: calc(var(--top) + 1px); } .keyboard .pad { padding-top: 0; }
   .notes-open.pad-crowds .reader { grid-template-columns: minmax(0, 720px); justify-content: center; } .notes-open.pad-crowds .side { display: none; } .notes-open.pad-crowds .toc-mobile { display: block; } }
 @media (max-width: 47.5em), (max-height: 29.9375em) { .pad { box-shadow: var(--shadow); } .notes-open .scrim { display: block; opacity: 1; } @starting-style { .notes-open .scrim { opacity: 0; } } }
 @media (max-width: 73.6875em) { .ai { box-shadow: var(--shadow); } .ai-open .scrim { display: block; opacity: 1; } @starting-style { .ai-open .scrim { opacity: 0; } } .search-btn span, .search-btn kbd { display: none; } .search-btn { border-color: transparent; background: none; padding: 0 10px; } }
@@ -473,7 +473,7 @@ dialog.box[open], dialog.box[open]::backdrop { opacity: 1; } dialog.box[open] { 
   .q { padding: 16px; } .match-row { grid-template-columns: minmax(0, 1fr); } .match-row .fix { grid-column: 1; }
   .parts { grid-template-columns: auto auto minmax(0, 1fr); } .part { row-gap: 5px; margin-bottom: 4px; } .part > :first-child { grid-column: 1 / -1; } .part .num-box { grid-column: 1 / -1; margin: 0; } .part > .fix { grid-column: 2 / -1; margin: 0; } .segmented { display: flex; } .segmented button { flex: 1; padding: 5px 6px; text-align: center; font-size: .9375rem; } .segmented .count { position: absolute; top: 1px; right: 5px; margin: 0; font-size: .75rem; line-height: 1.4; } /* in the corner: beside the word, the four tabs would need a second line */
   .setup > .field, .setup > .field:first-child { flex: 1 1 calc(50% - 7px); } .paper .btn { flex: 1 1 auto; } .exam-bar { gap: 12px; padding-left: 14px; font-size: .9375rem; } .sum { font-size: 1.1875rem; }
-  .toast { bottom: calc(var(--tabs) + 14px); } .flash-side { min-height: 230px; padding: 22px; } :is(.ai, .pad) { border-left: 0; padding-left: env(safe-area-inset-left); } .pad { width: 100%; } .pad-grip { display: none; } input, textarea { font-size: max(16px, 1rem) !important; } .finder { margin-top: 10px; }
+  .toast { bottom: calc(var(--tabs) + 14px); } .flash-side { min-height: 230px; padding: 22px; } :is(.ai, .pad) { border-left: 0; padding-left: env(safe-area-inset-left); } .pad { width: 100%; } .pad-grip { display: none; } input, textarea, .pad-mirror { font-size: max(16px, 1rem) !important; } .finder { margin-top: 10px; }
 }
 @media (max-width: 23.125em) { .tablewrap { padding-inline-end: 5px; } .flash-side { padding: 22px 14px; } .flash-side b { font-size: min(1.75rem, 7.2vw); } .segmented button { padding: 5px 2px; font-size: .8125rem; letter-spacing: -.01em; } .segmented .count { margin-left: 2px; } }
 @media (max-width: 19em) { .segmented .count { position: static; margin-left: 5px; } .tablewrap { overflow-x: auto; overflow-wrap: anywhere; } }        /* there the tabs take two lines, and the corner is far from the word */

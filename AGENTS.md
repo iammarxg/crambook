@@ -43,7 +43,7 @@ Read the file you change and the one beside it first. Then write like them:
 - A file begins with one or two sentences about what it is for. A comment says **why**, or what surprised us ("Safari does not focus a button that is clicked"), never what the line does.
 - Small functions with short, ordinary names: `keep`, `paint`, `tell`. No classes, no abstractions for later, no options that nobody uses.
 - Elements are made with `h('div.box', { onclick }, …)`. Text from a student or an AI never becomes HTML.
-- `store` for what is saved, `kept.js` for what can grow large (drawings, photos). Read again before you write: another tab may have written. Never write to `localStorage` yourself: `store` also makes the copy that survives when a phone ends the browser.
+- `store` for what is saved, `kept.js` for what can grow large (drawings, photos). Read again before you write: another tab may have written. Never write to `localStorage` yourself: `store` also makes the copy that survives when a phone ends the browser (`copy.js`).
 - Keep an element and change it, instead of building it again. What is on screen can then move, and keeps the focus and what was typed.
 - Python and the documents: the same plain words, `'single quotes'`, no packages beyond those that are named at the top of a script.
 

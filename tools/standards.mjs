@@ -52,7 +52,7 @@ for (const CSS of STYLES) if (lines(CSS).length) { const count = s => (s.match(/
 const isApp = f => f.startsWith(APP) && f.endsWith('.js'), isCode = f => /\.m?js$/.test(f);
 each(isApp, (f, n, raw) => {
   const t = bare(raw);
-  if (/\b(localStorage|sessionStorage)\.(get|set|remove)Item/.test(t) && !/\/(util|ai|main|kept)\.js$/.test(f)) fix('saving', f, n, raw, 'Use store from util.js, which survives a private window, a full storage and damaged entries. What can grow large belongs into kept.js');
+  if (/\b(localStorage|sessionStorage)\.(get|set|remove)Item/.test(t) && !/\/(util|ai|main|copy)\.js$/.test(f)) fix('saving', f, n, raw, 'Use store from util.js, which survives a private window, a full storage and damaged entries. What can grow large belongs into kept.js');
   if (/\bindexedDB\b/.test(t) && !f.endsWith('kept.js')) fix('saving', f, n, raw, 'The database is in kept.js');
   if (/(^|[^.\w])(alert|confirm|prompt)\(/.test(t)) fix('window of the browser', f, n, raw, 'Use confirmBox(), dialog() or toast() from ui.js');
   if (/\.innerHTML\s*=|insertAdjacentHTML|document\.write/.test(t) && !f.endsWith('util.js')) fix('HTML from text', f, n, raw, 'Build elements with h() from util.js. Text from the AI or a student never becomes HTML');

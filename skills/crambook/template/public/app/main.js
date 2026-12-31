@@ -5,6 +5,7 @@ import { ai, setupAI, toggleAI, setPage, askPlain, joinLink } from './ai.js';
 import { uncover } from './side.js';
 import { togglePad, turnNote, setNotePlace } from './notepad.js';
 import { toast } from './ui.js';
+import { leave, back } from './copy.js';
 import { home } from './home.js';
 import { enter, grow, light, roll, together } from './motion.js';
 import { learn } from './learn.js';
@@ -148,3 +149,7 @@ Promise.race([known, new Promise(done => setTimeout(done, 1200))]).then(() => {
   const late = !document.documentElement.dataset.ai; route(true);
   if (late) known.then(() => { if (ai.on && !used && !current.leave) { place = scrollY; route(true); } });          // leave: a paper is running
 });
+// Last, so that everything else has already saved what was open. Safari keeps a page that was left for the Back button, as it is: a transaction that is still open in it blocks the next page for good
+addEventListener('pagehide', leave); addEventListener('pageshow', e => { if (e.persisted) back(); });
+// The old progress came after the page was drawn. Pages that listen show it already. The others are drawn again, unless the student is busy
+addEventListener('restored', () => { if (!used && !current?.leave) route(true); });

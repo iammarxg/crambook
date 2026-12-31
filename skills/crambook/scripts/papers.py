@@ -21,7 +21,7 @@ make writes public/course/papers/<id>/01.webp and so on, and prints what goes in
 --answers   keeps notes that were typed or drawn into the PDF afterwards. Without it they are left out, because students should find the answers themselves
 Nothing about the camera, the place or the author is kept in the new files.
 """
-import json, re, sys
+import json, re, shutil, sys
 from pathlib import Path
 
 try:
@@ -154,8 +154,9 @@ def make(source, site, name, *rest):
     for want in wanted:
         n, _, part = want.strip().partition(':')
         if not n.isdigit() or int(n) not in all_pages: sys.exit(f'There is no page {n}. The paper has {len(all_pages)}. Nothing was changed.')
-        if part and not re.fullmatch(r'\d+(\.\d+)?-\d+(\.\d+)?', part): sys.exit(f'{want}: write a part of a page as 13:0-55. Nothing was changed.')
-    folder.mkdir(parents=True, exist_ok=True); [f.unlink() for f in folder.glob('*.webp')]; lines, total = [], 0
+        if part and not (re.fullmatch(r'\d+(\.\d+)?-\d+(\.\d+)?', part) and 0 <= float(part.split('-')[0]) < float(part.split('-')[1]) <= 100): sys.exit(f'{want}: write a part of a page as 13:0-55, from the top down, in percent. Nothing was changed.')
+    # the new pages are made beside the old ones, and take their place only when all of them are fine
+    fresh = folder.with_name(folder.name + '.new'); shutil.rmtree(fresh, ignore_errors=True); fresh.mkdir(parents=True); lines, total = [], 0
     for i, want in enumerate(wanted, 1):
         n, _, part = want.strip().partition(':'); pic = all_pages[int(n)]; spot = corners.get(str(int(n)), corners.get('all'))
         if part: a, b = (float(x) / 100 for x in part.split('-')); pic = pic.crop((0, round(pic.height * a), pic.width, round(pic.height * b)))
@@ -167,8 +168,9 @@ def make(source, site, name, *rest):
         if room: wider = Image.new('RGB', (round(pic.width * (1 + room / 1000)), pic.height), 'white'); wider.paste(pic, (0, 0)); pic = wider
         for x, y, words, *size in write: put(pic, x * pic.width / 1000, y * pic.height / 1000, words, round((size[0] if size else 24) * pic.width / 1000))
         if pic.width > WIDE: pic = pic.resize((WIDE, round(pic.height * WIDE / pic.width)), Image.LANCZOS)
-        file = folder / f'{i:02}.webp'; Image.frombytes('RGB', pic.size, pic.tobytes()).save(file, quality=80, method=6); total += file.stat().st_size
+        file = fresh / f'{i:02}.webp'; Image.frombytes('RGB', pic.size, pic.tobytes()).save(file, quality=80, method=6); total += file.stat().st_size
         lines.append(f"    {{ file: '{name}/{file.name}', size: [{pic.width}, {pic.height}], items: [] }}")
+    folder.mkdir(parents=True, exist_ok=True); [f.unlink() for f in folder.glob('*.webp')]; [f.rename(folder / f.name) for f in fresh.glob('*.webp')]; fresh.rmdir()
     print(f'{len(lines)} pages, {total / 1e6:.1f} MB, in {folder}. Open each one and read it.\n\nFor public/course/originals.js. items: the ids of the questions on that page, in their order:\n')
     print(f"  {{ id: '{name}', title: '…', note: '…', pages: [\n" + ',\n'.join(lines) + '\n  ] }')
 

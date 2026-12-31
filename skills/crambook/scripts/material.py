@@ -26,12 +26,21 @@ def math(e):
     """An equation of Word or PowerPoint in one line: (a + b)/2, x^2, sqrt(n), sum_(i=1)^n."""
     kid = lambda name: next(iter(e.findall(M + name)), None); part = lambda name: '' if kid(name) is None else math(kid(name)).strip(); tag = e.tag.replace(M, '')
     wrap = lambda s: s if re.fullmatch(r'[\w.,]*|\(.*\)', s) else f'({s})'
+    def said(name, usual):                                                                    # a setting of this piece, such as which brackets it has. Without a value it means: none
+        x = e.find(f'{M}{tag}Pr/{M}{name}'); return usual if x is None else x.get(M + 'val', '')
     if tag == 't': return e.text or ''
+    if tag == 'f' and said('type', '') == 'noBar': return f"{part('num')} choose {part('den')}"
     if tag == 'f': return f"{wrap(part('num'))}/{wrap(part('den'))}"
     if tag in ('sSup', 'sSub', 'sSubSup'): return wrap(part('e')) + (f"_{wrap(part('sub'))}" if kid('sub') is not None else '') + (f"^{wrap(part('sup'))}" if kid('sup') is not None else '')
     if tag == 'rad': return (f"root_{part('deg')}" if part('deg') else 'sqrt') + f"({part('e')})"
-    if tag == 'nary': c = e.find(f'{M}naryPr/{M}chr'); return {'∑': 'sum', '∏': 'product'}.get(c.get(M + 'val') if c is not None else '', 'integral') + (f"_{wrap(part('sub'))}" if part('sub') else '') + (f"^{wrap(part('sup'))}" if part('sup') else '') + ' ' + part('e')
-    if tag == 'd': return '(' + ', '.join(math(x).strip() for x in e.findall(M + 'e')) + ')'
+    if tag == 'nary': sign = said('chr', '∫'); return {'∑': 'sum', '∏': 'product', '∫': 'integral'}.get(sign, sign) + (f"_{wrap(part('sub'))}" if part('sub') else '') + (f"^{wrap(part('sup'))}" if part('sup') else '') + ' ' + part('e')
+    if tag == 'd': return said('begChr', '(') + said('sepChr', '|').join(math(x).strip() for x in e.findall(M + 'e')) + said('endChr', ')')          # |x| and [0, 1] are not (x) and (0, 1)
+    if tag == 'acc': return wrap(part('e')) + said('chr', '\u0302')                           # x with a hat, a bar or an arrow
+    if tag == 'bar': return f"{'overline' if said('pos', 'bot') == 'top' else 'underline'}({part('e')})"
+    if tag in ('limLow', 'limUpp'): return part('e') + ('_' if tag == 'limLow' else '^') + wrap(part('lim'))
+    if tag == 'sPre': return f"_{wrap(part('sub'))}^{wrap(part('sup'))}{wrap(part('e'))}"
+    if tag == 'eqArr': return '; '.join(math(x).strip() for x in e.findall(M + 'e'))
+    if tag == 'func': return f"{part('fName')} {part('e')}"
     if tag == 'm': return '[' + '; '.join(' '.join(math(c).strip() for c in row.findall(M + 'e')) for row in e.findall(M + 'mr')) + ']'
     return ''.join(math(x) for x in e if not x.tag.endswith('Pr'))
 

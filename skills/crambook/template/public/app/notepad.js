@@ -5,6 +5,7 @@ import { segmented, toast } from './ui.js';
 import { course } from './data.js';
 import { sidePanel } from './side.js';
 import { notes } from './kept.js';
+import { merged } from './merge.js';
 import { smooth, simplify, shape, touches, pack, unpack } from './ink.js';
 
 // colours of the theme, so that a drawing stays readable when light changes to dark
@@ -35,26 +36,19 @@ const paper = h('div.pad-paper', area, ink, mirror), sizer = h('div.pad-sizer', 
 let base = '', sent = new Set(), onWay = [], late = false, closing = false;       // base: the words as they were saved last. sent: the names of the lines that are in the database. onWay: changes that are not there yet
 const failed = ok => { if (!ok && !told && !closing) { told = true; toast('This browser can’t save your notes: its storage for this site is full or switched off.'); } };
 const entry = k => { const e = store.get('pad.' + k, null); return e && typeof e === 'object' ? { ...e, text: typeof e.text === 'string' ? e.text : '' } : { text: '', wrap: 0, drawn: 0 }; };
-const put = (k, e) => failed(store.set('pad.' + k, e.text || e.drawn ? { ...e, at: Date.now() } : null));             // at: so that another tab always hears of it
+const put = (k, e) => { const ok = store.set('pad.' + k, e.text || e.drawn ? { ...e, at: Date.now() } : null); failed(ok); return ok; };             // at: so that another tab always hears of it
 /** Is there something in the note of this page? */
 export const hasNote = k => { const e = entry(k); return !!(e.text || e.drawn); };
 
 /** A dot on the button says that there is a note for this page. */
 function mark() { const b = document.querySelector('.pad-btn'), has = hasNote(place().key); if (!b) return; b.classList.toggle('has-note', has); b.setAttribute('aria-label', has ? 'Notes, there is one for this page' : 'Notes'); }
 
-/** Two tabs changed the same words: both changes stay. */
-function merged(was, mine, theirs) {
-  if (theirs === was || theirs === mine) return mine; if (mine === was) return theirs;
-  const change = to => { let i = 0, j = 0; const most = Math.min(was.length, to.length); while (i < most && was[i] === to[i]) i++; while (j < most - i && was[was.length - 1 - j] === to[to.length - 1 - j]) j++; return [i, was.length - j, to.slice(i, to.length - j)]; };
-  const [a, b, my] = change(mine), [c, d, other] = change(theirs);
-  if (a === c && b === d) return was.slice(0, a) + my + (my && other ? '\n' : '') + other + was.slice(b);
-  return b <= c ? was.slice(0, a) + my + was.slice(b, c) + other + was.slice(d) : d <= a ? was.slice(0, c) + other + was.slice(d, a) + my + was.slice(b) : mine + (other ? '\n' + other : '');
-}
 function setText(to) {
   const from = area.value, at = [area.selectionStart, area.selectionEnd]; if (to === from) return; area.value = to;
   if (document.activeElement === area) area.setSelectionRange(...at.map(i => (to.slice(0, i) === from.slice(0, i) ? i : Math.max(0, i + to.length - from.length))));          // the cursor stays with its words
 }
-function writeText() { clearTimeout(timer); timer = 0; if (key === null) return; const was = entry(key); setText(merged(base, area.value, was.text)); base = area.value; put(key, { ...was, text: base }); }
+const unsaved = new Map();                                                          // the storage is full: these texts are only here, until there is room
+function writeText() { clearTimeout(timer); timer = 0; if (key === null) return; const was = entry(key), text = merged(base, area.value, was.text); setText(text); if (put(key, { ...was, text })) { base = text; unsaved.delete(key); } else unsaved.set(key, text); }
 const save = () => { clearTimeout(timer); timer = setTimeout(writeText, 250); }, flush = () => { if (timer) writeText(); };
 
 /** Puts a change into the lines that are saved. Doing it twice does no harm. */
@@ -83,9 +77,10 @@ addEventListener('pagehide', () => { closing = true; finish(true); flush(); if (
 addEventListener('pageshow', e => { closing = false; if (e.persisted) { onWay = []; saved = recover(); if (key !== null) look(); } });
 document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
 addEventListener('storage', e => {
+  if (e.key?.startsWith(`${course.id}.pad.`)) mark();
   if (e.key === `${course.id}.pad-last` && e.newValue) saved = recover();
   if (key === null || e.key !== `${course.id}.pad.${key}`) return;
-  const was = entry(key); if (!timer && was.text !== base) { setText(was.text); base = was.text; fit(); }          // something typed here that is not saved yet is put together with it in writeText()
+  const was = entry(key); if (!timer && !unsaved.has(key) && was.text !== base) { setText(was.text); base = was.text; fit(); }          // something typed here that is not saved yet is put together with it in writeText()
   look();
 });
 
@@ -96,7 +91,7 @@ function line(c, pts, n = name()) {
   return { n, c, pts, el };
 }
 function read() {
-  const was = entry(key); area.value = base = was.text; lines = []; sent = new Set(); past = []; late = false; wrap = Number(was.wrap) || 0; loading = true; paintLines(); fit(); look();
+  const was = entry(key); base = was.text; area.value = unsaved.get(key) ?? was.text; lines = []; sent = new Set(); past = []; late = false; wrap = Number(was.wrap) || 0; loading = true; paintLines(); fit(); look();
 }
 /** Shows the note of the page the student is on. */
 export function turnNote() {

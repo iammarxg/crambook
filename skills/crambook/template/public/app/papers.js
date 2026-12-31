@@ -80,7 +80,7 @@ const sittings = new Map();
 const since = started => Math.max(0, Date.now() - started);                          // never below 0, also when the clock of the computer was set back
 const left = (e, started) => e.minutes * 60 - Math.floor(since(started) / 1000);
 let warned = false;
-const keep = (e, value) => { const { [e.id]: old, ...others } = store.get('sitting', {}); if (store.set('sitting', value ? { ...others, [e.id]: value } : others) || warned) return; warned = true; toast('This browser can’t save your answers: its storage for this site is full or switched off. Hand the paper in before you close or reload this page.'); };
+const keep = (e, value) => { const { [e.id]: old, ...others } = store.get('sitting', {}); if (store.set('sitting', value ? { ...others, [e.id]: value } : others)) return true; if (warned) return false; warned = true; toast('This browser can’t save your answers: its storage for this site is full or switched off. Hand the paper in before you close or reload this page.'); return false; };
 /** The paper as it was left, when there is something to go on with. */
 const kept = e => { const s = store.get('sitting', {})[e.id]; return s?.started && s.answers && (s.over || left(e, s.started) > 0 || Object.values(s.answers).some(v => v !== null)) ? s : null; };
 const photoKey = (e, q) => `sitting:${e.id}:${q.id}`;
@@ -108,8 +108,7 @@ function sitting(e) {
       const same = was?.started === started && !was.over, answers = same ? { ...was.answers } : now;
       if (same) for (const { q } of mine) answers[q.id] = now[q.id];
       if (!same) for (const id of Object.keys(answers)) if (answers[id] === null) delete answers[id];          // else null stays: it tells the other tabs that the answer was cleared, and not that it never arrived
-      for (const { q } of mine) known[q.id] = JSON.stringify(now[q.id]);
-      keep(e, { started, answers });
+      if (keep(e, { started, answers })) for (const { q } of mine) known[q.id] = JSON.stringify(now[q.id]);          // only what is really saved: else the old answer would come back over the new one
     }
     for (const r of runs) { const p = r.photo?.get() || ''; if (r.photo && p !== (shots[r.q.id] || '')) { shots[r.q.id] = p; notes.set(photoKey(e, r.q), p && `${started}|${p}`).then(ok => { if (p && !ok) toast('This browser can’t keep the photo. Don’t reload the page before you hand the paper in.'); }); } }
   }
@@ -136,6 +135,7 @@ function sitting(e) {
     const empty = { short: '', fill: [], calc: [], multi: [] };                         // an answer that was cleared in the other tab
     for (const r of runs) { const theirs = other.answers[r.q.id], v = theirs === null ? empty[r.q.type] : theirs, at = document.activeElement;
       if (theirs === undefined && known[r.q.id] !== undefined && known[r.q.id] !== 'null') known[r.q.id] = undefined;               // two tabs wrote in the same moment and mine got lost: it is written once more
+      if (theirs === null && r.photo?.get() && JSON.stringify(r.save() ?? '') === known[r.q.id]) { shots[r.q.id] = ''; r.photo.set(''); known[r.q.id] = JSON.stringify(r.save()); continue; }          // the photo was taken away there
       if (v === undefined || JSON.stringify(r.save()) !== known[r.q.id] || JSON.stringify(v) === known[r.q.id] || (v === '' && r.photo?.get()) || (!sure && document.hasFocus() && r.el.contains(at))) continue; if (v === '' && r.photo) photoOf(r); try { r.load(v); known[r.q.id] = JSON.stringify(r.save()); } catch { /* not the same question */ } }
   }
   /** The paper was started again in another tab: this one goes on with that. */

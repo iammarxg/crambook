@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BLANK, answersOf, checkBlank, checkNumber, readNumber, nearly } from '../public/app/check.js';
+import { merged } from '../public/app/merge.js';
 
 test('capitals never make a blank wrong, but the student is told', () => {
   assert.deepEqual(checkBlank('bcwp', 'BCWP'), { ok: true, expected: 'BCWP', caps: true });
@@ -101,4 +102,9 @@ test('units in Arabic count like the others, and what is not finished is not an 
   const ms = { answer: 8, unit: 'ms' }, days = { answer: 12, unit: 'days' }, second = { answer: 8, unit: 'ثانية' };
   for (const [typed, part, right] of [['٨ ملغ', ms, false], ['٨ مللي ثانية', ms, true], ['8 م.ث', ms, true], ['8e', ms, false], ['8 ± 2', ms, false], ['12 ثواني', days, false], ['12 يوماً', days, true], ['12 أيام', days, true], ['8', second, true], ['8 ثواني', second, true], ['8 s', second, true], ['8000 ms', second, true], ['8 دقائق', second, false],
     ['3000 جم', { answer: 3, unit: 'kg' }, true], ['8 ريال', { answer: 8, unit: 'SAR' }, true], ['تقريبا 8', ms, true], ['8 مرات', { answer: 8, unit: 'times' }, true]]) assert.equal(checkNumber(typed, part), right, `${typed} for ${JSON.stringify(part)}`);
+});
+
+test('a note that was changed in two tabs keeps the words of both', () => {
+  for (const [was, mine, theirs, want] of [['ABC', '1ABC3', 'AB2C', '1AB2C3'], ['', 'x', 'y', 'x\ny'], ['one two three', 'one two three four', 'zero one two three', 'zero one two three four'], ['one two three', 'one 2 three', 'one two 3', 'one 2 3'],
+    ['a cat', 'a dog', 'a cow', 'a dog\ncow'], ['a b c', 'a c', 'a b c d', 'a c d'], ['same', 'same x', 'same x', 'same x'], ['l1\nl2\nl3', 'l1\nl2 more\nl3', 'l1\nl2\nl3\nl4', 'l1\nl2 more\nl3\nl4'], ['سلام', 'سلام عليكم', 'يا سلام', 'يا سلام عليكم']]) assert.equal(merged(was, mine, theirs), want);
 });

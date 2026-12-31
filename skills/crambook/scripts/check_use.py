@@ -10,7 +10,7 @@ It also fills in every answer the site shows and types it back: each one must be
 Works with any course and any settings.json. The AI is a stand-in. Exits with 1 when something fails.
 --course: only what depends on the course: the answers, the marks and the direction of the text. The rest is about the engine, which is tested before each release.
 """
-import asyncio, re, sys
+import asyncio, hashlib, re, sys
 from pathlib import Path
 from playwright.async_api import async_playwright
 import stand_in
@@ -351,6 +351,22 @@ async def main():
                     if await again.count(): await again.click(); await nap(p, 400); test(await p.evaluate("document.documentElement.dataset.ai === 'on' && !document.querySelector('.ai textarea').disabled"), 'the AI stays off after a bad connection', name)
             await c.close()
 
+        async def full_up(name, engine):
+            """The storage of the browser is full: what is typed afterwards must stay on the screen and count."""
+            c = await context(engine, name); p = await c.new_page(); await go(p, topics[0]); area = p.locator('.pad textarea')
+            # a few letters of room are left, so what is typed next has to be longer
+            FULL = "(() => { let n = 0; for (let size = 1e6; size > 0; size = Math.floor(size / 10)) for (;;) try { localStorage.setItem('space' + n, 'x'.repeat(size)); n++; } catch { break; } })()"
+            await p.click('.pad-btn'); await nap(p, 350); await area.fill('kept'); await nap(p, 350); await p.evaluate(FULL); await area.press('End'); await area.press_sequentially(' and a first sentence'); await nap(p, 400); await area.press_sequentially(' and a second one'); await nap(p, 400)
+            test(await area.input_value() == 'kept and a first sentence and a second one', 'with a full storage words of a note disappear while typing', f'{name}: {await area.input_value()!r}')
+            if papers:
+                await p.evaluate("Object.keys(localStorage).filter(k => k.startsWith('space')).forEach(k => localStorage.removeItem(k))"); await go(p, papers[0] + '/timed')
+                if await p.locator('.btn.big').count(): await p.click('.btn.big')
+                box = p.locator('.exam-bar ~ * :is(input.num, input.blank, textarea), .paper-questions :is(input.num, input.blank, textarea), .q :is(input.num, input.blank, textarea)').first
+                if await p.locator('.exam-bar').count() and await box.count():
+                    await box.fill('1'); await nap(p, 1200); await p.evaluate(FULL); await box.fill('2' * 40); await nap(p, 1200); await p.click('.exam-bar .btn'); await p.click('dialog .btn:not(.ghost)'); await p.wait_for_selector('.result h2')
+                    test(await box.input_value() == '2' * 40, 'with a full storage an old answer comes back when the paper is handed in', f'{name}: {await box.input_value()!r}')
+            await c.close()
+
         async def offline(name, engine):
             """No internet, a line that hardly works, and a new version. The site keeps itself on the device (app/sw.js)."""
             if not BASE.startswith('http'): return
@@ -362,6 +378,8 @@ async def main():
             except TimeoutError: test(False, 'the site does not keep itself on the device', name); await c.close(); await door.shut(); return
             test('without internet' in await p.inner_text('#main'), 'the home page does not say that the site works without internet', name)
             kept = await p.evaluate("(async () => (await Promise.all((await caches.keys()).map(async k => (await (await caches.open(k)).keys()).map(r => new URL(r.url).pathname)))).flat())()"); test(not [k for k in kept if '/api/' in k], 'answers of the server are kept on the device', name)
+            await p.evaluate("(async () => { for (const k of await caches.keys()) await caches.delete(k); })()"); await p.reload(); await stand_in.until(p, "document.querySelector('.offline span')", 15000)
+            test(await p.evaluate("(async () => !!(await caches.match('./')) && !!(await caches.match('app/main.js')))()"), 'the site says that it works without internet, but the browser had cleared it', name)
             await door.shut(); lost = []
             for r in ['', topics[-1], 'practice', 'practice/drills', 'papers', 'sheet'] + papers[:1]:
                 await p.goto(at + '#/' + r); await p.reload(); await stand_in.until(p, full); (await text()) < 40 and lost.append(r)
@@ -379,9 +397,12 @@ async def main():
             try: await stand_in.until(p, full, 9000); test(True, '', '')
             except TimeoutError: test(False, 'on a very slow line the site does not open from the device', name)
             # a new version must be seen at the first visit, and be the one that is kept
-            await door.shut(); await door.open(); door.slow = 0; was = await p.evaluate("import('./app/data.js').then(d => d.course.code)"); new = 'f' * 16
-            door.change = {'/': [(build, new)], '/sw.js': [(build, new)], '/course/course.js': [(f"'{was}'", "'NEW-1'"), (f'"{was}"', '"NEW-1"')]}
+            await door.shut(); await door.open(); door.slow = 0; old = await c.new_page(); await old.goto(at); await stand_in.until(old, full); was = await p.evaluate("import('./app/data.js').then(d => d.course.code)"); new = 'f' * 16
+            renamed = [(f"'{was}'", "'NEW-1'"), (f'"{was}"', '"NEW-1"')]; file = (await asyncio.to_thread(door.fetch, 'GET', '/course/course.js', None, None))[3].replace(b'\r', b''); print_of = lambda b: hashlib.sha256(b).hexdigest()[:16]; changed = file
+            for x, y in renamed: changed = changed.replace(x.encode(), y.encode())
+            door.change = {'/': [(build, new)], '/sw.js': [(build, new), (print_of(file), print_of(changed))], '/course/course.js': renamed}
             await p.goto(at + '#/'); await p.reload(); await stand_in.until(p, full); test('NEW-1' in (await p.evaluate(code) or ''), 'a new version of the site is not shown at the first visit', f'{name}: {await p.evaluate(code)}')
+            await nap(p, 2500); test(await p.evaluate('caches.keys().then(k => k.length)') == 2, 'the files of the version before are gone while a tab still shows it', name); await old.close(); await p.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
             try: await stand_in.until(p, f"window.__k === 1 || (caches.keys().then(k => {{ window.__k = k.length === 1 && k[0].endsWith('{new}') ? 1 : 0; }}), false)", 15000)
             except TimeoutError: test(False, 'the new version is not the one that is kept', f"{name}: {await p.evaluate('caches.keys()')}")
             await door.shut(); await p.reload(); await stand_in.until(p, full); test('NEW-1' in (await p.evaluate(code) or ''), 'without internet the version before the last one is shown', name)
@@ -398,7 +419,7 @@ async def main():
         if COURSE: jobs.append(marks('chromium', engines[0][1]))
         for name, e in [] if COURSE else engines:
             jobs.append(marks(name, e)); jobs.append(noting(name, e))
-            jobs += [moving(name, e), damaged(name, e), focused(name, e), changing(name, e), filtering(name, e), twice(name, e), two_tabs(name, e), slow_start(name, e), bad_line(name, e), offline(name, e)] + ([practice(name, e), ticking(name, e)] if 'questions' in tabs else []) + [paper(name, e, r) for r in papers[:2]] + [together(name, e, r) for r in papers[:1]] + ([helper(name, e)] if has_ai else [])
+            jobs += [moving(name, e), damaged(name, e), focused(name, e), changing(name, e), filtering(name, e), twice(name, e), two_tabs(name, e), slow_start(name, e), bad_line(name, e), offline(name, e), full_up(name, e)] + ([practice(name, e), ticking(name, e)] if 'questions' in tabs else []) + [paper(name, e, r) for r in papers[:2]] + [together(name, e, r) for r in papers[:1]] + ([helper(name, e)] if has_ai else [])
         jobs.append(sides('chromium', engines[0][1])); part = -(-len(topics) // 4); jobs += [answers('chromium', engines[0][1], topics[i:i + part]) for i in range(0, len(topics), part)]
         gate = asyncio.Semaphore(6)
         async def run(j):

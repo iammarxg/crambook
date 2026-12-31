@@ -108,3 +108,10 @@ test('a note that was changed in two tabs keeps the words of both', () => {
   for (const [was, mine, theirs, want] of [['ABC', '1ABC3', 'AB2C', '1AB2C3'], ['', 'x', 'y', 'x\ny'], ['one two three', 'one two three four', 'zero one two three', 'zero one two three four'], ['one two three', 'one 2 three', 'one two 3', 'one 2 3'],
     ['a cat', 'a dog', 'a cow', 'a dog\ncow'], ['a b c', 'a c', 'a b c d', 'a c d'], ['same', 'same x', 'same x', 'same x'], ['l1\nl2\nl3', 'l1\nl2 more\nl3', 'l1\nl2\nl3\nl4', 'l1\nl2 more\nl3\nl4'], ['سلام', 'سلام عليكم', 'يا سلام', 'يا سلام عليكم']]) assert.equal(merged(was, mine, theirs), want);
 });
+
+test('a sum with units, percent signs or something missing is worked out as it was meant', () => {
+  const ms = { answer: 8, unit: 'ms' }, ns = { answer: 110, unit: 'ns' }, percent = { answer: 80, unit: '%' }, bits = { answer: 16, unit: 'Mb' }, bytes = { answer: 2288, unit: 'bytes' };
+  for (const [typed, part, right] of [['8 s.', ms, false], ['0.008 s.', ms, true], ['8 + (', ms, false], ['8 + 1 =', ms, false], ['7 + 1 =', ms, true], ['1/2 s + 8 ms', ms, false], ['1/2 s + 8 ms', { answer: 508, unit: 'ms' }, true], ['1/200 s + 3 ms', ms, true], ['3 + 5)', ms, false],
+    ['90% × 100 ns + 10% × 200 ns', ns, true], ['100 ns × 90% + 200 ns × 10%', ns, true], ['50% + 30%', percent, true], ['50 + 30 %', percent, true], ['30.5%', percent, false], ['200 × 50%', { answer: 100 }, true], ['1 - 20%', { answer: .8 }, true], ['0.8%', { answer: .8 }, false],
+    ['1 MB + 8 Mb', bits, true], ['1 MB + 8 Mb', { answer: 9, unit: 'Mb' }, false], ['1 million + 2287 bytes', bytes, false], ['1 thousand + 1288 bytes', bytes, true], ['≈ 3/4', { answer: .75 }, true], ['8 ms (per process)', ms, true], ['8 ms - fast', ms, true], ['5 m/s', { answer: 5, unit: 'm/s' }, true], ['5 m^2', { answer: 5, unit: 'm²' }, true]]) assert.equal(checkNumber(typed, part), right, `${typed} for ${JSON.stringify(part)}`);
+});

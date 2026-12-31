@@ -73,14 +73,14 @@ export const exact = n => Math.round(n * 100) / 100;
    Read again before every change, and when another tab changes it, so two open tabs never undo each other's work. */
 const changed = () => dispatchEvent(new Event('progress'));
 let learned = {}, answers = {}, mistakes = {}, boxes = {};
-const unsaved = new Set();      // the browser's storage is full: for these, what is on screen is newer than what is saved
-const keep = (key, value) => { if (store.set(key, value)) return unsaved.delete(key); if (!unsaved.size) dispatchEvent(new Event('unsaved')); unsaved.add(key); };
-const saved = (key, now) => (unsaved.has(key) ? now : store.get(key, now));
+const unsaved = new Map();      // the browser's storage is full: these entries are newer on screen than what is saved. Only these, because another tab may have saved others since
+const keep = (key, value, ...ids) => { if (store.set(key, value)) return unsaved.delete(key); if (!unsaved.size) dispatchEvent(new Event('unsaved')); const mine = unsaved.get(key) || new Map(); unsaved.set(key, mine); for (const id of ids) mine.set(id, value[id]); };
+const saved = (key, now) => { const all = store.get(key, now); for (const [id, v] of unsaved.get(key) || []) if (v === undefined) delete all[id]; else all[id] = v; return all; };
 const read = () => { learned = saved('learned', learned); answers = saved('answers', answers); mistakes = saved('mistakes', mistakes); boxes = saved('cards', boxes); };
 read();
 addEventListener('storage', e => { if (['learned', 'answers', 'mistakes', 'cards'].some(k => e.key === `${course.id}.${k}`)) { read(); changed(); } });
 export const isLearned = id => !!learned[id];
-export function setLearned(id, on) { read(); if (on) learned[id] = Date.now(); else delete learned[id]; keep('learned', learned); changed(); }
+export function setLearned(id, on) { read(); if (on) learned[id] = Date.now(); else delete learned[id]; keep('learned', learned, id); changed(); }
 export const learnedCount = () => topics.filter(t => learned[t.id]).length;
 export const learnedMarks = list => list.reduce((sum, t) => sum + (learned[t.id] ? marksOf.get(t.id) : 0), 0);
 
@@ -90,9 +90,9 @@ export function record(q, ok) {
   if (!q.drill) {
     answers[q.id] = { ok, n: (answers[q.id]?.n || 0) + 1, topic: q.topic };
     const ids = Object.keys(answers); if (ids.length > 800) ids.filter(i => !questionOf.has(i)).slice(0, 200).forEach(i => delete answers[i]);
-    keep('answers', answers);
+    keep('answers', answers, q.id);
     if (ok) delete mistakes[q.id]; else mistakes[q.id] = questionOf.has(q.id) ? 1 : q;
-    keep('mistakes', mistakes);
+    keep('mistakes', mistakes, q.id);
   }
   changed();
 }
@@ -113,4 +113,4 @@ export const cards = topics.flatMap(t => (t.terms || []).map(([term, meaning]) =
 const WAIT = [0, 10 * 60e3, 4 * 3600e3, 20 * 3600e3];
 export const cardBox = id => boxes[id]?.box || 0;
 export const isDue = id => !boxes[id] || Date.now() < boxes[id].at || Date.now() >= boxes[id].at + (WAIT[boxes[id].box] || 0);          // the first one: the clock of the computer was set back
-export function rateCard(id, knew) { read(); boxes[id] = { box: knew ? Math.min(3, cardBox(id) + 1) : 0, at: Date.now() }; keep('cards', boxes); changed(); }
+export function rateCard(id, knew) { read(); boxes[id] = { box: knew ? Math.min(3, cardBox(id) + 1) : 0, at: Date.now() }; keep('cards', boxes, id); changed(); }

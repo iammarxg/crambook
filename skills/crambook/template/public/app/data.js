@@ -29,6 +29,18 @@ export const equationsOf = t => (t.eqs ? t.eqs.map(e => [].concat(e)) : [...t.bo
 export const equationsFor = q => (q.equations || [typeof q.first === 'string' ? q.first : q.topic].filter(id => topicOf.has(id))).flatMap(e => (topicOf.has(e) ? equationsOf(topicOf.get(e)) : [[].concat(e)]));
 export const chapterOf = t => chapters.find(c => c.id === t.ch);
 
+/* What the instructor named for the exam, and the filter that shows only that (filter.js). lines: the instructor's own words, each with its topics. topics: the same the other way round. */
+export const named = (course.named || []).map(g => ({ ...g, topics: Object.fromEntries(Object.entries(g.lines).flatMap(([words, ids]) => ids.map(id => [id, words])).reverse()) }));       // reverse: of two lines, the first one counts
+const groupOf = id => named.find(g => g.id === id) || null;
+let group = groupOf(store.get('named', ''));
+/** The group that is chosen, or null for the whole course. */
+export const narrowed = () => group;
+export const within = id => !group || Object.hasOwn(group.topics, id);
+export function narrow(id) { const to = groupOf(id); store.set('named', to ? to.id : ''); if (to !== group) { group = to; dispatchEvent(new Event('narrow')); } }
+addEventListener('storage', e => { if (e.key === `${course.id}.named`) narrow(store.get('named', '')); });
+/** Where the instructor named a topic: the last group that has it, since that is the narrowest one. */
+export const saidOf = id => { const g = named.findLast(x => Object.hasOwn(x.topics, id)); return g && `${g.said}: “${g.topics[id]}”`; };
+
 /* How many marks a topic gets on an average past paper: worked out from the printed marks of complete papers, never guessed.
    A paper that is only partly there, or without printed marks, shows that something was asked, but not for how many marks. */
 export const complete = exams.filter(e => !e.part && !e.unmarked);
@@ -77,11 +89,11 @@ export function record(q, ok) {
   changed();
 }
 export const lastAnswer = id => answers[id];
-export const mistakeList = () => Object.entries(mistakes).map(([id, q]) => questionOf.get(id) || (q === 1 ? null : q)).filter(Boolean);
+export const mistakeList = () => Object.entries(mistakes).map(([id, q]) => questionOf.get(id) || (q === 1 ? null : q)).filter(q => q && within(q.topic));
 /** Topics the student gets wrong, worst first. */
 export function weakTopics() {
   const by = {};
-  for (const a of Object.values(answers)) if (topicOf.has(a.topic)) { const t = by[a.topic] ||= { right: 0, total: 0 }; t.total++; if (a.ok) t.right++; }
+  for (const a of Object.values(answers)) if (topicOf.has(a.topic) && within(a.topic)) { const t = by[a.topic] ||= { right: 0, total: 0 }; t.total++; if (a.ok) t.right++; }
   return Object.entries(by).filter(([, s]) => s.right < s.total).map(([id, s]) => ({ topic: topicOf.get(id), ...s, share: s.right / s.total })).sort((a, b) => a.share - b.share || b.total - a.total);
 }
 

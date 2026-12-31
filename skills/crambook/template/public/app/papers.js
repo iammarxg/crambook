@@ -1,12 +1,13 @@
 // Past papers: what keeps coming back, and sitting a paper with or without a clock.
 import { h, fill, icon, store, number, plural, plain, turn, rtl, go, $ } from './util.js';
 import { confirmBox, segmented, toast } from './ui.js';
-import { course, exams, originals, ordered, questionOf, topicOf, askedIn, marksOf, exact } from './data.js';
+import { course, exams, originals, ordered, questionOf, topicOf, askedIn, marksOf, exact, narrowed, within } from './data.js';
 import { mount } from './question.js';
 import { ai, askPlain } from './ai.js';
 import { fromAIInto } from './practice.js';
 import { desk, inked, notes, picture } from './desk.js';
 import { enter, grow } from './motion.js';
+import { filterNote } from './filter.js';
 
 export function papers(root, [id, mode, extra]) {
   const e = exams.find(x => x.id === id), real = id === 'originals' && originals.find(o => o.id === mode);
@@ -18,9 +19,9 @@ export function papers(root, [id, mode, extra]) {
   // two lists: the papers as questions, and the real ones to write on. With only one of them there is nothing to choose
   const body = h('div.papers-body'), both = exams.length && originals.length, known = v => (originals.length && (v === 'originals' || !exams.length) ? 'originals' : 'questions'); let now = known(id);
   const tabs = both ? segmented({ label: 'Kind of paper', value: now, options: [{ value: 'questions', label: 'Questions' }, { value: 'originals', label: 'Real papers' }], onchange: v => go(v === 'originals' ? 'papers/originals' : 'papers') }) : null;
-  const paint = () => { body.replaceChildren(); (now === 'originals' ? realPapers : typedPapers)(body); };
+  let table = null; const paint = () => { body.replaceChildren(); table = (now === 'originals' ? realPapers : typedPapers)(body); };
   root.append(h('h1', 'Past papers'), tabs || '', body); paint();
-  return { title: 'Past papers', update([to, deeper]) { if (deeper || (to && to !== 'originals')) return false; to = known(to); if (to === now) return true; now = to; tabs.set(to); paint(); for (const el of body.children) enter(el, { x: to === 'originals' ? 20 : -20 }); return true; } };
+  return { title: 'Past papers', narrow() { table?.(); }, update([to, deeper]) { if (deeper || (to && to !== 'originals')) return false; to = known(to); if (to === now) return true; now = to; tabs.set(to); paint(); for (const el of body.children) enter(el, { x: to === 'originals' ? 20 : -20 }); return true; } };
 }
 
 /** A clock and a score need the printed marks and a time. Without them the paper can only be gone through. */
@@ -32,7 +33,12 @@ function typedPapers(root) {
     h('div.paper-list', [...exams].reverse().map(e => h('section.paper', h('div', h('h2', h('bdi', e.title)), h('p.muted', [e.unmarked ? '' : plural(e.total, 'mark'), plural(e.sections.reduce((n, s) => n + s.items.length, 0), 'question'), e.minutes ? `${e.minutes} minutes` : ''].filter(Boolean).join(', ')), best[e.id] ? h('p', 'Your last try: ', h('b', `${number(best[e.id].score)} of ${number(e.total)}`)) : null),
       h('div.row', timed(e) ? h('a.btn', { href: `#/papers/${e.id}/timed` }, timedLabel(e, 'Sit it with a clock')) : null, h(timed(e) ? 'a.btn.ghost' : 'a.btn', { href: `#/papers/${e.id}` }, 'Go through it with answers'), realOf(e) ? writeOn(realOf(e)) : null)))));
   const rows = ordered.filter(t => askedIn.get(t.id).length).sort((a, b) => askedIn.get(b.id).length - askedIn.get(a.id).length || marksOf.get(b.id) - marksOf.get(a.id));
-  root.append(h('section', h('h2', 'What was asked'), h('p.muted', `Marks for each topic on each paper. Topics that came up on more papers are first.${exams.some(e => e.unmarked) ? ' A ✓ means it was asked, but the marks are not known.' : ''}`), h('div.tablewrap', turn(h('table.heat', h('thead', h('tr', h('th', 'Topic'), course.papers.map(p => h('th.n', h('bdi', p.label))))), h('tbody', rows.map(t => h('tr', h('td', h('a', { href: '#/learn/' + t.id }, t.title)), course.papers.map(p => { const a = askedIn.get(t.id).find(x => x.paper === p.id); return h('td.n', { 'data-label': p.label }, a ? h('mark', { title: a.where.join(', ') }, a.marks ? number(a.marks) : '✓') : h('span.muted', '0')); }))))), ...rows.map(t => t.title)))));
+  // the papers stay whole, but this table follows the filter. Returns what redraws it
+  const wrap = h('div.tablewrap'), about = h('p.muted'), said = `Marks for each topic on each paper. Topics that came up on more papers are first.${exams.some(e => e.unmarked) ? ' A ✓ means it was asked, but the marks are not known.' : ''}`;
+  const paint = () => { const here = rows.filter(t => within(t.id)); about.textContent = narrowed() ? `${said} ${filterNote()}` : said;
+    fill(wrap, !here.length ? h('p.muted', 'None of these topics was asked on the papers above.') : turn(h('table.heat', h('thead', h('tr', h('th', 'Topic'), course.papers.map(p => h('th.n', h('bdi', p.label))))), h('tbody', here.map(t => h('tr', h('td', h('a', { href: '#/learn/' + t.id }, t.title)), course.papers.map(p => { const a = askedIn.get(t.id).find(x => x.paper === p.id); return h('td.n', { 'data-label': p.label }, a ? h('mark', { title: a.where.join(', ') }, a.marks ? number(a.marks) : '✓') : h('span.muted', '0')); }))))), ...here.map(t => t.title))); };
+  root.append(h('section', h('h2', 'What was asked'), about, wrap)); paint();
+  return () => { grow(wrap, paint); enter(wrap, { y: 8 }); enter(about); };
 }
 /** The papers as they were printed. Each one opens on the desk (desk.js), where the student writes on it. */
 function realPapers(root) {

@@ -1,7 +1,7 @@
 // Practice: questions one at a time, calculations with new numbers, flashcards, and your mistakes.
 import { h, fill, icon, shuffle, store, plural, number, random, plain, go, turn, rtl, way, $, reduced } from './util.js';
 import { select, multi, field, segmented, toggle, toast } from './ui.js';
-import { course, chapters, topics, questions, drills, exams, cards, cardBox, isDue, rateCard, mistakeList, weakTopics, topicOf, lastAnswer, TYPE_NAMES } from './data.js';
+import { course, chapters, topics, questions, drills, exams, cards, cardBox, isDue, rateCard, mistakeList, weakTopics, narrowed, narrow, within, topicOf, lastAnswer, TYPE_NAMES } from './data.js';
 import { mount, fromAI } from './question.js';
 import { enter, grow, tally } from './motion.js';
 import { ai, writeQuestions, askAbout, askPlain } from './ai.js';
@@ -14,7 +14,9 @@ export function practice(root, [tab]) {
   const tabs = segmented({ label: 'Kind of practice', options, value: now, onchange: v => go('practice/' + v) });
   const paint = () => { body.replaceChildren(); view = { questions: quizView, drills: drillView, cards: cardView, mistakes: mistakeView }[now](body) || {}; };
   root.append(h('h1', 'Practice'), tabs, body); paint();
-  return { title: 'Practice', key: e => view.key?.(e), context: () => view.context?.(), progress: () => { const c = $('.count', tabs); if (c) tally(c, mistakeList().length || ''); view.paint?.(); },
+  const count = () => { const c = $('.count', tabs); if (c) tally(c, mistakeList().length || ''); };
+  return { title: 'Practice', key: e => view.key?.(e), context: () => view.context?.(), progress: () => { count(); view.paint?.(); },
+    narrow() { count(); paint(); for (const el of body.children) enter(el, { y: 8 }); },
     // the tabs stay, so the pill slides; the content comes in from the side of the tab
     update([to]) { to = known(to); if (to === now) return true; const side = Math.sign(place(to) - place(now)); now = to; tabs.set(to); paint(); for (const el of body.children) enter(el, { x: side * 20 }); return true; } };
 }
@@ -57,10 +59,10 @@ export function session(host, list, { again, title } = {}) {
   };
 }
 
-/** Any number of topics, whole chapters first. Used wherever a student picks topics, so it is the same everywhere. has: leaves out topics with nothing to show. */
+/** Any number of topics, whole chapters first. Used wherever a student picks topics, so it is the same everywhere. has: leaves out topics with nothing to show. The filter leaves out topics too, and then "all" means all that it shows. */
 export function topicPicker({ value, onchange, has = () => true }) {
-  const list = chapters.map(c => ({ c, topics: c.topics.filter(has) })).filter(x => x.topics.length);
-  return multi({ label: 'Topic', all: 'All topics', noun: 'topic', wholes: 'chapter', value, onchange, options: [
+  const list = chapters.map(c => ({ c, topics: c.topics.filter(t => within(t.id) && has(t)) })).filter(x => x.topics.length), here = list.flatMap(x => x.topics);
+  return multi({ label: 'Topic', all: !narrowed() ? 'All topics' : here.length === 1 ? here[0].title : `All ${here.length} topics`, noun: 'topic', wholes: 'chapter', value, onchange, options: [
     ...(list.length > 1 ? list.map(({ c, topics }) => ({ label: c.title, values: topics.map(t => t.id), group: 'Whole chapters' })) : []),
     ...list.flatMap(({ c, topics }) => topics.map(t => ({ label: t.title, value: t.id, group: c.title })))] });
 }
@@ -74,7 +76,7 @@ function lastChoices() {
   return { count: ['5', '10', '20'].includes(s.count) ? s.count : '10', topics: list(s.topics, s.topic?.startsWith('ch:') ? topics.filter(t => 'ch:' + t.ch === s.topic).map(t => t.id) : s.topic), from: list(s.from, s.source === 'papers' ? course.papers.map(p => 'paper:' + p.id) : s.source), types: list(s.types, s.type) };
 }
 function quizView(root) {
-  if (quiz?.ai === ai.on) { root.append(...quiz.nodes); quiz.paint(); return quiz; }
+  if (quiz?.ai === ai.on && quiz.group === narrowed()) { root.append(...quiz.nodes); quiz.paint(); return quiz; }
   const old = lastChoices(), set = { count: old.count, ai: false };
   const places = exams.length ? [...course.papers.map(p => ['paper:' + p.id, p.label]), ['extra', 'Not on past papers']] : [];
   const save = () => { store.set('quiz', { count: set.count, topics: topic.value, from: from.value, types: type.value }); paint(); };
@@ -85,7 +87,7 @@ function quizView(root) {
   // Ticks of one kind add up, and the kinds narrow each other: (2023 or 2024) and (not answered yet or wrong)
   const pool = () => {
     const t = topic.value, k = type.value, f = from.value, where = f.filter(v => places.some(p => p[0] === v)), how = f.filter(v => !where.includes(v)), ok = (list, v) => !list.length || list.includes(v);
-    return questions.filter(q => ok(t, q.topic) && ok(k, q.type) && ok(where, origin(q)) && ok(how, result(q)));
+    return questions.filter(q => within(q.topic) && ok(t, q.topic) && ok(k, q.type) && ok(where, origin(q)) && ok(how, result(q)));
   };
   function paint() { const n = pool().length; note.textContent = set.ai ? `New questions in the style of the ${exams.length ? 'past papers' : 'exam'}${+set.count > 10 ? ', 10 at a time' : ''}` :`${plural(n, 'question')} to draw from`; start.classList.toggle('second', set.ai); start.disabled = !set.ai && !n; source.classList.toggle('off', set.ai); source.inert = set.ai; }
   const source = field('From', from);
@@ -99,10 +101,10 @@ function quizView(root) {
       if (!list.length) { stage.replaceChildren(h('p.empty', 'No questions match. Tick more topics, types or places.')); view = {}; return; }
       view = session(stage, shuffle(list), { again: run }); return;
     }
-    await fromAIInto(stage, { count: Math.min(10, +set.count), topics: topic.value, types: type.value, seen: shuffle(pool()).slice(0, 20).map(q => plain(q.q)) }, s => { view = s; }, run, start);
+    await fromAIInto(stage, { count: Math.min(10, +set.count), topics: topic.value.length || !narrowed() ? topic.value : Object.keys(narrowed().topics), types: type.value, seen: shuffle(pool()).slice(0, 20).map(q => plain(q.q)) }, s => { view = s; }, run, start);
   }
   paint(); if (pool().length) run();
-  return quiz = { ai: ai.on, nodes: [...root.children], paint, key: e => view.key?.(e), context: () => view.context?.() };
+  return quiz = { ai: ai.on, group: narrowed(), nodes: [...root.children], paint, key: e => view.key?.(e), context: () => view.context?.() };
 }
 /** Asks the AI for questions and runs them. */
 export async function fromAIInto(stage, body, onready, again, button) {
@@ -126,8 +128,9 @@ export function drillBox(drills, learn = false) {
   fresh(); return host;
 }
 function drillView(root) {
-  const blurb = h('p.muted'), pick = multi({ label: 'Calculation', all: 'All calculations', noun: 'calculation', value: [store.get('drill', drills[0].id)].flat(), options: drills.map(d => ({ value: d.id, label: d.title })), onchange: v => { store.set('drill', v); paint(); box.use(chosen()); } });
-  const chosen = () => { const v = pick.value; return v.length ? drills.filter(d => v.includes(d.id)) : drills; };
+  const here = drills.filter(d => within(d.topic)); if (!here.length) { root.append(h('p.empty', 'There are no calculations in these topics.')); return; }
+  const blurb = h('p.muted'), pick = multi({ label: 'Calculation', all: 'All calculations', noun: 'calculation', value: [store.get('drill', drills[0].id)].flat(), options: here.map(d => ({ value: d.id, label: d.title })), onchange: v => { store.set('drill', v); paint(); box.use(chosen()); } });
+  const chosen = () => { const v = pick.value; return v.length ? here.filter(d => v.includes(d.id)) : here; };
   const paint = () => { const list = chosen(), d = list[0], line = list.length > 1 ? h('span', 'A different one each time') : h('span', d.blurb + '. ', h('a', { href: '#/learn/' + d.topic }, 'Read the topic')); if (line.textContent === blurb.textContent) return; blurb.replaceChildren(line); if (list.length === 1) turn(blurb, d.blurb); enter(line); };
   const box = drillBox(chosen()); paint();
   root.append(h('div.setup', field('Calculation', pick), blurb), h('div.drill-stage', box));
@@ -137,7 +140,7 @@ function drillView(root) {
 function cardView(root) {
   let deck = [], open = false; const stage = h('div.card-stage'), count = h('span.muted');
   const topic = topicPicker({ value: store.get('card-topics', []), has: t => t.terms?.length, onchange: v => { store.set('card-topics', v); deal(); } });
-  const inDeck = () => { const v = topic.value; return cards.filter(c => !v.length || v.includes(c.topic)); };
+  const inDeck = () => { const v = topic.value; return cards.filter(c => within(c.topic) && (!v.length || v.includes(c.topic))); };
   const tell = () => { const all = inDeck(); count.textContent = `${all.filter(c => cardBox(c.id) > 0).length} of ${all.length} known`; };
   function deal() {
     const top = deck[0]; deck = shuffle(inDeck().filter(c => isDue(c.id))).sort((a, b) => cardBox(a.id) - cardBox(b.id));
@@ -147,6 +150,7 @@ function cardView(root) {
   function next() {
     open = false; tell();
     const c = deck[0];
+    if (!c && !inDeck().length) { fill(stage, h('p.empty', 'There are no flashcards for these topics.')); return; }
     if (!c) { fill(stage, h('div.empty', h('p', 'No cards are due. The ones you know come back later today.'), h('button.btn.ghost', { onclick: () => { deck = shuffle(inDeck()); next(); } }, 'Go through them again'))); enter(stage.firstChild, { y: 8 }); return; }
     const card = h('button.flash', { onclick: () => flip() }, h('span.flash-in', h('span.flash-side', h('b', { html: c.term, dir: way(c.term) }), h('small', 'Say it out loud, then turn the card')), h('span.flash-side.back', { 'aria-hidden': 'true' }, h('span', { html: c.meaning, dir: way(c.meaning) }))));
     const rateRow = h('div.row.rate', h('button.btn.ghost', { onclick: () => rate(false) }, 'Not yet'), h('button.btn', { onclick: () => rate(true) }, 'I knew it'));
@@ -162,6 +166,7 @@ function cardView(root) {
 
 function mistakeView(root) {
   let view = {}; const list = mistakeList();
+  if (!list.length && narrowed()) { root.append(h('div.empty', h('p', 'You have no mistakes in these topics.'), h('button.btn.ghost', { onclick: () => narrow('') }, 'Look in all topics'))); return; }
   if (!list.length) { root.append(h('div.empty', h('p', 'Questions you get wrong are kept here until you get them right.'), h('a.btn', { href: '#/practice/questions' }, 'Practise questions'))); return; }
   const weak = weakTopics().slice(0, 4), stage = h('div'), many = new Set(list.map(q => q.topic)).size > 1;
   const topic = topicPicker({ value: [], has: t => list.some(q => q.topic === t.id), onchange: () => begin() }), wanted = () => { const v = topic.value; return list.filter(q => !v.length || v.includes(q.topic)); };

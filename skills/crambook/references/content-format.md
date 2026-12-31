@@ -45,11 +45,30 @@ export default {
   similarity: 'high',               // high | some | none: how much past papers repeat (from the questionnaire)
   chapters: [{ id: 'risk', title: 'Risk management', blurb: 'One plain sentence.' }],
   papers: [{ id: '2023', label: 'Final 2023' }],     // oldest first
+  named: [ … ],                     // optional: what the instructor named for this exam, see below
   ask: ['Three or four', 'starter questions', 'for the AI panel'],
   explainIn: 'Arabic',              // optional: adds "Explain it in …" buttons for the AI, in any language. Leave it out for none
   credit: 'Where the material comes from.'                // no names of people: the site is public
 };
 ```
+
+**What the instructor named.** When the instructor told the students what the exam covers (an email, a post, a slide), put it into `named`. The bar at the top then gets a dropdown beside the search, and one choice there
+holds for the whole site: home page, topic list, practice, cram sheet and the table of old papers. One or two groups, the widest first. Without `named` there is no dropdown.
+
+```js
+named: [
+  { id: 'list', label: 'Professor’s list', said: 'Professor’s email', note: 'The topics the professor’s email lists for the final.',
+    lines: { 'Risk analysis and exposure': ['risk-exposure', 'risk-table'], 'Cost estimation': ['cocomo'] } },
+  { id: 'bold', label: 'In bold', said: 'In bold in the professor’s email', note: 'What the professor’s email has in bold.', lines: { 'COCOMO': ['cocomo'] } }
+]
+```
+
+- `lines` has the instructor's **own words**, letter for letter, and the topics that belong to each. The words stand on the page of the topic, after `said`.
+- **Be strict.** Students trust that the instructor wrote everything they see there. A topic belongs to a line only when the line names it, or when a slide lists it as a member of the group that the line names ("Project selection methods": the slide with that heading lists NPV). Ask "does the line name this?", never "which line does this belong to?": the second question lets everything in.
+- Not enough: the same chapter, the next slide, related, useful, or needed to understand a named thing. A wide word ("project environments") brings in the page that teaches exactly that word, not everything that could fall under it. Can't prove it with a slide: leave the topic out.
+- **One topic is one thing.** The filter shows whole topics. When the line says "Tangible and intangible costs" and the page also teaches sunk costs, split the page: the named part keeps its id, the rest gets a topic of its own with its questions, flashcards and lists.
+- Every line needs a topic: the instructor named it, so the site must teach it. The build stops otherwise.
+- `label` has at most 18 letters. Tell the user which topics are in no line.
 
 ## topics.js
 

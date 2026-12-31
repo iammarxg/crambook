@@ -1,5 +1,5 @@
 import { h, fill, icon, $, $$, plain, go, number, turn, roomy } from './util.js';
-import { course, chapters, topics, ordered, chapterOf, isLearned, marksOf, learnedMarks, totalMarks, round, LEVELS } from './data.js';
+import { course, chapters, topics, ordered, chapterOf, isLearned, marksOf, learnedMarks, totalMarks, narrowed, within, round, LEVELS } from './data.js';
 import { ai, setupAI, toggleAI, closeAI, setPage, askPlain, joinLink } from './ai.js';
 import { toast } from './ui.js';
 import { home } from './home.js';
@@ -8,6 +8,7 @@ import { learn } from './learn.js';
 import { practice } from './practice.js';
 import { papers } from './papers.js';
 import { sheet } from './sheet.js';
+import { filterMenu } from './filter.js';
 
 const VIEWS = { home: ['Home', home, 'home'], learn: ['Learn', learn, 'learn'], practice: ['Practice', practice, 'practice'], papers: ['Past papers', papers, 'papers'], sheet: ['Cram sheet', sheet, 'sheet'] };
 const main = $('#main'), mac = /Mac|iP/.test(navigator.platform);
@@ -25,7 +26,7 @@ paintTheme();
 const marker = h('span.nav-mark'), tabMark = h('span.nav-mark'), links = Object.entries(VIEWS).map(([k, [name]]) => h('a', { href: '#/' + k, 'data-view': k }, name));
 $('#top').append(h('div.bar',
   h('a.brand', { href: '#/home' }, h('b', course.code), h('span', course.exam)),
-  h('nav.nav', { 'aria-label': 'Pages' }, marker, links),
+  h('nav.nav', { 'aria-label': 'Pages' }, marker, links), filterMenu(),
   h('button.search-btn', { 'aria-label': 'Search', 'aria-keyshortcuts': mac ? 'Meta+K' : 'Control+K', onclick: () => finder() }, icon('search', 18), h('span', 'Search'), h('kbd', { 'aria-hidden': 'true', 'data-keys': mac ? '⌘K' : 'Ctrl K' })),
   themeBtn));
 // always at the bottom right: floating on a computer, the last button of the tab bar on a phone
@@ -73,6 +74,7 @@ function land() { scrollTo(0, place || 0); place = null; main.focus({ preventScr
 addEventListener('hashchange', () => route());
 addEventListener('unsaved', () => toast('This browser can’t save your progress any more: its storage for this site is full or switched off. Delete some old AI chats.'));
 addEventListener('progress', () => { paintProgress(); current?.progress?.(); });
+addEventListener('narrow', () => current?.narrow?.());                    // the filter of filter.js
 
 // On paper a text box can't scroll, so what was written in it is printed as text
 addEventListener('beforeprint', () => $$('main textarea').forEach(t => { if (t.value.trim()) t.after(h('div.written', { dir: 'auto' }, t.value)); }));
@@ -81,6 +83,7 @@ addEventListener('afterprint', () => $$('main .written').forEach(el => el.remove
 setPage(() => {
   let text = current?.context?.();
   if (!text) text = $$('section, article, h1, h2, li, p', main).filter(el => { const r = el.getBoundingClientRect(); return r.height && r.bottom > 0 && r.top < innerHeight && !$('section, article', el); }).map(el => el.innerText).join('\n');
+  if (narrowed()) text = `Filter on the site: ${narrowed().label}. ${narrowed().note}\n\n${text || ''}`;
   return { page: current?.title || '', context: String(text || '').replace(/\n{3,}/g, '\n\n').slice(0, 12000) };
 });
 
@@ -97,7 +100,7 @@ function finder() {
   const box = h('dialog.box.finder', { 'aria-label': 'Search', onclick: e => { if (e.target === box) box.close(); }, onclose: () => setTimeout(() => box.remove(), 260) }, h('div.finder-top', icon('search'), input), list);
   let at = 0, rows = [];
   const paint = () => {
-    const q = input.value.trim(), must = ordered.filter(t => t.level === 'must'), hits = q ? find(q) : (must.length ? must : ordered).slice(0, 7);
+    const q = input.value.trim(), must = ordered.filter(t => (narrowed() ? within(t.id) : t.level === 'must')), hits = q ? find(q) : (must.length ? must : ordered).slice(0, 7);
     rows = hits.map(t => ({ run: () => go('learn/' + t.id), el: turn(h('li', { role: 'option' }, h('span', t.title, h('small', chapterOf(t).title)), h('em', LEVELS[t.level])), t.title) }));
     if (q && ai.on) rows.push({ run: () => askPlain(q), el: h('li.ask', { role: 'option' }, icon('spark', 18), h('span', 'Ask AI: ', h('bdi', q))) });
     rows.forEach((r, i) => { r.el.id = `found-${i}`; r.el.addEventListener('click', () => pick(i)); r.el.addEventListener('pointermove', () => { if (at !== i) mark(i); }); });

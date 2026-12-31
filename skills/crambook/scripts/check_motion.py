@@ -108,6 +108,16 @@ async def main():
             TICK = await p.evaluate("document.querySelector('.topics li:has(.marks) .tickbox') ? '.topics li:has(.marks) .tickbox' : '.topics .tickbox'")   # one that counts: a topic without marks doesn't move the bar
             await check('tick a topic', TICK, ('glide', '.progress a > span > span'), ('same', '.topics li'), ('same', '.home-go .btn'), ('same', '.strip-said b'))
             await over(p, check, 'pointer goes down the topics on the home page', '.topics', 'li')
+            if await p.locator('.filter').count():
+                await p.evaluate("""async () => { const { named } = await import('./app/data.js'), into = named.at(-1).topics, rows = [...document.querySelectorAll('.topics li')], id = li => li.querySelector('a').getAttribute('href').split('/').pop(), stay = r => Object.hasOwn(into, id(r));
+                    const goes = rows.findIndex(r => !stay(r)); rows[goes].dataset.is = 'goes'; rows.find((r, i) => i > goes && stay(r)).dataset.is = 'stays'; }""")
+                async def pick(name, which, *watch):                       # the last choice shows the fewest topics, the first one all
+                    await p.evaluate("document.querySelector('.filter .select-btn').click()"); await p.wait_for_timeout(300); await check(name, f'.filter [role=option]:{which}-child', ('same', '.filter'), ('stay', '.filter'), ('stay', '.search-btn'), *watch)
+                await check('the filter opens', '.filter .select-btn', ('enter', '.filter .menu'), ('turn', '.filter .i-chev')); await check('the filter closes', '.filter .select-btn', ('leave', '.filter .menu'))
+                await pick('filter the topics', 'last', ('color', '.filter .select-btn'), ('leave', '.filter .menu'), ('leave', '[data-is=goes]'), ('glide', '[data-is=stays]'), ('same', '[data-is=stays]')); await pick('all topics again', 'first', ('enter', '[data-is=goes]'), ('glide', '[data-is=stays]'))
+                for v, new, old in (('learn', '.prevnext', '.topic'), ('practice', '.practice-body > *', 'main > .segmented'), ('sheet', '.sheet', 'main > h1'), ('papers', '.heat', 'main > h1')): await go(v); await pick(f'filter on {v}', 'last', ('enter', new), ('same', old)); await pick(f'no filter on {v}', 'first', ('enter', new), ('same', old))
+                await go('home')
+            else: skipped.append('the filter (the instructor named nothing)')
             await check('home to learn', '.nav a[data-view=learn]', ('glide', '.nav-mark'), ('glide', '.top'), ('enter', '.topic'))
             await check('next topic', '.prevnext .next', ('same', '.side .toc'), ('enter', '.topic'))
             await over(p, check, 'pointer goes down the topic list', '.side .toc', '.toc-ch > .dis-btn, .toc-ch.open li')

@@ -81,6 +81,22 @@ function parts(where, q, made) {
 
 for (const c of course.chapters) { if (!topics.some(t => t.ch === c.id)) bad(`chapter ${c.id}`, 'has no topics'); plainText(`chapter ${c.id} title`, c.title); plainText(`chapter ${c.id} blurb`, c.blurb); }
 if (!['high', 'some', 'none'].includes(course.similarity)) bad('course', 'similarity must be high, some or none');
+/* What the instructor named for the exam. Every topic stands under the instructor's own words, so nobody can put one there without them. */
+if (course.named !== undefined && (!Array.isArray(course.named) || course.named.length > 2)) bad('course', 'named must be a list with one or two groups: more buttons don\'t fit on a phone. Leave it out when the instructor named nothing');
+else for (const g of course.named || []) {
+  const at = `course.named ${g.id || g.label || ''}`.trim();
+  if (!/^[a-z0-9-]+$/.test(g.id || '') || g.id === 'whole') bad(at, 'needs an id with only a-z, 0-9 and -, and not "whole"');
+  for (const [k, what] of [['label', 'the words on the button'], ['note', 'one sentence about where it comes from, with a full stop'], ['said', 'what stands before the instructor\'s words on a topic page, such as "Professor’s email"']]) if (typeof g[k] !== 'string' || !g[k].trim()) bad(at, `has no ${k}: ${what}`); else plainText(`${at} ${k}`, g[k]);
+  if (g.label?.length > 18) warn(at, `the label has ${g.label.length} letters. More than 18 don't fit beside the others on a phone`);
+  if (!g.lines || typeof g.lines !== 'object' || Array.isArray(g.lines) || !Object.keys(g.lines).length) { bad(at, "needs lines: { 'the instructor\'s own words': ['topic-id', …] }"); continue; }
+  for (const [words, ids] of Object.entries(g.lines)) {
+    plainText(`${at} line`, words);
+    if (!Array.isArray(ids) || !ids.length) bad(at, `"${words}" has no topic. The instructor named it, so the site must teach it`);
+    else for (const id of ids) if (!topicIds.has(id)) bad(at, `"${words}" has the unknown topic "${id}"`);
+  }
+  if (new Set(Object.values(g.lines).flat()).size === topics.length) warn(at, 'has every topic of the course, so its button changes nothing. Leave the group out');
+}
+if (new Set((course.named || []).map?.(g => g.id)).size !== (course.named || []).length) bad('course.named', 'has the same id twice');
 for (const t of topics) {
   const at = `topic ${t.id}`;
   if (!/^[a-z0-9-]+$/.test(t.id)) bad(at, 'the id may only have a-z, 0-9 and -');

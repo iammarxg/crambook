@@ -71,3 +71,9 @@ test('marks are never made up: a paper without printed marks has none, and a par
   const bad = await build(t, { course, questions: [asked('one', 'a'), asked('two', 'n', { marks: 1 })], exams: [{ id: 'a', title: 'A', total: 0, sections: [{ title: 'One', marks: 0, items: ['one'] }] }, { id: 'n', title: 'Notes', unmarked: true, total: 1, minutes: 20, sections: [{ title: 'Two', marks: 1, items: ['two'] }] }] });
   for (const said of ['marks that are printed on the paper', 'has marks, but its paper is unmarked', 'has marks, but the paper is unmarked', 'is unmarked, so it has no total', 'cannot be sat with a clock']) assert.ok(bad.said.includes(said), said + '\n' + bad.said);
 });
+test('what the instructor named needs their words, and a topic for each of them', async t => {
+  const group = more => ({ id: 'list', label: 'Professor’s list', note: 'What the email lists.', said: 'Professor’s email', lines: { 'Fine things': ['fine'] }, ...more }), two = [topic('fine'), topic('other')];
+  const ok = await build(t, { course: { ...COURSE, named: [group(), group({ id: 'bold', label: 'In bold' })] }, topics: two }); assert.ok(ok.ok, ok.said);
+  const r = await build(t, { course: { ...COURSE, named: [group({ lines: { 'Fine things': ['fine', 'gone'], 'Hard things': [] } }), group({ id: 'whole', note: '', lines: ['fine'] })] }, topics: two }); assert.equal(r.ok, false);
+  for (const what of ['"Fine things" has the unknown topic "gone"', '"Hard things" has no topic', 'not "whole"', 'has no note', 'needs lines']) assert.ok(r.said.includes(what), what);
+});

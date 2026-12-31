@@ -45,7 +45,7 @@ async def main():
         # what is on this site
         c = await context(engines[0][1], 'start'); p = await c.new_page(); await go(p, ''); has_ai = await p.evaluate("document.documentElement.dataset.ai === 'on'")
         topics = await p.evaluate("[...new Set([...document.querySelectorAll('.topics a')].map(a => a.getAttribute('href').slice(2)))]"); await go(p, topics[-1]); title = await p.inner_text('h1')
-        await go(p, 'practice'); tabs = await p.evaluate("[...document.querySelectorAll('.segmented [data-value]')].map(b => b.dataset.value)"); await go(p, 'papers'); papers = await p.evaluate("[...new Set([...document.querySelectorAll('.paper a[href$=timed]')].map(a => a.getAttribute('href').slice(2)))]"); await c.close()
+        await go(p, 'practice'); tabs = await p.evaluate("[...document.querySelectorAll('main > .segmented [data-value]')].map(b => b.dataset.value)"); await go(p, 'papers'); papers = await p.evaluate("[...new Set([...document.querySelectorAll('.paper a[href$=timed]')].map(a => a.getAttribute('href').slice(2)))]"); await c.close()
         if not has_ai: notes.add('This site has no AI, so it was not checked')
 
         async def moving(name, engine):
@@ -196,6 +196,33 @@ async def main():
                     await p.evaluate("(document.querySelector('.stage .fill-btn') || document.querySelector('.stage .option') || [...document.querySelectorAll('.stage .q-actions .btn')].at(-1)).click()"); await nap(p, 100); test(await p.locator('.stage .q.done').count() == 1, 'a question from the AI cannot be answered', f'{name}: {i + 1}')
             await c.close()
 
+        async def filtering(name, engine):
+            """The filter for what the instructor named: one switch in the bar holds on every page, after a reload and in another tab."""
+            c = await context(engine, name); p, other = await c.new_page(), await c.new_page(); await go(p, ''); await go(other, ''); at = "[...document.querySelectorAll('%s')].map(a => a.getAttribute('href').split('/').pop())"
+            HOME, SIDE, SHEET, TABLE = (at % s for s in ('.chapter:not([hidden]) li:not([hidden]) a', '.side .toc-ch:not([hidden]) li:not([hidden]) a', '.sheet h3 a', '.heat td a'))
+            everything = await p.evaluate(HOME); groups = await p.evaluate("[...document.querySelectorAll('.filter [role=option] > span')].map(o => o.firstChild.data)")
+            async def show(i): await p.click('.filter .select-btn'); await p.locator('.filter [role=option]').nth(i).click(); await nap(p, 100)
+            for i, g in enumerate(groups[1:], 1):
+                w = f'{name}, {g}'; await go(p, 'home'); await show(i); ids = await p.evaluate(HOME); inside = set(ids)
+                test(0 < len(ids) < len(everything) and f'{len(ids)} topic' in await p.inner_text('.home-topics > p'), 'the filter does not say how many topics it shows', f'{w}: {len(ids)}'); await nap(other, 150); test(await other.evaluate(HOME) == ids, 'the filter is not the same in another tab', w)
+                await p.reload(); await stand_in.until(p, READY); await nap(p); test(await p.evaluate(HOME) == ids, 'the filter is gone after a reload', w)
+                for r in ('learn', 'practice', 'papers', 'sheet'): await go(p, r, 100); test(await p.locator('.filter.on .select-btn').is_visible() and await p.inner_text('.filter .clip') == g, 'the bar does not say which filter is on', f'{w}, {r}')
+                await go(p, 'learn/' + ids[0]); test(await p.evaluate(SIDE) == ids, 'the list of topics beside a topic does not follow the filter', w); way = [ids[0]]
+                while await p.locator('.prevnext .next').count() and len(way) <= len(ids): await p.click('.prevnext .next'); await nap(p, 30); way.append((await p.evaluate('location.hash')).split('/').pop())
+                test(way == ids, '"Next" leaves the filter', f'{w}: {way[:4]}'); out = next(t for t in everything if t not in inside); await go(p, 'learn/' + out); seen = await p.evaluate(SIDE); test(out in seen and set(seen) == inside | {out}, 'a topic that is open but not in the filter is missing in the list', f'{w}: {out}')
+                await go(p, 'sheet'); test(await p.evaluate(SHEET) == ids, 'the cram sheet does not show exactly the topics of the filter', w); await go(p, 'papers'); test(set(await p.evaluate(TABLE)) <= inside, 'the table of what was asked does not follow the filter', w)
+                for tab in ('lists', 'comparisons'): await go(p, 'sheet/' + tab); test(set(await p.evaluate(SHEET)) <= inside, 'the cram sheet shows other topics than the filter', f'{w}, {tab}')
+                if 'questions' in tabs:
+                    await go(p, 'practice'); asked = set()
+                    for i in range(await p.locator('.dots button').count()): await p.locator('.dots button').nth(i).click(); asked |= set(await p.evaluate(at % '.stage .q-meta a'))
+                    test(bool(asked) and asked <= inside, 'practice asks about topics outside the filter', f'{w}: {sorted(asked - inside)[:3]}')
+                if 'cards' in tabs: await go(p, 'practice/cards'); here = set(await p.evaluate(at % '.card-stage .help a')); test(here <= inside, 'a flashcard is from outside the filter', w)
+            if groups and await p.locator('.ask-btn').is_visible():
+                await p.click('.ask-btn'); await nap(p, 300); await p.click('.filter .select-btn'); await nap(p); test(await p.evaluate("document.querySelector('.filter .menu').getBoundingClientRect().right <= document.querySelector('.ai').getBoundingClientRect().left"), 'the menu of the filter lies under the AI panel', name); await p.keyboard.press('Escape')
+            if groups: await go(p, 'home'); await show(0); await nap(other, 150); test(await p.evaluate(HOME) == everything == await other.evaluate(HOME), '"All" does not bring every topic back', name)
+            else: notes.add('The instructor named nothing in this course (named in course.js), so there is no filter to check')
+            await c.close()
+
         async def slow_start(name, engine):
             c = await context(engine, name); p = await c.new_page()
             async def wait(route): await asyncio.sleep(5); await route.fallback()
@@ -224,7 +251,7 @@ async def main():
         jobs = []
         for name, e in engines:
             jobs.append(marks(name, e))
-            jobs += [moving(name, e), twice(name, e), two_tabs(name, e), slow_start(name, e), bad_line(name, e)] + ([practice(name, e), ticking(name, e)] if 'questions' in tabs else []) + [paper(name, e, r) for r in papers[:2]] + ([helper(name, e)] if has_ai else [])
+            jobs += [moving(name, e), filtering(name, e), twice(name, e), two_tabs(name, e), slow_start(name, e), bad_line(name, e)] + ([practice(name, e), ticking(name, e)] if 'questions' in tabs else []) + [paper(name, e, r) for r in papers[:2]] + ([helper(name, e)] if has_ai else [])
         jobs.append(sides('chromium', engines[0][1])); part = -(-len(topics) // 4); jobs += [answers('chromium', engines[0][1], topics[i:i + part]) for i in range(0, len(topics), part)]
         gate = asyncio.Semaphore(6)
         async def run(j):

@@ -90,6 +90,7 @@ Claude Code), otherwise as a short numbered list with the options below, and wai
    instructor **from this semester** shows it best. Hints from the instructor beat your own judgement, and this semester's format beats every old paper.
    **"Not in depth" is not the same as "out".** When the instructor said that something will not be asked deeply, or the user is not sure: keep what one easy question could ask (what it is, what is different, one short command), in one small topic with
    easy questions, and make the rest `extra` or leave it out. Write the hint into `knowledge/exam-format.md`.
+   A list of what the exam covers, or words the instructor put in bold, also go into `named` in `course.js` (content-format.md): students can then show only that on the whole site.
 3. **Where should the site live?**
    - Cloudflare: free for this size, gives a link, needs an account → `--host cloudflare`
    - Another website host for files, such as GitHub Pages, Netlify, Vercel or a university web space → `--host static`

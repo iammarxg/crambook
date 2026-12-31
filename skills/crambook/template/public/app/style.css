@@ -169,6 +169,10 @@ code, kbd { font-family: var(--mono); font-size: .92em; }
 .nav-mark { position: absolute; left: 0; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: var(--pen); } [data-ready] .nav-mark { transition: transform .28s var(--ease), width .28s var(--ease); }
 .search-btn { margin-left: auto; display: flex; align-items: center; gap: 9px; min-height: 40px; padding: 0 10px 0 12px; border: 1px solid var(--line-strong); border-radius: 10px; color: var(--muted); background: var(--sheet); transition: border-color .15s; }
 @media (hover: hover) { .search-btn:hover { border-color: var(--ink); } }
+/* the filter, beside the search on every page. Coloured while it hides something, so nobody misses a topic without knowing why */
+.filter { margin-left: auto; } .filter + .search-btn { margin-left: 0; } .filter > .select-btn { gap: 8px; min-height: 40px; padding: 5px 10px 5px 11px; font-weight: 600; color: var(--muted); transition: border-color .15s, color .18s, background-color .18s; } .filter > .select-btn > .i { flex: none; }
+.filter-words { display: grid; flex: 1; min-width: 0; text-align: start; } .filter-words > * { grid-area: 1 / 1; min-width: 0; } .filter-words > [aria-hidden] { height: 0; overflow: hidden; visibility: hidden; white-space: nowrap; }
+.filter.on > .select-btn { border-color: var(--pen); background: var(--pen-soft); color: var(--pen); } .filter.on > .select-btn .i-chev { color: inherit; } .filter > .menu { width: 320px; } .filter small { margin-top: 2px; text-wrap: pretty; }
 .search-btn kbd { margin-left: 14px; font-size: .8125rem; padding: 1px 6px; border-radius: 5px; background: var(--well); } .search-btn kbd::after { content: attr(data-keys); }
 .theme .i { grid-area: 1 / 1; transition: transform .35s var(--ease), opacity .2s; }
 [data-theme='light'] .theme .i-sun, [data-theme='dark'] .theme .i-moon { opacity: 0; transform: rotate(-70deg) scale(.6); }
@@ -419,7 +423,12 @@ dialog.box[open], dialog.box[open]::backdrop { opacity: 1; } dialog.box[open] { 
 @media (min-width: 73.75em) { .ai-open { padding-right: var(--ai); } .ai-open .desk { right: var(--ai); } .ai-open .top { margin-right: calc(-1 * var(--ai)); padding-right: var(--ai); } /* the bar goes on under the panel, so its line never gets shorter at once */ .ai-open .search-btn span, .ai-open .search-btn kbd { display: none; } }
 @media (min-width: 73.75em) and (max-width: 97.5em) { .ai-open .reader { grid-template-columns: minmax(0, 720px); justify-content: center; } .ai-open .side { display: none; } .ai-open .toc-mobile { display: block; } }
 @media (max-width: 73.6875em) { .ai { box-shadow: var(--shadow); } .ai-open .scrim { display: block; opacity: 1; } @starting-style { .ai-open .scrim { opacity: 0; } } .search-btn span, .search-btn kbd { display: none; } .search-btn { border-color: transparent; background: none; padding: 0 10px; } }
-.bar > :not(.nav) { flex: none; }
+.bar > :not(.nav) { flex: none; } .bar > .filter { flex: 0 1 auto; }
+/* little room beside the pages: the word Final, the funnel and some space go first, so the filter can always say what it shows */
+@media (min-width: 47.5625em) and (max-width: 60em) { .bar:has(.filter) :is(.brand span, .filter > .select-btn > .i-filter) { display: none; } .bar:has(.filter) .brand { margin-right: 0; } .bar:has(.filter) .nav a { padding-inline: 4px 5px; } .bar:has(.filter) .select-btn { gap: 6px; padding-inline: 8px 7px; font-size: .9375rem; } }
+@media (min-width: 73.75em) and (max-width: 86em) { .ai-open .bar:has(.filter) :is(.brand span, .filter > .select-btn > .i-filter) { display: none; } .ai-open .bar:has(.filter) .brand { margin-right: 0; } .ai-open .bar:has(.filter) .nav a { padding-inline: 3px; } .ai-open .bar:has(.filter) .select-btn { gap: 6px; padding-inline: 8px 7px; font-size: .9375rem; } }
+@media (max-width: 28em) { .bar:has(.filter) { gap: 4px; } .bar:has(.filter) .brand span { display: none; } .bar:has(.filter) .brand { margin-right: 0; } .filter > .select-btn { gap: 6px; padding-inline: 9px 8px; font-size: .9375rem; } }
+@media (max-width: 22.5em) { .filter > .select-btn { gap: 2px; padding-inline: 6px 4px; font-size: .875rem; } .filter > .select-btn > .i-filter { display: none; } }
 @media (max-width: 62.5em) { .reader { grid-template-columns: minmax(0, 720px); justify-content: center; } .side { display: none; } .toc-mobile { display: block; } }
 .toc-mobile { margin-bottom: 26px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--sheet); } .toc-mobile > .dis-btn { padding: 9px 14px; min-height: 46px; font-weight: 600; line-height: 1.3; } .toc-mobile > .dis-body .toc { padding: 4px 6px 8px; border-top: 1px solid var(--line); max-height: 60svh; overflow: auto; }
 @media (max-width: 47.5em) {

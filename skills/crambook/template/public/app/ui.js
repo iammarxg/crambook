@@ -11,7 +11,7 @@ const place = (button, menu, most = 380) => {
   const below = (button.closest('.ai') ? innerHeight : floor()) - r.bottom, above = r.top - 104, up = below < need && above > below;
   menu.classList.toggle('up', up);
   menu.style.maxHeight = Math.max(120, Math.min(need, up ? above : below)) + 'px';
-  const wide = menu.offsetWidth, edge = (button.closest('main')?.getBoundingClientRect().right ?? innerWidth) - 8, over = r.left + wide > edge;
+  const wide = menu.offsetWidth, edge = (button.closest('main, .bar')?.getBoundingClientRect().right ?? innerWidth) - 8, over = r.left + wide > edge;
   menu.classList.toggle('end', (over || r.left > innerWidth / 2) && r.right - wide >= 8);
   if (over && r.right - wide < 8) menu.style.left = edge - wide - r.left + 'px';
   menu.offsetWidth; menu.style.display = '';   // seen once where it opens, so it moves from there

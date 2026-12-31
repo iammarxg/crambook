@@ -196,7 +196,7 @@ export function mount(q, { mode = 'practice', n = null, showTopic = true, equati
     short() {
       const area = h('textarea', { rows: exam ? 5 : 4, 'aria-label': 'Your answer', placeholder: 'Write your answer as you would in the exam', dir: 'auto', oninput: () => fit() }), fit = () => { area.style.height = 'auto'; area.style.height = Math.min(420, area.scrollHeight + 2) + 'px'; };
       let photo = null;
-      const showPhoto = async () => { const picture = [h('img', { src: photo, alt: 'Your answer' }), h('button.link', { onclick: () => { photo = null; grow(api.el, () => shot.replaceChildren()); } }, 'Remove photo')]; await picture[0].decode?.().catch(() => {}); if (photo) grow(api.el, () => shot.replaceChildren(...picture)); };
+      const showPhoto = async () => { const picture = [h('img', { src: photo, alt: 'Your answer' }), ...(api.done ? [] : [h('button.link', { onclick: () => { photo = null; grow(api.el, () => shot.replaceChildren()); } }, 'Remove photo')])]; await picture[0].decode?.().catch(() => {}); if (photo) grow(api.el, () => shot.replaceChildren(...picture)); };
       api.photo = { get: () => photo, set: data => { photo = data || null; return photo ? showPhoto() : grow(api.el, () => shot.replaceChildren()); } };                                   // a timed paper keeps it, see papers.js
       const file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async () => { if (!file.files[0]) return; try { photo = await photoData(file.files[0]); await showPhoto(); } catch { toast('That photo could not be opened.'); } file.value = ''; } });
       const shot = h('div.shot');
@@ -211,7 +211,8 @@ export function mount(q, { mode = 'practice', n = null, showTopic = true, equati
       const ownMark = share => h('p.muted.latin', printed ? `You gave yourself ${number(earned(share, marks))} of ${number(marks)}.` : `You said: ${share >= 0.99 ? 'got it' : share > 0 ? 'partly right' : 'missed it'}.`);
       /** Puts back how it was marked, after a reload. */
       api.remark = v => { $('.selfmark', feedback)?.replaceWith(v.grade ? graded(v.grade) : ownMark(v.share)); settle(v.grade ? v.grade.score / v.grade.max : v.share, v); };
-      const show = () => { area.readOnly = true; given = area.value.trim() || (photo ? '(a photo)' : ''); close(null, null, { bodies: [model(), selfMark()] }); };
+      const show = () => { area.readOnly = true; $('.link', shot)?.remove(); $('.photo-btn', answer)?.remove();          // handed in: the photo belongs to the answer
+        given = area.value.trim() || (photo ? '(a photo)' : ''); close(null, null, { bodies: [model(), selfMark()] }); };
       api.finish = show;
       /** Marks with AI. Falls back to self-marking when that fails. Returns true when marked. */
       api.gradeWithAI = async patient => {

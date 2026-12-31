@@ -94,7 +94,7 @@ const eight = (unit, word) => { const asked = kind(unit), given = kind(word); re
 /** Works out "7 + 1", "(3 + 4) / 2", "0.016 s / 2", "90% × 100 ns", "50% of 16 ms" and "1 min 20 s", in the unit of the box: { v, p, only }, where v is 0.8 for 80% and p says that it was typed like that.
  *  undefined: there is nothing to work out, or it has words that nobody knows. v is NaN: it can't be right. */
 function worked(s, unit, cash) {
-  s = rates(raised(s)).replace(new RegExp(PERCENT.source, 'gi'), '%').replace(/%\s*of\b(\s*the\b)?/gi, '% ×').replace(/\([^()\d]*\)/g, ' ').replace(/(\d[^\d+*/×÷-]*)\b(plus|minus|times|divided by|over)\b(?=\s*[\d(])/gi, (all, a, word) => a + ({ plus: '+', minus: '-', times: '*' }[word.toLowerCase()] || '/')).replace(/(\d)\s*e\s*([-+]?\d+)/gi, '$1*10^($2)');
+  s = rates(raised(s)).replace(new RegExp(PERCENT.source, 'gi'), '%').replace(/%\s*of\b(\s*the\b)?/gi, '% ×').replace(/\(([^()\d]*)\)/g, (all, x) => (family(short(x.trim())) ? ` ${x} ` : ' ')).replace(/(\d[^\d+*/×÷-]*)\b(plus|minus|times|divided by|over)\b(?=\s*[\d(])/gi, (all, a, word) => a + ({ plus: '+', minus: '-', times: '*' }[word.toLowerCase()] || '/')).replace(/(\d)\s*e\s*([-+]?\d+)/gi, '$1*10^($2)');
   const own = counts(unit), all = own && family(own), size = /^[kmgt](b|bps|byteps|hz)$/.test(own) ? own[0] : '';
   // "10M" and "10 Mb" are 10 Mbps, and "8 m" are minutes where minutes are asked
   const name = w => (all === UNITS[0] && /^m$/i.test(w) ? 'min' : size && (w.toLowerCase() === size || (own === size + 'bps' && w.slice(1) === 'b' && w[0].toLowerCase() === size)) ? own : short(w)), tokens = s.replace(/[$€£]/g, ' ').match(new RegExp(`${NUMBER}|[a-z\u00b5\u03bc]+(?:/s\\b)?|[-+*/()×÷·^]|[^\\s]`, 'gi')) || [];
@@ -122,10 +122,11 @@ function worked(s, unit, cash) {
     let x = atom();
     for (;;) {
       const over = /^[/÷]$/.test(tokens[i] || '');
-      if (tokens[i] === '%') { i++; x = { v: x.v / 100, p: !x.u, only: !x.u, u: x.u }; }                       // it counts for everything that is multiplied before it: "1/2 × 100 %"
+      if (tokens[i] === '%') { i++; x = { v: x.v / 100, p: !x.u, only: !x.u && !x.many, u: x.u }; }                       // it counts for everything that is multiplied before it: "1/2 × 100 %"
       else if (over || times(i) || tokens[i] === '(') {                                          // also 0.8(10)
-        if (over || times(i)) i++; const y = atom(), late = over && y.u && !x.u && y.f, v = over ? (late ? x.v / (y.v / y.f) * y.f : x.v / y.v) : x.v * y.v, u = x.u || y.u;          // "1/2 s" is half a second, and not one for every two of them
-        x = { v, u, p: !u && !!(x.p || (y.p && !over)), only: over && !!x.only && !u };
+        if (over || times(i)) i++; const y = atom(); if (over && x.p && tokens[i] === '%') { i++; y.v /= 100; }          // "40% / 50%"
+        const late = over && y.u && !x.u && y.f, v = over ? (late ? x.v / (y.v / y.f) * y.f : x.v / y.v) : x.v * y.v, u = x.u || y.u;          // "1/2 s" is half a second, and not one for every two of them
+        x = { v, u, p: !u && !!(x.p || (y.p && !over)), only: over && !!x.only && !u, many: !over || x.many };
       } else return x;
     }
   };
@@ -153,7 +154,7 @@ function readings(typed, part = {}) {
   if (/[-+*/×÷·^][^\d\p{L}]*$|\d\s*e$/iu.test(s) || s.includes('±')) return [];                        // "8 +" and "8e" are not finished, "8 ± 2" is three numbers
   const money = MONEY.test(`${s} ${part.pre || ''} ${unit} ${part.label || ''}`); if (/^\([^()]*[\p{L}%٪][^()]*\)$/u.test(s) && !MONEY.test(s)) s = s.slice(1, -1).trim();          // "(8 ms)"
   const sum = worked(s, unit, money);
-  if (sum) return !Number.isFinite(sum.v) || (sum.only && counts(unit)) ? [] : !sum.p || counts(unit) ? [sum.v] : unit === '%' ? [sum.v * 100] : Math.abs(part.answer) > 1.5 ? [sum.v * 100, sum.v] : [sum.v];          // "50% + 30%"
+  if (sum) return !Number.isFinite(sum.v) || (sum.only && counts(unit)) ? [] : !sum.p || counts(unit) ? [sum.v] : unit === '%' ? [sum.v * 100] : Math.abs(part.answer) > 1.5 && sum.only ? [sum.v * 100, sum.v] : [sum.v];          // "50% + 30%"
   if (PERCENT.test(s) && counts(unit)) return [];
   // the sign at the end counts for everything before it: "1/2 × 100 %". One in the middle is a hundredth: "50% × 200"
   const ends = s.match(/\s*(%|٪|\bper ?cent)\s*$/i), percent = ends && unit !== '%' && Math.abs(part.answer) <= 1.5 ? 100 : 1; if (ends) s = s.slice(0, ends.index); s = s.replace(/(\d[\d.,]*)\s*(%|٪|per ?cent\b)/gi, '($1/100)');

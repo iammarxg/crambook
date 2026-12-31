@@ -61,10 +61,44 @@ test('blanks in code may have brackets and bars of their own', () => {
   for (const [typed, answer] of [['arr[ 0 ]', 'arr[0]'], ['||', '||'], ['a||b', 'a || b'], [';', ';'], [':', ':']]) assert.ok(checkBlank(typed, answer, true).ok, answer);
   for (const [typed, answer] of [['', ';'], ['', ':'], ['.', ':'], ['&&', '||']]) assert.equal(checkBlank(typed, answer, true).ok, false, `"${typed}" for ${answer}`);
 });
+test('a percent sign counts, and a unit counts with and without a space', () => {
+  const eighty = { answer: 80, unit: '%' }, half = { answer: .5 }, line = { answer: 8, unit: 'Mbps' }, metres = { answer: 2, unit: 'm' }, ms = { answer: 8, unit: 'ms' };
+  for (const [typed, part, right] of [['0.8%', eighty, false], ['8e-1%', eighty, false], ['0.8', eighty, true], ['٨٠٪', eighty, true], ['4/5', eighty, true], ['1/2%', half, false], ['1/2', half, true], ['50%', half, true], ['80 percent', eighty, true],
+    ['1MB/s', line, true], ['1 MB/s', line, true], ['8MB/s', line, false], ['8 MB/s', line, false], ['8Mb/s', line, true], ['8Mbps', line, true], ['2000000', metres, false], ['2e6 m', metres, false], ['200 cm', metres, true], ['2', metres, true], ['300000', { answer: 300, unit: 'K' }, false], ['5000', { answer: 5, label: 'People (k)' }, true], ['5000000', { answer: 5, unit: 'm', pre: '$' }, true],
+    ['8 volts', ms, false], ['8 kW', ms, false], ['8 V', ms, false], ['2 V', { answer: .002, unit: 'kV' }, true], ['2 volts', { answer: .002, unit: 'kV' }, true], ['2 V', { answer: 2, unit: 'kV' }, false], ['5 V', { answer: 5, unit: 'V' }, true], ['5 kV', { answer: 5000, unit: 'volts' }, true], ['12 W', { answer: 12, label: 'Duration (weeks)' }, true]]) assert.equal(checkNumber(typed, part), right, `${typed} for ${JSON.stringify(part)}`);
+});
+test('what is counted is right or wrong, what is measured may be rounded', () => {
+  for (const [typed, part, right] of [['28540', { answer: 28680, label: 'Physical address' }, false], ['28,680', { answer: 28680, label: 'Physical address' }, true], ['2290', { answer: 2288, unit: 'bytes' }, false], ['1333.33', { answer: 1333, unit: 'bytes' }, true], ['20150', { answer: 20160, pre: '$', label: 'Risk exposure' }, true], ['1005', { answer: 1000, unit: 'bytes/s' }, true]]) assert.equal(checkNumber(typed, part), right, `${typed} for ${JSON.stringify(part)}`);
+  assert.ok(!checkBlank('a + +', 'a++', true).ok); assert.ok(checkBlank('a ++', 'a++', true).ok); assert.ok(checkBlank('i == 0', 'i==0', true).ok);
+});
+test('percent of a whole sum, mixed fractions, money in sums, bits and bytes', () => {
+  const half = { answer: .5 }, fifty = { answer: 50, unit: '%' }, usd = { answer: 3e6, unit: 'USD' };
+  for (const [typed, part, right] of [['1/2 percent', half, false], ['1/2 percent', { answer: .005 }, true], ['1/2 × 100%', fifty, true], ['1/2 * 100 %', half, true], ['8 / 0%', { answer: 8, unit: '%' }, false], ['8/0', { answer: 8 }, false], ['50% × 200', { answer: 100 }, true], ['٥٠٪', half, true],
+    ['1 1/2', { answer: 1.5 }, true], ['1 1/2', { answer: 5.5 }, false], ['1½', { answer: 1.5 }, true], ['-1 1/2', { answer: -1.5 }, true], ['20 160/2', { answer: 10080 }, true], ['1 1/2 days', { answer: 1.5, unit: 'days' }, true],
+    ['$2m + $1m', usd, true], ['$2m + $1m', { answer: 3, unit: 'USD' }, false], ['1.5k + 2.5k', { answer: 4000, pre: '$' }, true], ['2 million + 1 million', { answer: 3e6 }, true], ['2 m + 1 m', { answer: 3, unit: 'm' }, true],
+    ['10 MB', { answer: 80, unit: 'Mb' }, true], ['10 MB', { answer: 10, unit: 'Mb' }, false], ['10 MB', { answer: 10, unit: 'MB' }, true], ['10 mb', { answer: 10, unit: 'MB' }, true], ['80 Mb', { answer: 10, unit: 'MB' }, true], ['512 KB', { answer: 512, unit: 'KB' }, true]]) assert.equal(checkNumber(typed, part), right, `${typed} for ${JSON.stringify(part)}`);
+  const known = w => ['caches', 'interval', 'headaches'].includes(w);
+  assert.ok(checkBlank('web caches', 'web cache', false, known).ok); assert.ok(checkBlank('headaches', 'headache', false, known).ok); assert.ok(!checkBlank('intervals', 'internal', false, known).ok); assert.ok(!checkBlank('BCWS', 'BCW').ok); assert.ok(checkBlank('boxes', 'box').ok);
+});
+test('something that is not finished is not an answer', () => {
+  for (const [typed, answer, right] of [['8+', 8, false], ['8 -', 8, false], ['8.0.1', 8, false], ['2 plus 3', 2, false], ['2 plus 3', 5, true], ['10 minus 3', 7, true], ['6 divided by 2', 3, true], ['8 ms.', 8, true], ['8.', 8, true], ['12 person-months', 12, true]]) assert.equal(checkNumber(typed, { answer }), right, `${typed} for ${answer}`);
+  for (const [typed, right] of [['1e-6', false], ['0.01', false], ['1e-12', true], ['10⁻¹²', true]]) assert.equal(checkNumber(typed, { answer: 1e-12 }), right, typed);
+  assert.ok(!checkNumber('0.0000000005', { answer: 1e-3, tol: 0 })); assert.ok(checkNumber('0.3', { answer: .1 + .2, tol: 0 }));
+});
+test('a word of the course is another term, not a spelling mistake', () => {
+  const known = w => ['interval', 'adopters', 'internal'].includes(w);
+  assert.ok(!checkBlank('interval', 'internal', false, known).ok); assert.ok(!checkBlank('adopters', 'adapters', false, known).ok); assert.ok(checkBlank('intermal', 'internal', false, known).ok); assert.ok(checkBlank('internal', 'internal', false, known).ok);
+  assert.ok(checkBlank('٨٠٪', '80%').ok);
+});
 test('rounding is fine, wrong is wrong', () => {
   assert.ok(nearly(0.83, { answer: 0.8333 }));
   assert.ok(nearly(0.8, { answer: 80, unit: '%' }));
   assert.ok(!nearly(0.93, { answer: 0.8333 }));
   assert.ok(!nearly(-5000, { answer: 5000 }));
   assert.ok(!nearly(NaN, { answer: 0 }));
+});
+test('units in Arabic count like the others, and what is not finished is not an answer', () => {
+  const ms = { answer: 8, unit: 'ms' }, days = { answer: 12, unit: 'days' }, second = { answer: 8, unit: 'ثانية' };
+  for (const [typed, part, right] of [['٨ ملغ', ms, false], ['٨ مللي ثانية', ms, true], ['8 م.ث', ms, true], ['8e', ms, false], ['8 ± 2', ms, false], ['12 ثواني', days, false], ['12 يوماً', days, true], ['12 أيام', days, true], ['8', second, true], ['8 ثواني', second, true], ['8 s', second, true], ['8000 ms', second, true], ['8 دقائق', second, false],
+    ['3000 جم', { answer: 3, unit: 'kg' }, true], ['8 ريال', { answer: 8, unit: 'SAR' }, true], ['تقريبا 8', ms, true], ['8 مرات', { answer: 8, unit: 'times' }, true]]) assert.equal(checkNumber(typed, part), right, `${typed} for ${JSON.stringify(part)}`);
 });

@@ -12,7 +12,8 @@ if (can) {
     try {
       const reg = await navigator.serviceWorker.register('sw.js'), hand = w => w?.state === 'installed' && w.postMessage(build);          // a new version waits until a page of its own is open
       navigator.serviceWorker.addEventListener('message', e => { if (e.data === 'which version?') e.ports[0].postMessage(build); });
-      hand(reg.waiting); document.addEventListener('visibilitychange', () => { if (!document.hidden) hand(reg.waiting); }); reg.addEventListener('updatefound', () => { const w = reg.installing; w?.addEventListener('statechange', () => hand(w)); });
+      hand(reg.waiting); document.addEventListener('visibilitychange', () => { if (!document.hidden) hand(reg.waiting); }); setInterval(() => { if (!document.hidden) hand(reg.waiting); }, 20_000);          // nobody tells this tab when an older one is closed
+      reg.addEventListener('updatefound', () => { const w = reg.installing; w?.addEventListener('statechange', () => hand(w)); });
       // it only says so when really everything is there, and of the version that is on the screen: an update can fail
       const look = async () => { const { active } = await navigator.serviceWorker.ready, { port1, port2 } = new MessageChannel(); port1.onmessage = e => { ready = e.data === build; paint(); }; active.postMessage('whole?', [port2]); };
       navigator.serviceWorker.addEventListener('controllerchange', look); await look();

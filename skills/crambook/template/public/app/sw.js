@@ -12,15 +12,25 @@ const versionOf = page => page.match(/<meta name="build" content="(\w+)">/)?.[1]
 const KINDS = [[/\.js$/, /script/i], [/\.css$/, /css/i], [/^$/, /html/i]];
 /** Loads a file and keeps it, but only when it is exactly the one that was built. A host can answer with a page that says "not found", or already have the next version. The page itself may be changed by a host, so there the number of the build counts. */
 async function get(cache, file) {
-  const r = await fetch(new Request(scope + file, { cache: 'no-cache' })); if (!r.ok || !KINDS.every(([name, kind]) => !name.test(file) || kind.test(r.headers.get('content-type')))) throw new Error(`${file}: ${r.status} ${r.headers.get('content-type')}`); let bytes = new Uint8Array(await r.clone().arrayBuffer()); if (/\.(js|css|svg|webmanifest)$/.test(file)) bytes = bytes.filter(b => b !== 13);          // git may change the ends of lines on the way to the host
-  const same = mine[file] ? [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('') === mine[file] : versionOf(new TextDecoder().decode(bytes)) === BUILD;
-  if (!same) throw new Error(`${file} is not the one of this version`); await cache.put(scope + file, r);
+  const r = await fetch(new Request(scope + file, { cache: 'no-cache' })); if (!r.ok || !KINDS.every(([name, kind]) => !name.test(file) || kind.test(r.headers.get('content-type')))) throw new Error(`${file}: ${r.status} ${r.headers.get('content-type')}`);
+  if (!await right(r.clone(), file)) throw new Error(`${file} is not the one of this version, or not all of it`); await cache.put(scope + file, r);
+}
+async function right(r, file) {
+  if (!mine[file]) { const page = await r.text(); return versionOf(page) === BUILD && page.includes('</html>'); }
+  let bytes = new Uint8Array(await r.arrayBuffer()); if (/\.(js|css|svg|webmanifest)$/.test(file)) bytes = bytes.filter(b => b !== 13);          // git may change the ends of lines on the way to the host
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('') === mine[file];
 }
 /** Is everything there? A browser may clear its storage at any time. What is missing is loaded again. */
 async function whole() {
   const cache = await caches.open(CACHE), there = new Set((await cache.keys()).map(r => r.url.slice(scope.length)));
   await Promise.all(Object.keys(FILES).filter(f => !there.has(f)).map(f => get(cache, f)));
   if (!self.navigator.connection?.saveData) await Promise.all(Object.keys(LATER).filter(f => !there.has(f)).map(f => get(cache, f).catch(() => {})));          // the icons, and the pages of real papers. One that is missing is loaded when it is opened
+  await cache.put(scope + '?whole', new Response(''));
+}
+/** The newest version that is complete here: this one, or one that still waits for an older tab to be closed. Nothing, when a browser cleared its storage. */
+async function newest() {
+  for (const n of (await caches.keys()).filter(n => n.startsWith(NAME)).reverse()) { const c = await caches.open(n), page = await c.match(scope); if (page && await c.match(scope + '?whole')) return { build: n.slice(NAME.length), page }; }
+  return {};
 }
 /** Are all open tabs of this version? One that was opened before the change still needs the files of its own version. No answer counts as no. */
 async function alone() {
@@ -37,7 +47,7 @@ self.addEventListener('activate', e => e.waitUntil((async () => {
 })()));
 self.addEventListener('message', e => {
   if (e.data === BUILD) e.waitUntil(alone().then(yes => yes && self.skipWaiting()));          // a page of this version is open: this worker takes over, unless there is still an older tab
-  if (e.data === 'whole?') e.waitUntil(whole().then(() => BUILD, () => '').then(is => e.ports[0].postMessage(is)));          // which version opens without internet
+  if (e.data === 'whole?') e.waitUntil(whole().catch(() => {}).then(newest).then(it => e.ports[0].postMessage(it.build || '')));          // which version opens without internet
 });
 
 self.addEventListener('fetch', e => {
@@ -47,14 +57,18 @@ self.addEventListener('fetch', e => {
   if (!Object.hasOwn(mine, file) || request.cache === 'reload') return;
   e.respondWith((async () => {
     await remembered(); const build = tabs.get(e.clientId) ?? tabs.get('*') ?? BUILD;          // its own version, also when there are three of them
-    return (await caches.has(NAME + build) && await (await caches.open(NAME + build)).match(scope + file)) || fetch(build === BUILD ? request : new Request(request, { cache: 'no-cache' }));
+    const kept = await caches.has(NAME + build) && await (await caches.open(NAME + build)).match(scope + file); if (kept) return kept;
+    const r = await fetch(build === BUILD ? request : new Request(request, { cache: 'no-cache' }));
+    // the page of a paper that isn't kept: a host that has another version by now would send another page, and a student would write on the wrong one. A host that only made the picture smaller is fine
+    if (r.ok && build === BUILD && Object.hasOwn(LATER, file) && !await right(r.clone(), file) && versionOf(await fetch(new Request(scope, { cache: 'no-cache' })).then(p => p.text(), () => '')) !== BUILD) return Response.error();
+    return r;
   })());
 });
 async function open(e) {
-  const kept = await (await caches.open(CACHE)).match(scope), tab = e.resultingClientId || '*';
+  const { page: kept, build: last } = await newest(), tab = e.resultingClientId || '*';
   const asked = fetch(e.request).then(async r => ({ r, page: await r.clone().text() })); asked.catch(() => {});
   let timer; const got = await Promise.race([asked.catch(() => null), ...(kept ? [new Promise(done => { timer = setTimeout(done, WAIT); })] : [])]); clearTimeout(timer);
-  if (kept && (!got || got.r.status >= 500)) { await shows(tab, BUILD); return kept; }
+  if (kept && (!got || got.r.status >= 500)) { await shows(tab, last); return kept; }
   if (!got) return Response.error();
   const build = versionOf(got.page); await shows(tab, build); if (build !== BUILD) e.waitUntil(self.registration.update().catch(() => {}));
   return got.r;

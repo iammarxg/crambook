@@ -1,7 +1,7 @@
 // One question on screen, for every type. Used by topics, practice, papers and AI quizzes.
 import { h, icon, esc, number, plain, inline, shuffle, photoData, turn, latin, rtl, way, $, $$ } from './util.js';
 import { select, tick, toast, disclosure } from './ui.js';
-import { topicOf, paperOf, equationsFor, TYPE_NAMES, record, earned } from './data.js';
+import { topicOf, paperOf, equationsFor, TYPE_NAMES, record, earned, isTerm } from './data.js';
 import { ai, gradeAnswer, askAbout } from './ai.js';
 import { enter, grow, glide } from './motion.js';
 import { firstSteps } from './kit.js';
@@ -57,7 +57,8 @@ export function solution(q) {
  */
 const drafts = new Map();          // what was typed on a topic page and not checked yet, so going to another page and back loses nothing
 export function mount(q, { mode = 'practice', n = null, showTopic = true, equations = false, draft = false, onequations, ondone } = {}) {
-  const exam = mode === 'exam', marks = q.marks || 1, isCode = !!q.code;
+  // printed: only a question from a real paper has marks that a student sees. The marks of the others only weigh the answer
+  const exam = mode === 'exam', marks = q.marks || 1, printed = !!(q.paper && q.marks), isCode = !!q.code;
   const api = { q, marks, score: null, done: false, answered: () => false, focusFirst() {}, key() {}, save: () => null, load() {} };
   const feedback = h('div.feedback', { 'aria-live': 'polite' });
   const answer = h('div.answer'), tip = h('div.first-tip', { tabindex: '-1' }), actions = h('div.row.q-actions');
@@ -134,7 +135,7 @@ export function mount(q, { mode = 'practice', n = null, showTopic = true, equati
       answer.append(box); checkButton(() => api.finish()); typed(inputs);
       const caps = [], slips = [];
       const mark = (input, i) => {
-        const r = checkBlank(input.value, keys[i], isCode); input.readOnly = true;
+        const r = checkBlank(input.value, keys[i], isCode, isTerm); input.readOnly = true;
         if (q.capitals === false) r.caps = false;
         input.classList.add(r.ok ? (r.caps || r.spelling ? 'caps' : 'ok') : 'no');
         if (!r.ok) input.after(h('span.fix', r.expected));
@@ -203,8 +204,8 @@ export function mount(q, { mode = 'practice', n = null, showTopic = true, equati
       api.save = () => (area.value.trim() ? area.value : null); api.load = v => { area.value = v; requestAnimationFrame(fit); };
       const selfMark = () => h('div.selfmark', h('span.latin', 'How did you do?'), ...[['Missed it', 0], ['Partly', 0.5], ['Got it', 1]].map(([label, share]) => h('button.btn.ghost.small', { onclick: e => { grow(api.el, () => e.target.parentNode.replaceWith(ownMark(share))); settle(share); } }, label)));
       const settle = (share, how) => { api.verdict = how || { share }; api.score = earned(share, marks); api.el.classList.remove('neutral'); api.el.classList.add(share >= 0.99 ? 'right' : 'wrong'); if (!api.quiet) { record(q, share >= 0.75); ondone?.(share, api); } };
-      const graded = g => h('div.grade', h('b.grade-score.latin', `${number(g.score)} of ${number(g.max)}`), g.got.length ? h('ul.got', g.got.map(x => h('li', { dir: way(x) }, icon('check', 16), x))) : null, g.missing.length ? h('ul.missing', g.missing.map(x => h('li', { dir: way(x) }, icon('plus', 16), x))) : null, g.tip ? h('p', { dir: way(g.tip) }, g.tip) : null);
-      const ownMark = share => h('p.muted.latin', `You gave yourself ${number(earned(share, marks))} of ${number(marks)}.`);
+      const graded = g => h('div.grade', h('b.grade-score.latin', printed ? `${number(g.score)} of ${number(g.max)}` : g.score / g.max >= 0.99 ? 'All there' : g.score > 0 ? 'Partly right' : 'Not yet'), g.got.length ? h('ul.got', g.got.map(x => h('li', { dir: way(x) }, icon('check', 16), x))) : null, g.missing.length ? h('ul.missing', g.missing.map(x => h('li', { dir: way(x) }, icon('plus', 16), x))) : null, g.tip ? h('p', { dir: way(g.tip) }, g.tip) : null);
+      const ownMark = share => h('p.muted.latin', printed ? `You gave yourself ${number(earned(share, marks))} of ${number(marks)}.` : `You said: ${share >= 0.99 ? 'got it' : share > 0 ? 'partly right' : 'missed it'}.`);
       /** Puts back how it was marked, after a reload. */
       api.remark = v => { $('.selfmark', feedback)?.replaceWith(v.grade ? graded(v.grade) : ownMark(v.share)); settle(v.grade ? v.grade.score / v.grade.max : v.share, v); };
       const show = () => { area.readOnly = true; given = area.value.trim() || (photo ? '(a photo)' : ''); close(null, null, { bodies: [model(), selfMark()] }); };

@@ -36,7 +36,7 @@ export const trap = html => `<div class="trap"><b>Easy to lose marks.</b> ${html
 export const slot = s => `<span class="slot">${s}</span>`;
 /** A topic's `first` as numbered steps that end in the formula. With numbers, each step shows the course's example. */
 export const firstSteps = (first, numbers) => { const line = s => { const [how, eg] = [].concat(s); return `<span>${how}</span>${numbers && eg ? `<small>${eg}</small>` : ''}`; };
-  return `<ol class="steps first-steps">${first.steps.map(s => `<li>${line(s)}</li>`).join('')}<li>Put it in the formula: <div class="formula"><div>${[].concat(first.into)[0]}</div>${numbers && Array.isArray(first.into) && first.into[1] ? `<small>${first.into[1]}</small>` : ''}</div></li></ol>`; };
+  return `<ol class="steps first-steps">${first.steps.map(s => `<li>${line(s)}</li>`).join('')}<li><bdi dir="ltr">Put it in the formula:</bdi> <div class="formula"><div>${[].concat(first.into)[0]}</div>${numbers && Array.isArray(first.into) && first.into[1] ? `<small>${first.into[1]}</small>` : ''}</div></li></ol>`; };
 export const figure = (svg, caption) => `<figure>${svg}${caption ? `<figcaption>${caption}</figcaption>` : ''}</figure>`;
 
 const KEYWORDS = {

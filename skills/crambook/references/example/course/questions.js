@@ -28,7 +28,7 @@ calc('s5b', 'paging', 'In the same system, page 2 is in frame 7. What is the phy
   ['Page: 8,200 ÷ 4,096 = 2.002, rounded down to 2', 'Offset = 8,200 − 2 × 4,096 = <b>8</b>', 'Physical address = 7 × 4,096 + 8 = <b>28,680</b>'], 'If you got 8,200 again, you multiplied by the page (2) and not by the frame (7).', { first: true, ...p('Q5b', 3) }),
 { id: 's6', type: 'short', topic: 'deadlock', q: 'Name the four conditions for deadlock and explain each one in a sentence.', ...p('Q6', 4),
   model: bullets(['<b>Mutual exclusion</b>: only one process can use the resource at a time.', '<b>Hold and wait</b>: a process keeps what it has while it waits for more.', '<b>No preemption</b>: a resource cannot be taken away by force.', '<b>Circular wait</b>: each process waits for one that the next process holds, in a circle.']),
-  points: ['Mutual exclusion, explained', 'Hold and wait, explained', 'No preemption, explained', 'Circular wait, explained'], why: 'The name alone usually earns half. The sentence earns the rest.' },
+  points: ['Mutual exclusion, explained', 'Hold and wait, explained', 'No preemption, explained', 'Circular wait, explained'], why: 'The question asks for two things, the name and a sentence, so give both for each condition.' },
 
 /* ---------- more in the same style ---------- */
 calc('c-wait', 'criteria', 'A process arrives at 3 ms, has a burst of 6 ms and completes at 17 ms. Find its waiting time.', [{ label: 'Waiting time', answer: 8, unit: 'ms' }],

@@ -36,7 +36,7 @@ export function home(root) {
   tell(); lists.forEach(l => { const { el, rows } = l.kept(); el.hidden = !rows.some(r => r[1]); rows.forEach(([li, on]) => { li.hidden = !on; }); });
   next.append(goOn, other);
   fill(said, hasPapers ? ['The topics you have learned were worth ', got, ` of ${number(round(totalMarks))} marks on `, ...(complete.length > 1 ? ['an average past paper'] : exams.length > 1 ? ['the past paper ', h('bdi', complete[0].title)] : ['the past paper']), '.'] : ['You have learned ', got, ` of ${topics.length} topics.`]);
-  root.append(h('div.home-top', h('h1', h('bdi', course.name), ` ${course.exam.toLowerCase()}`), said, next),
+  root.append(h('div.home-top', h('h1', { dir: rtl(`${course.name} ${course.exam}`) }, h('bdi', course.name), ' ', h('bdi', course.exam.toLowerCase())), said, next),
     h('section.home-topics', h('h2', 'Topics'), named.length || exams.length ? about : null, lists.map(l => l.el)),
     course.credit ? h('p.credit', { dir: rtl(course.credit) }, course.credit) : '');
   paint();

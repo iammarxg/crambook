@@ -70,7 +70,7 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 mark { background: var(--marker); color: inherit; padding: .06em .28em; margin: 0 -.06em; border-radius: .5em .15em .45em .2em; -webkit-box-decoration-break: clone; box-decoration-break: clone; } .muted mark { color: var(--ink); }
 code, kbd { font-family: var(--mono); font-size: .92em; }
 :not(pre) > code { background: var(--well); padding: .1em .35em; border-radius: 5px; }
-.skip { position: fixed; left: 12px; top: -60px; z-index: 99; background: var(--pen); color: var(--pen-ink); padding: 10px 16px; border-radius: 0 0 10px 10px; }
+.skip { position: fixed; left: 12px; top: -6rem; z-index: 99; background: var(--pen); color: var(--pen-ink); padding: 10px 16px; border-radius: 0 0 10px 10px; }
 .skip:focus { top: 0; }
 
 /* ---------- buttons ---------- */
@@ -180,9 +180,9 @@ code, kbd { font-family: var(--mono); font-size: .92em; }
 body:has(.ask-btn) .pad-btn { bottom: calc(86px + var(--low)); }
 :is(.ai-open, .notes-open) :is(.ask-btn, .pad-btn) { display: none; opacity: 0; transform: translateY(10px) scale(.96); } @starting-style { body:not(.ai-open, .notes-open) :is(.ask-btn, .pad-btn) { opacity: 0; transform: translateY(10px) scale(.96); } } :root:not([data-ready]) :is(.ask-btn, .pad-btn) { transition: none; }
 /* progress under the menu, on the home page: each chapter is as wide as its marks */
-:root[data-page='home'] { --top: calc(var(--bar) + 32px); } :root:not([data-page='home']) .progress { height: 0; opacity: 0; visibility: hidden; }
+:root[data-page='home'] { --top: calc(var(--bar) + max(32px, 1.9rem)); } :root:not([data-page='home']) .progress { height: 0; opacity: 0; visibility: hidden; }
 [data-ready] .progress { transition: height .24s var(--ease), opacity .2s, visibility .24s; }
-.progress { height: 31px; overflow: clip; max-width: 1240px; margin: 0 auto; padding: 0 var(--right) 0 var(--left); display: flex; align-items: center; gap: 16px; }
+.progress { height: max(31px, calc(1.9rem - 1px)); overflow: clip; max-width: 1240px; margin: 0 auto; padding: 0 var(--right) 0 var(--left); display: flex; align-items: center; gap: 16px; }
 .progress-bars { flex: 1; min-width: 0; height: 100%; display: flex; gap: 4px; }
 .progress a { flex: var(--share) 1 0; min-width: 10px; display: flex; align-items: center; border-radius: 6px; }
 .progress a > span { display: block; width: 100%; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--ink) 11%, transparent); overflow: hidden; transition: height .16s var(--ease); }
@@ -307,7 +307,7 @@ input.blank.ok, .num-box.ok input { border-color: var(--good); background: var(-
 /* Boxes in a table: the sign hangs before the box and the unit after it, in room kept free in the whole column, and the right answer goes under it. Nothing moves a box.
    A last column of boxes is as narrow as they are, so it also lines up with the table above or below */
 .layout table:where(:has(td:last-child .num-box)) :is(th, td):last-child { width: 1px; padding-inline-end: 0; }
-.layout td .num-box { display: flex; width: fit-content; position: relative; } .layout td .num-box > span { position: absolute; white-space: nowrap; } .layout td .pre { right: calc(100% + 7px); } .layout td .unit { left: calc(100% + 7px); }
+.layout td .num-box { display: flex; width: fit-content; position: relative; } .layout td .num-box > span { position: absolute; white-space: nowrap; } .layout td .num-box { direction: ltr; } .layout td .pre { right: calc(100% + 7px); } .layout td .unit { left: calc(100% + 7px); }
 .layout table .has-pre.has-pre.has-pre { padding-left: calc(var(--pre) * .62em + 7px); } .layout table .has-unit.has-unit.has-unit { padding-right: calc(var(--unit) * .62em + 7px); }
 .layout td .fix { display: block; width: 0; min-width: 100%; margin: 3px 0 0; }
 .feedback:not(:empty) { margin-top: 18px; display: grid; gap: 12px; } .verdict { display: flex; align-items: center; gap: 7px; color: var(--good); } .q.wrong .verdict { color: var(--bad); }
@@ -445,7 +445,7 @@ dialog.box[open], dialog.box[open]::backdrop { opacity: 1; } dialog.box[open] { 
 
 /* ---------- sizes ----------
    In em, so larger text in the browser's settings gets the layout for a narrower screen. roomy() in util.js is the same as the first one. */
-@media (min-width: 73.75em) { .ai-open { padding-right: var(--ai); } .ai-open .desk { right: var(--ai); } .ai-open .top { margin-right: calc(-1 * var(--ai)); padding-right: var(--ai); } /* the bar goes on under the panel, so its line never gets shorter at once */ .ai-open .search-btn :is(span, kbd) { display: none; } }
+@media (min-width: 73.75em) { .ai-open .toast { right: var(--ai); } .ai-open { padding-right: var(--ai); } .ai-open .desk { right: var(--ai); } .ai-open .top { margin-right: calc(-1 * var(--ai)); padding-right: var(--ai); } /* the bar goes on under the panel, so its line never gets shorter at once */ .ai-open .search-btn :is(span, kbd) { display: none; } }
 @media (min-width: 73.75em) and (max-width: 97.5em) { .ai-open .reader { grid-template-columns: minmax(0, 720px); justify-content: center; } .ai-open .side { display: none; } .ai-open .toc-mobile { display: block; } }
 /* the notes, the same sizes as in notepad.js: with room for both, the page moves over and nothing of it is covered */
 @media (min-width: 47.5625em) and (min-height: 30em) { .notes-open .toast { right: var(--pad-w); } .notes-open { padding-right: var(--pad-w); } .notes-open .top { margin-right: calc(-1 * var(--pad-w)); } .pad { top: calc(var(--top) + 1px); } .keyboard .pad { padding-top: 0; }
@@ -456,12 +456,12 @@ dialog.box[open], dialog.box[open]::backdrop { opacity: 1; } dialog.box[open] { 
 /* little room beside the pages: the word Final, the funnel and some space go first, so the filter can always say what it shows */
 @media (min-width: 47.5625em) and (max-width: 60em) { .bar:has(.filter) :is(.brand span, .filter > .select-btn > .i-filter) { display: none; } .bar:has(.filter) .brand { margin-right: 0; } .bar:has(.filter) .nav a { padding-inline: 4px 5px; } .bar:has(.filter) .select-btn { gap: 6px; padding-inline: 8px 7px; font-size: .9375rem; } }
 @media (min-width: 73.75em) and (max-width: 86em) { .ai-open .bar:has(.filter) :is(.brand span, .filter > .select-btn > .i-filter) { display: none; } .ai-open .bar:has(.filter) .brand { margin-right: 0; } .ai-open .bar:has(.filter) .nav a { padding-inline: 3px; } .ai-open .bar:has(.filter) .select-btn { gap: 6px; padding-inline: 8px 7px; font-size: .9375rem; } }
-@media (max-width: 28em) { .bar:has(.filter) { gap: 4px; } .bar:has(.filter) .brand span { display: none; } .bar:has(.filter) .brand { margin-right: 0; } .filter > .select-btn { gap: 6px; padding-inline: 9px 8px; font-size: .9375rem; } }
-@media (max-width: 22.5em) { .filter > .select-btn { gap: 2px; padding-inline: 6px 4px; font-size: .875rem; } .filter > .select-btn > .i-filter { display: none; } }
+@media (max-width: 30em) { .bar:has(.filter) { gap: 4px; } .bar:has(.filter) .brand span { display: none; } .bar:has(.filter) .brand { margin-right: 0; } .filter > .select-btn { gap: 6px; padding-inline: 9px 8px; font-size: .9375rem; } }
+@media (max-width: 24.25em) { .filter > .select-btn { gap: 2px; padding-inline: 6px 4px; font-size: .875rem; } .filter > .select-btn > .i-filter { display: none; } }
 @media (max-width: 62.5em) { .reader { grid-template-columns: minmax(0, 720px); justify-content: center; } .side { display: none; } .toc-mobile { display: block; } }
 .toc-mobile { margin-bottom: 26px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--sheet); } .toc-mobile > .dis-btn { padding: 9px 14px; min-height: 46px; font-weight: 600; line-height: 1.3; } .toc-mobile > .dis-body .toc { padding: 4px 6px 8px; border-top: 1px solid var(--line); max-height: 60svh; overflow: auto; }
 @media (max-width: 47.5em) {
-  :root { --bar: 54px; --pad: 16px; --tabs: calc(57px + var(--low)); }
+  :root { --bar: max(54px, 3.2rem); --pad: 16px; --tabs: calc(57px + var(--low)); }
   body { padding-bottom: var(--tabs); }
   .top { background: var(--bg); backdrop-filter: none; } /* solid, so Safari joins it to the clock area instead of blurring the page there */
   .bar { padding-right: max(8px, env(safe-area-inset-right)); } .nav, .ask-btn { display: none; }
@@ -488,7 +488,7 @@ dialog.box[open], dialog.box[open]::backdrop { opacity: 1; } dialog.box[open] { 
   table:not(.heat, .two, .fit):has(tr > :nth-child(3)) td:not(:first-child)[data-label]:not([data-label=''])::before { content: attr(data-label); display: block; font-size: .9375rem; color: var(--muted); margin-top: 4px; }
   .layout table:not(.fit):has(tr > :nth-child(3)) td { display: flex !important; justify-content: space-between; align-items: center; } .layout table:not(.fit):has(tr > :nth-child(3)) td::before { margin: 0 !important; } .layout table:not(.fit):has(tr > :nth-child(3)) td:empty { display: none !important; } th.n, td.n { width: 5em; }
   .layout table:not(.fit):has(tr > :nth-child(3)) td { width: auto !important; padding-inline: 0 !important; } .layout table:not(.fit):has(tr > :nth-child(3)) td:has(.num-box) { display: grid !important; grid-template-columns: minmax(0, 1fr) auto; } .layout td > :is(.num-box, .fix) { grid-column: 2; }
-  .layout.units table:has(tr > :nth-child(3)) .num-box { margin-inline-end: calc(var(--unit) * .62em + 7px); }
+  .layout.units table:has(tr > :nth-child(3)) .num-box { margin-right: calc(var(--unit) * .62em + 7px); }
 }
 @container (max-width: 17rem) {
   :is(th, td) { padding-inline-end: 8px; } :is(th, td):last-child { padding-inline-end: 0; } th { font-size: .875em; overflow-wrap: break-word; }        /* the words of a heading stay whole */
@@ -514,6 +514,7 @@ dialog.box[open], dialog.box[open]::backdrop { opacity: 1; } dialog.box[open] { 
   .btn:not(.ghost), .send, .chapter-n, .segmented .pill, .nav-mark, .progress a > span > span, .switch[aria-checked='true'] .track, .dots .on, .option[aria-pressed='true'] .letter, [aria-checked='true'] > .tick, [aria-checked='mixed'] > .tick, [aria-pressed='true'] > .tick { forced-color-adjust: none; background: Highlight !important; color: HighlightText !important; }
   .segmented [aria-checked='true'], .segmented [aria-checked='true'] .count { forced-color-adjust: none; color: HighlightText; } mark { background: Mark !important; color: MarkText !important; }
   .track { forced-color-adjust: none; background: Canvas; } .thumb { background: CanvasText; } .switch[aria-checked='true'] .thumb { background: HighlightText !important; }
+  .exam-bar, .toast, .selbar, .thumb button { background: Canvas; color: CanvasText; border: 1px solid CanvasText; } .clock.late { color: CanvasText; }
   .option.correct { outline: 3px solid CanvasText; } .option.mistake, .dots .no { border-style: dashed; } .finder li[aria-selected='true'], .menu .on { outline: 2px solid Highlight; outline-offset: -2px; } .toc [aria-current] { text-decoration: underline; }
   .leaf, .wet, .blob, .dot { forced-color-adjust: none; } .dot[aria-checked='true']::after { border-color: Highlight; }
   .sheet.cover :is(li, .cell):not(.shown) { forced-color-adjust: none; border: 1px solid CanvasText; } .sheet.cover :is(li, .cell):not(.shown) *:not(.eq-name, .eq-name *) { forced-color-adjust: none; color: transparent; }
@@ -526,7 +527,8 @@ main .written { display: none; }
   .skip, .top, .tabbar, .ask-btn, .pad-btn, .ai, .pad, .scrim, .selbar, .toast, .lead, .side, .toc-mobile, .quick, .sheet-tools, .segmented, .setup, .dots, .row, .first-tip, .back, .like, .exam-bar, .topic-foot, .copy, main .btn, .tickbox { display: none !important; }
   *, ::before, ::after { transition: none !important; animation: none !important; }
   html, body { background: #fff; } body { padding: 0 !important; font-size: 10.5pt; } main { max-width: none; padding: 0; } .reader { display: block; } .topic { max-width: none; }
-  mark { -webkit-print-color-adjust: exact; print-color-adjust: exact; } .code:not(.blanks), .code i, .codehead { background: none; color: #16181d; } .code:not(.blanks) { border: 1px solid #bbb; } .code pre { white-space: pre-wrap; }
+  mark, .asked { -webkit-print-color-adjust: exact; print-color-adjust: exact; } .slot { background: none; color: inherit; border: 1px solid #16181d; } /* most browsers print no backgrounds, and white letters on white can't be read */
+  .code:not(.blanks), .code i, .codehead { background: none; color: #16181d; } .code:not(.blanks) { border: 1px solid #bbb; } .code pre { white-space: pre-wrap; }
   html:has(.desk) { overflow: visible; } body:has(.desk) > :not(.desk) { display: none !important; } .desk, .desk-in, .desk-scroll { position: static; display: block; height: auto; overflow: visible; container: none; } .desk-in > :not(.desk-paper), .wet { display: none !important; } .desk .leaves { --w: 100vw !important; width: 100%; padding: 0; gap: 0; transform: none !important; } .desk .leaf { box-shadow: none; break-after: page; }
   .sheet section > h2 { margin-top: 16px; } .sheet-topic { padding: 6px 0; } .sheet.cover :is(li, .cell) { color: inherit; background: none; } .q, .code, .formula, figure, tr, .topics li { break-inside: avoid; } h1, h2, h3 { break-after: avoid; }
 }

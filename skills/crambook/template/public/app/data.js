@@ -36,8 +36,10 @@ let group = groupOf(store.get('named', ''));
 /** The group that is chosen, or null for the whole course. */
 export const narrowed = () => group;
 export const within = id => !group || Object.hasOwn(group.topics, id);
-export function narrow(id) { const to = groupOf(id); store.set('named', to ? to.id : ''); if (to !== group) { group = to; dispatchEvent(new Event('narrow')); } }
-addEventListener('storage', e => { if (e.key === `${course.id}.named`) narrow(store.get('named', '')); });
+const choose = to => { if (to !== group) { group = to; dispatchEvent(new Event('narrow')); } };
+export function narrow(id) { const to = groupOf(id); store.set('named', to ? to.id : ''); choose(to); }
+// from another tab. It is not written again: a tab that was opened before the group existed would take it away from all the others
+addEventListener('storage', e => { if (e.key === `${course.id}.named`) choose(groupOf(store.get('named', ''))); });
 /** Where the instructor named a topic: the last group that has it, since that is the narrowest one. */
 export const saidOf = id => { const g = named.findLast(x => Object.hasOwn(x.topics, id)); return g && `${g.said}: “${g.topics[id]}”`; };
 
@@ -56,7 +58,8 @@ for (const q of questions) {
 }
 for (const list of askedIn.values()) list.sort((a, b) => course.papers.findIndex(p => p.id === a.paper) - course.papers.findIndex(p => p.id === b.paper));
 export const totalMarks = [...marksOf.values()].reduce((a, b) => a + b, 0);
-export const round = n => Math.round(n * 2) / 2;
+/** An average is shown in halves, the marks of a single paper as they are printed. */
+export const round = n => (complete.length > 1 ? Math.round(n * 2) / 2 : exact(n));
 /** The marks for a part of a question: in halves, or in quarters when the question itself is worth 1.25 or 0.5. Never more than there are. */
 export const earned = (share, marks) => { const step = marks >= 1 && Number.isInteger(marks * 2) ? 2 : 4; return share >= 0.99 ? marks : Math.min(marks, Math.round(share * marks * step) / step); };
 export const exact = n => Math.round(n * 100) / 100;
@@ -89,7 +92,10 @@ export function record(q, ok) {
   changed();
 }
 export const lastAnswer = id => answers[id];
-export const mistakeList = () => Object.entries(mistakes).map(([id, q]) => questionOf.get(id) || (q === 1 ? null : q)).filter(q => q && within(q.topic));
+/** Is this a word of the course, such as "interval"? Then typing it for "internal" is a wrong answer and no spelling mistake. */
+let words = null;
+export const isTerm = w => (words ||= new Set(topics.flatMap(t => plain([t.title, t.sum, t.body, ...t.keys, ...(t.terms || []).flat()].join(' ')).toLowerCase().match(/\p{L}{5,}/gu) || []))).has(w);
+export const mistakeList = () => Object.entries(mistakes).map(([id, q]) => questionOf.get(id) || (q === 1 ? null : q)).filter(q => q && Object.hasOwn(TYPE_NAMES, q.type) && within(q.topic));
 /** Topics the student gets wrong, worst first. */
 export function weakTopics() {
   const by = {};
@@ -101,5 +107,5 @@ export function weakTopics() {
 export const cards = topics.flatMap(t => (t.terms || []).map(([term, meaning]) => ({ id: `${t.id}:${plain(term.replace(/<\/?sup>/g, ''))}`, term, meaning, topic: t.id })));
 const WAIT = [0, 10 * 60e3, 4 * 3600e3, 20 * 3600e3];
 export const cardBox = id => boxes[id]?.box || 0;
-export const isDue = id => !boxes[id] || Date.now() >= boxes[id].at + WAIT[boxes[id].box];
+export const isDue = id => !boxes[id] || Date.now() < boxes[id].at || Date.now() >= boxes[id].at + (WAIT[boxes[id].box] || 0);          // the first one: the clock of the computer was set back
 export function rateCard(id, knew) { read(); boxes[id] = { box: knew ? Math.min(3, cardBox(id) + 1) : 0, at: Date.now() }; keep('cards', boxes); changed(); }

@@ -107,6 +107,7 @@ test('units in Arabic count like the others, and what is not finished is not an 
 test('a note that was changed in two tabs keeps the words of both', () => {
   for (const [was, mine, theirs, want] of [['ABC', '1ABC3', 'AB2C', '1AB2C3'], ['', 'x', 'y', 'x\ny'], ['one two three', 'one two three four', 'zero one two three', 'zero one two three four'], ['one two three', 'one 2 three', 'one two 3', 'one 2 3'],
     ['a cat', 'a dog', 'a cow', 'a dog\ncow'], ['a b c', 'a c', 'a b c d', 'a c d'], ['same', 'same x', 'same x', 'same x'], ['l1\nl2\nl3', 'l1\nl2 more\nl3', 'l1\nl2\nl3\nl4', 'l1\nl2 more\nl3\nl4'], ['سلام', 'سلام عليكم', 'يا سلام', 'يا سلام عليكم']]) assert.equal(merged(was, mine, theirs), want);
+  assert.equal(merged('😀', 'a😀', '😀b'), 'a😀b'); const long = 'a'.repeat(3000); assert.equal(merged(long, `X${long}Y`, `${'a'.repeat(1500)}Z${'a'.repeat(1500)}`).length, 3003);
 });
 
 test('a sum with units, percent signs or something missing is worked out as it was meant', () => {

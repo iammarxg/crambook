@@ -176,9 +176,15 @@ code, kbd { font-family: var(--mono); font-size: .92em; }
 .search-btn kbd { margin-left: 14px; font-size: .8125rem; padding: 1px 6px; border-radius: 5px; background: var(--well); } .search-btn kbd::after { content: attr(data-keys); }
 .theme .i { grid-area: 1 / 1; transition: transform .35s var(--ease), opacity .2s; }
 [data-theme='light'] .theme .i-sun, [data-theme='dark'] .theme .i-moon { opacity: 0; transform: rotate(-70deg) scale(.6); }
-:is(.ask-btn, .pad-btn) { position: fixed; z-index: 29; right: max(24px, env(safe-area-inset-right)); bottom: calc(24px + var(--low)); min-height: 50px; padding: 8px 20px 8px 16px; border-radius: 15px; font-size: 1.0625rem; box-shadow: var(--shadow); transition: background-color .15s, border-color .15s, opacity .2s, transform .24s var(--ease), display .24s allow-discrete; }
-body:has(.ask-btn) .pad-btn { bottom: calc(86px + var(--low)); }
+.ask-btn { position: fixed; z-index: 29; right: max(24px, env(safe-area-inset-right)); bottom: calc(24px + var(--low)); min-height: 50px; padding: 8px 20px 8px 16px; border-radius: 15px; font-size: 1.0625rem; box-shadow: var(--shadow); transition: background-color .15s, border-color .15s, opacity .2s, transform .24s var(--ease), display .24s allow-discrete; }
+/* the notes: a tab at the edge. Narrow, so that it stays beside the text, and with its word where there is room next to the page */
+.pad-btn { position: fixed; z-index: 28; right: 0; top: 38%; min-width: calc(36px + env(safe-area-inset-right)); display: flex; justify-content: flex-end; transition: opacity .2s, transform .24s var(--ease), display .24s allow-discrete; }
+.pad-tab { position: relative; display: grid; justify-items: center; gap: 8px; width: calc(22px + env(safe-area-inset-right)); padding: 16px calc(2px + env(safe-area-inset-right)) 16px 2px; border: 1px solid var(--line-strong); border-right: 0; border-radius: 10px 0 0 10px; background: var(--sheet); color: var(--ink); font-size: .9375rem; font-weight: 600; box-shadow: var(--shadow); transition: border-color .15s, background-color .15s; }
+.pad-tab .i { color: var(--pen); } .pad-word { display: none; writing-mode: vertical-rl; } @media (hover: hover) { .pad-btn:hover .pad-tab { border-color: var(--pen); background: var(--pen-soft); } }
+.pad-tab::after { content: ''; position: absolute; left: -4px; top: 8px; width: 9px; height: 9px; border-radius: 50%; background: var(--pen); box-shadow: 0 0 0 2px var(--bg); transform: scale(0); transition: transform .2s var(--ease); } .has-note .pad-tab::after { transform: none; }
+@media (min-width: 80em) { .pad-tab { width: calc(35px + env(safe-area-inset-right)); padding: 14px calc(6px + env(safe-area-inset-right)) 14px 7px; border-radius: 12px 0 0 12px; } .pad-word { display: block; } }
 :is(.ai-open, .notes-open) :is(.ask-btn, .pad-btn) { display: none; opacity: 0; transform: translateY(10px) scale(.96); } @starting-style { body:not(.ai-open, .notes-open) :is(.ask-btn, .pad-btn) { opacity: 0; transform: translateY(10px) scale(.96); } } :root:not([data-ready]) :is(.ask-btn, .pad-btn) { transition: none; }
+body:is(.ai-open, .notes-open) .pad-btn { transform: translateX(100%); } @starting-style { body:not(.ai-open, .notes-open) .pad-btn { transform: translateX(100%); } }
 /* progress under the menu, on the home page: each chapter is as wide as its marks */
 :root[data-page='home'] { --top: calc(var(--bar) + max(32px, 1.9rem)); } :root:not([data-page='home']) .progress { height: 0; opacity: 0; visibility: hidden; }
 [data-ready] .progress { transition: height .24s var(--ease), opacity .2s, visibility .24s; }
@@ -466,7 +472,7 @@ dialog.box[open], dialog.box[open]::backdrop { opacity: 1; } dialog.box[open] { 
   .top { background: var(--bg); backdrop-filter: none; } /* solid, so Safari joins it to the clock area instead of blurring the page there */
   .bar { padding-right: max(8px, env(safe-area-inset-right)); } .nav, .ask-btn { display: none; }
   main { padding-top: 26px; padding-bottom: 76px; }
-  body:has(.ask-btn) .pad-btn, .pad-btn { right: max(12px, env(safe-area-inset-right)); bottom: calc(var(--tabs) + 12px); width: 48px; min-height: 48px; padding: 0; border-radius: 50%; } .pad-btn span { display: none; }
+  .pad-btn { top: auto; bottom: calc(var(--tabs) + 22px); }
   .tabbar { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; height: var(--tabs); display: flex; padding: 0 max(4px, env(safe-area-inset-right)) var(--low) max(4px, env(safe-area-inset-left)); background: var(--sheet); border-top: 1px solid var(--line); } .tabbar .nav-mark { top: -1px; bottom: auto; border-radius: 0 0 3px 3px; } .tabbar > :not(.nav-mark) { flex: 1; min-width: 0; display: grid; justify-items: center; align-content: center; gap: 3px; color: var(--muted); text-decoration: none; font-size: min(.8125rem, 4.1vw); font-weight: 600; line-height: 1.2; transition: color .15s; } .tabbar [aria-current] { color: var(--pen); }
   .progress { gap: 12px; }
   .home-go .btn { flex: 1 1 100%; } .home-topics { margin-top: 40px; } .chapter-head { padding: 16px 14px 14px; gap: 2px 12px; } .topics li { padding-inline: 12px 14px; } .topics .tickbox { margin-inline-end: 4px; align-self: start; } .topics a { flex-wrap: wrap; } .topic-line { flex: 1 1 100%; } .topic-tags { display: flex; gap: 14px; } .strip-said { font-size: 1.0625rem; }

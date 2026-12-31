@@ -34,8 +34,8 @@ $('#top').append(h('div.bar',
   themeBtn));
 // always at the bottom right: floating on a computer, the last button of the tab bar on a phone
 if (ai.mode !== 'off') $('#tabbar').after(h('button.btn.ask-btn', { 'data-ai-toggle': '', 'aria-expanded': 'false', 'aria-controls': 'ai', onclick: toggleAI }, icon('spark', 20), h('span', 'Ask AI')));
-// the notes button stands above it. On a phone it is a small round one above the tab bar
-$('#tabbar').after(h('button.btn.pad-btn', { 'data-notes-toggle': '', 'aria-label': 'Notes', 'aria-expanded': 'false', 'aria-controls': 'pad', onclick: togglePad }, icon('pen', 20), h('span', 'Notes')));
+// the notes are a tab at the edge, where their panel comes from. The button is wider than what is seen of it, so a finger hits it
+$('#tabbar').after(h('button.pad-btn', { 'data-notes-toggle': '', 'aria-label': 'Notes', 'aria-expanded': 'false', 'aria-controls': 'pad', title: 'Notes', onclick: togglePad }, h('span.pad-tab', icon('pen', 18), h('span.pad-word', 'Notes'))));
 // progress, under the menu on the home page: each chapter is as wide as its past-paper marks and fills up as you learn it
 const count = list => totalMarks ? [learnedMarks(list), list.reduce((sum, t) => sum + marksOf.get(t.id), 0)] : [list.filter(t => isLearned(t.id)).length, list.length];
 const unit = totalMarks ? 'marks' : 'topics', soFarNumber = h('b'), soFarRest = h('span'), soFar = h('span.progress-n', soFarNumber, soFarRest);

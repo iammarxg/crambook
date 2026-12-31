@@ -262,6 +262,13 @@ async def main():
             c2 = await context(engine, name, 390, 800); q = await c2.new_page(); await go(q, topics[0]); await q.locator('[data-notes-toggle]:visible').first.click(); await nap(q, 400)
             await q.fill('.pad textarea', '\n'.join(f'line {i}' for i in range(1, 25))); await q.evaluate("(() => { const t = document.querySelector('.pad textarea'); t.blur(); document.querySelector('.pad-body').scrollTop = 60; t.focus({ preventScroll: true }); t.setSelectionRange(t.value.length, t.value.length); })()"); await nap(q, 200); await q.set_viewport_size({'width': 390, 'height': 440}); await nap(q, 400)
             low = await q.evaluate("(() => { const b = document.querySelector('.pad-body'), t = document.querySelector('.pad textarea'); return 12 + 24 * parseFloat(getComputedStyle(t).lineHeight) - b.scrollTop - b.clientHeight; })()"); test(low < 4, 'the keyboard hides the line of the note that is being written', f'{name}: {low} px below the box'); await c2.close()
+            # the tab at the edge: a dot when there is a note, and it stays beside the text at every width
+            c3 = await context(engine, name); q = await c3.new_page(); await go(q, topics[0]); dot = "document.querySelector('.pad-btn').classList.contains('has-note')"; test(not await q.evaluate(dot), 'the notes button shows a note where there is none', name)
+            await q.click('.pad-btn'); await nap(q, 350); await q.fill('.pad textarea', 'x'); await q.click('.pad [aria-label="Close the notes"]'); await nap(q, 350); test(await q.evaluate(dot), 'the notes button does not show that there is a note', name)
+            for w in (1440, 1280, 1000, 768, 390, 320):
+                await q.set_viewport_size({'width': w, 'height': 800}); await nap(q, 150); over = await q.evaluate("""() => { const tab = document.querySelector('.pad-tab').getBoundingClientRect(); let most = 0; for (const e of document.querySelectorAll('main p, main h1, main li')) { const r = document.createRange(); r.selectNodeContents(e); for (const b of r.getClientRects()) most = Math.max(most, b.right); } return [Math.round(most - tab.left), Math.round(innerWidth - tab.right)]; }""")
+                test(over[0] <= 8 and over[1] >= 0, 'the notes button lies on the text', f'{name}, {w} wide: {over[0]} px')
+            await c3.close()
             if has_ai:
                 await p.click('.ask-btn'); await nap(p, 300); test(not await p.locator('.pad-btn').is_visible(), 'the notes button lies on the AI panel', name)
                 await p.click('.ai-head [aria-label=Close]'); await nap(p, 300)

@@ -39,6 +39,9 @@ const put = (k, e) => failed(store.set('pad.' + k, e.text || e.drawn ? { ...e, a
 /** Is there something in the note of this page? */
 export const hasNote = k => { const e = entry(k); return !!(e.text || e.drawn); };
 
+/** A dot on the button says that there is a note for this page. */
+function mark() { const b = document.querySelector('.pad-btn'), has = hasNote(place().key); if (!b) return; b.classList.toggle('has-note', has); b.setAttribute('aria-label', has ? 'Notes, there is one for this page' : 'Notes'); }
+
 /** Two tabs changed the same words: both changes stay. */
 function merged(was, mine, theirs) {
   if (theirs === was || theirs === mine) return mine; if (mine === was) return theirs;
@@ -56,7 +59,7 @@ const save = () => { clearTimeout(timer); timer = setTimeout(writeText, 250); },
 
 /** Puts a change into the lines that are saved. Doing it twice does no harm. */
 const apply = it => items => { const gone = new Set(it.gone), there = new Set(items.map(l => l.n)); return [...items.filter(l => !gone.has(l.n)), ...it.add.filter(l => !there.has(l.n))]; };
-const store1 = it => notes.alter('note:' + it.key, apply(it)).then(({ ok, items }) => { const was = entry(it.key); put(it.key, { ...was, drawn: items.length, wrap: items.length ? was.wrap || it.wrap : 0 }); return { ok, items }; });
+const store1 = it => notes.alter('note:' + it.key, apply(it)).then(({ ok, items }) => { const was = entry(it.key); put(it.key, { ...was, drawn: items.length, wrap: items.length ? was.wrap || it.wrap : 0 }); mark(); return { ok, items }; });
 /** Writes what was drawn or rubbed out here, at once: the database can't be written any more when the page closes. */
 function writeInk() {
   const names = new Set(lines.map(l => l.n)), it = { id: name(), key, wrap, add: lines.filter(l => !sent.has(l.n)).map(l => ({ n: l.n, c: l.c, pts: pack(l.pts) })), gone: [...sent].filter(n => !names.has(n)) };
@@ -97,7 +100,7 @@ function read() {
 }
 /** Shows the note of the page the student is on. */
 export function turnNote() {
-  if (!panel.open) return;
+  mark(); if (!panel.open) return;
   const at = place(); about.textContent = at.title; about.dir = rtl(at.title) || 'ltr';
   if (at.key === key) return;
   finish(true); flush(); key = at.key; read(); body.scrollTop = body.scrollLeft = 0;          // not scrollTo(0, 0): Safari on an iPhone ignores it while the panel is only just appearing, and the sheet looked empty
@@ -240,7 +243,7 @@ const el = h('aside.pad', { id: 'pad', 'aria-label': 'Notes' }, grip,
   h('div.pad-tools', tools, dots, h('div.pad-steps', undoBtn, h('button.icon-btn', { 'aria-label': 'Clear the note', title: 'Clear the note', onclick: clear }, icon('trash')))),
   h('div.pad-row', about, h('div.pad-zoom', out, level, into)), body);
 document.body.insertBefore(el, $('#scrim'));
-const panel = sidePanel(el, 'notes', { fits: beside, closed: () => { finish(true); flush(); } });
+const panel = sidePanel(el, 'notes', { fits: beside, closed: () => { finish(true); flush(); mark(); } });
 el.addEventListener('keydown', e => { if ((tool !== 'type' || (!area.value && past.at(-1)?.text)) && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); } });
 paper.dataset.tool = tool; dots.classList.add('off'); paintZoom(); paintWidth();
 

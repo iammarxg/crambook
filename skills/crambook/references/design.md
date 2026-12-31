@@ -138,6 +138,7 @@ A real paper to write on (`desk.js`, with the drawing itself in `ink.js`). It co
 
 A panel beside the page to type and draw on while reading (`notepad.js`; the place it slides into, shared with Ask AI, is `side.js`: only one of the two is open). Each topic has its own note, all other pages share one.
 
+- **Its button is a tab at the right edge**, where the panel comes from: 22px with only the pen, 35px with the word from 80em on, where there is room beside the page. What can be pressed is 36px wide. A dot says that this page has a note. It never lies on text.
 - **The page makes room** from 47.5em on, earlier than for Ask AI, because notes are written while reading. Below that the panel covers the page, which is `inert` then. Its left edge can be dragged, also with the arrow keys.
 - **One sheet for both:** the text is a `textarea`, the drawing an SVG on top of it with the same size and zoom. The words never wrap differently once something is drawn (`wrap`), or a circle would end up around another word.
 - The four pen colours are variables of their own, so a note written in light mode can be read in dark mode.

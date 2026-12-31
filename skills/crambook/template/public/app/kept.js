@@ -40,8 +40,9 @@ export const notes = (() => {
     const from = at(), lost = copies.filter(c => c.at > from && raw(c.key) !== c.raw), last = Math.max(0, ...copies.map(c => c.at));
     if (lost.length) {
       for (const c of [...lost, ...lost]) try { if (c.raw === null) localStorage.removeItem(name + c.key); else localStorage.setItem(name + c.key, c.raw); } catch { /* full: again when the others are in place */ }
-      try { localStorage.setItem(name + AT, last); } catch { /* full */ } if (at() === last) return location.reload();
     }
+    if (last > from) try { localStorage.setItem(name + AT, last); } catch { /* full */ }          // also when only the time was lost, or the next change would look older than its copy
+    if (lost.length && at() === last) return location.reload();
     const had = new Map(copies.map(c => [c.key, c.raw])); for (const k of new Set([...had.keys(), ...Object.keys(localStorage).filter(k => k.startsWith(name)).map(k => k.slice(name.length))])) if (own(k) && had.get(k) !== raw(k)) waiting.add(k);
     ready = true; put();
   }).catch(() => { /* no database here: then there is only the one copy */ });

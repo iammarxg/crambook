@@ -221,7 +221,7 @@ for (const type of ['touchstart', 'touchmove']) ink.addEventListener(type, e => 
 
 /* ---------- the panel ---------- */
 const dots = h('div.dots-row', { role: 'radiogroup', 'aria-label': 'Colour' }, Object.entries(COLORS).map(([name, token]) => {
-  const label = name[0].toUpperCase() + name.slice(1);
+  const label = name === 'black' ? 'Normal' : name[0].toUpperCase() + name.slice(1);          // it is light in the dark theme
   return h('button.dot', { role: 'radio', 'aria-checked': String(name === color), 'aria-label': label, title: label, 'data-color': name, onclick: () => { color = name; choose('pen'); } }, h('span.blob', { style: `background:var(${token});width:18px;height:18px` }));
 }));
 const tools = segmented({ label: 'Tool', value: tool, options: [['type', 'Type', 'type'], ['pen', 'Pen', 'pen'], ['eraser', 'Eraser', 'eraser']].map(([value, name, ic]) => ({ value, name, label: icon(ic, 21) })), onchange: v => choose(v) });

@@ -7,5 +7,8 @@
   "workers_dev": false,
   "preview_urls": false,
   // public/ is made by "npm run build": the page, the engine and example course it shows, and crambook.zip
-  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/install"] }
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/install", "/tip"] },
+  // what people give back (scripts/share.mjs). Read it with "npm run tips". For the email: the secrets TIP_TO (an address that is verified in the account) and TIP_SALT
+  "kv_namespaces": [{ "binding": "TIPS" }],
+  "send_email": [{ "name": "MAIL" }]
 }

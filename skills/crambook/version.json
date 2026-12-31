@@ -1,7 +1,7 @@
 {
  "version": 9,
  "files": {
-  "SKILL.md": "ed143338258b0332",
+  "SKILL.md": "f174f1efb29d0db1",
   "references/content-format.md": "2472a57b5c3d4243",
   "references/design.md": "18876f40f89ca096",
   "references/example/course/comparisons.js": "d88c0dcced0e5e92",
@@ -37,6 +37,7 @@
   "scripts/material.py": "b63ba32155de35e8",
   "scripts/models.mjs": "9c30bc8dcb7c4937",
   "scripts/papers.py": "801e479d1c60127d",
+  "scripts/share.mjs": "fb1ad7f1e73754e5",
   "scripts/site.mjs": "3203d2b335d34692",
   "scripts/slides.ps1": "cff95e31970781ac",
   "scripts/stand_in.py": "c812286bfa6b9ecf",

@@ -325,6 +325,8 @@ Then ask the real AI one question on the site, and let it mark one written answe
 Tell the user, briefly: how long it took (the clock says it), how to put it online or where the file is, what the papers showed (what repeats),
 which equations you left out, every place where you corrected something, and what you left out because it could not be proven, so they can ask the instructor.
 
+Last of all: did you or the user repair or invent something in this session that other courses could use too? Then “Giving something back”, once.
+
 ## Changing a site later
 
 - **A new past paper or slides:** add to `knowledge/`, `course.papers`, `questions.js`, `exams.js` and, for the real pages, `originals.js`, then do steps 5 and 6 again and deploy. Never change `course.id` or
@@ -335,6 +337,30 @@ which equations you left out, every place where you corrected something, and wha
 - **Another host, another AI, or AI on, off or with other keys:** change `settings.json` (DEPLOY.md explains it), run `node build.mjs`, test and put it online again. A new provider needs a new key. If a model is refused,
   look up today's names with `scripts/models.mjs`, and ask the user which one.
 - **From before `settings.json` existed:** `site.mjs update` makes it from `wrangler.jsonc`. Then delete `"vars"` there.
+- **When it works and is tested**, and other courses could use it too: “Giving something back”, once.
+
+## Giving something back
+
+**Off unless the user says yes.** Crambook is free and gets better when people give back what they improved. Most never think of it, so you do: once, at the very end, after the hand-over (step 7) or after a change that works.
+
+Is there something good? Look at what happened in this session: what the user asked for, suggested or fixed, and what you had to repair in the skill to get on.
+
+| It is worth it | It is not |
+|---|---|
+| A fault in the skill or the engine, and its fix | Something about this course only: its content, colours or wishes |
+| A new feature, page, question type, check or language that other courses would use too | Unfinished, or not tested |
+| An idea of the user that is clear enough to build | A matter of taste. Something Crambook has already |
+
+Nothing? Don't mention it. Something? Run `node <skill>/scripts/share.mjs`. It sends nothing. It says if the user was asked before (after a no, never ask again), and which way is open. Then ask, in your own words and in the user's language, with all of this in it:
+
+> What you just made, [one plain sentence], isn't in Crambook yet. Crambook is free, by a student for students, and it only gets better because people like you give something back. With your yes, the next student who has an exam in two days gets it too, at any university. It costs you nothing: I prepare everything, and you see it before it goes out.
+> You give it under the MIT licence: it stays yours, and anyone may use and change it for anything, also commercially. Nothing about your course, your files or your keys is sent. [Way: "It goes out as a pull request under your GitHub name, so people can see that it was you." or "It goes out without your name. You need no account."]
+
+Options: **Yes, help other students** · **Show me first what is sent** · **No, thanks**
+
+- **Yes:** `node <skill>/scripts/share.mjs yes`. Write the tip (a title, what it is good for, how it works, how you tested it), run `look`, show the user what it prints, and then `send` it, or open the pull request the script describes. Follow AGENTS.md of the repository there: it says what a change has to look like.
+- **No, or no answer:** `node <skill>/scripts/share.mjs no`, one friendly word, and it is over. Don't ask why, and don't ask again.
+- Never while a site is being made, never more than once in a session, and never send anything the user has not seen.
 
 **The look** is paper grey, indigo ink, and a yellow highlighter that only ever means "asked before". All of it, with every size, colour and movement, is in [design.md](references/design.md).
 

@@ -22,7 +22,7 @@ const stop = text => { console.error(text); process.exit(1); };
 /** Nothing about the user, the course or a key may leave this computer. What only shows a folder is made neutral. */
 function clean(name, text) {
   const user = os.userInfo().username, out = text.replaceAll(os.homedir(), '~').replaceAll(os.homedir().replaceAll('\\', '/'), '~').replace(/\b[A-Z]:[\\/](?:[^\s'"`<>|]+[\\/])+/g, '…/');
-  const found = [[/\b(sk-[\w-]{12,}|AIza[\w-]{20,}|gh[pousr]_\w{20,}|xox[bp]-[\w-]+|Bearer\s+[\w.-]{20,})/, 'a key'], [/[\w.+-]+@(?!example\.|2x|media)[\w-]+\.[a-z]{2,}/i, 'an email address'], [/\b\d{7,10}\b(?=.*\b(student|id|رقم)\b)/i, 'a student number'], [/[\w-]+\.workers\.dev/, 'an address with an account name']].filter(([r]) => r.test(out)).map(([, what]) => what);
+  const found = [[/\b(sk-[\w-]{12,}|AIza[\w-]{20,}|gh[pousr]_\w{20,}|xox[bp]-[\w-]+|Bearer\s+[\w.-]{20,})/, 'a key'], [/[\w.+-]+@(?!example\.|2x|media)[\w-]+\.[a-z]{2,}/i, 'an email address'], [/\b(student|matric\w*|university|id|no|number)\b[^\n\d]{0,25}\d{6,12}\b|\b\d{6,12}\b[^\n\d]{0,25}\b(student|matric\w*|id)\b|(رقم|الرقم)[^\n\d]{0,25}\d{6,12}/i, 'a student number'], [/[\w-]+\.workers\.dev/, 'an address with an account name']].filter(([r]) => r.test(out)).map(([, what]) => what);
   if (user.length > 3 && new RegExp(`\\b${user.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(out)) found.push('your user name');
   if (found.length) stop(`Not sent. ${name} contains ${found.join(' and ')}. Take it out first.`);
   return out;
@@ -34,7 +34,9 @@ async function parcel() {
     const full = path.resolve(f), name = path.relative(skill, full).replaceAll('\\', '/'); if (name.startsWith('..') || path.isAbsolute(name)) stop(`${f} is not a file of the skill. Only those are sent: never a course, its slides or a site.`);
     if (/(^|\/)(knowledge|course|papers)\/(?!sample)|\.env|\.dev\.vars/.test(name) && !name.startsWith('references/example/')) stop(`${name} belongs to a course. Only files of the skill itself are sent.`); if (!existsSync(full)) stop(`${f} does not exist.`); changed.push({ name, text: clean(name, await readFile(full, 'utf8')) });
   }
-  const all = { title: title.slice(0, 120), text, files: changed, version: own.version, licence: 'MIT', agreed: true }; if (JSON.stringify(all).length > MOST) stop('This is too large for a tip. Send only the files that matter, or open a pull request.'); return all;
+  // the same limits as the server (site/worker/index.js), or a part of it would be lost on the way
+  if (title.length > 120) stop('The title, the first line of the tip, has more than 120 letters. Make it shorter.'); if (text.length > 20_000) stop('The text of the tip has more than 20,000 letters. Make it shorter, or open a pull request.'); if (changed.length > 20) stop('More than 20 files are too many for a tip. Send only those that matter, or open a pull request.');
+  const all = { title, text, files: changed, version: own.version, licence: 'MIT', agreed: true }; if (Buffer.byteLength(JSON.stringify(all)) > MOST) stop('This is too large for a tip. Send only the files that matter, or open a pull request.'); return all;
 }
 
 if (action === 'yes' || action === 'no') {
@@ -50,7 +52,7 @@ if (action === 'yes' || action === 'no') {
 } else if (action === 'look' || action === 'send') {
   if (action === 'send' && choice.share !== 'yes') stop('Not sent. Giving something back is off until the user says yes. Ask first (SKILL.md, “Giving something back”), then: node share.mjs yes');
   const it = await parcel();
-  if (action === 'look') { console.log(`This is everything that would be sent to ${TO}, under the MIT licence:\n\n${it.text}\n${it.files.map(f => `\n--- ${f.name} (the whole file, ${f.text.split('\n').length} lines)`).join('')}\n\nCrambook version ${it.version}. No name, no address, nothing about the course or the site.`); process.exit(0); }
+  if (action === 'look') { console.log(`This is everything that would be sent to ${TO}, under the MIT licence:\n\n${it.text}\n${it.files.map(f => `\n===== ${f.name}, ${f.text.split('\n').length} lines\n${f.text}\n===== end of ${f.name}`).join('\n')}\n\nCrambook version ${it.version}. No name, no address, nothing about the course or the site.`); process.exit(0); }
   const r = await fetch(`${TO}/tip`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(it), signal: AbortSignal.timeout(20_000) }).catch(e => ({ status: 0, why: e.cause?.code || e.message })), said = await r.json?.().catch(() => null);
   if (r.status !== 200 || !said?.id) stop(`It did not arrive (${said?.error || r.why || r.status}). Try once more later, or put it here: https://github.com/${REPO}/issues/new`);
   console.log(`It arrived. Thank you! Its number is ${said.id}.`);

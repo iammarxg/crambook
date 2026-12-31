@@ -3,15 +3,17 @@
 //   /tip       takes an idea or a fix that somebody gives back with scripts/share.mjs. It is kept in TIPS and sent to the owner by email. It is never shown on the website
 // Everything else is a file.
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
-const MOST = 220_000, EACH = 6, DAY = 150;                    // letters in one tip, tips from one network in a day, and from all of them
+const MOST = 220_000, EACH = 6, DAY = 150;                    // bytes in one tip, tips from one network in a day, and from all of them
 const words = (v, most) => (typeof v === 'string' ? v.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim().slice(0, most) : '');
 
 export async function tip(request, env, now = new Date()) {
   if (request.method !== 'POST') return json(405, { error: 'Use POST.' });
   if (!env.TIPS) return json(503, { error: 'Tips are not taken right now.' });
   if (Number(request.headers.get('content-length')) > MOST) return json(413, { error: 'This is too large for a tip.' });
-  const raw = await request.text(); if (raw.length > MOST) return json(413, { error: 'This is too large for a tip.' });
+  const raw = await request.text(); if (new TextEncoder().encode(raw).length > MOST) return json(413, { error: 'This is too large for a tip.' });
   let it; try { it = JSON.parse(raw); } catch { return json(400, { error: 'This could not be read.' }); }
+  // nothing is cut off in silence: somebody would think that all of it arrived
+  if (String(it?.title ?? '').length > 120 || String(it?.text ?? '').length > 20_000 || (Array.isArray(it?.files) && it.files.length > 20)) return json(413, { error: 'This is too large for a tip: at most 120 letters in the title, 20,000 in the text, and 20 files.' });
   const title = words(it?.title, 120), text = words(it?.text, 20_000), files = (Array.isArray(it?.files) ? it.files : []).slice(0, 20).map(f => ({ name: words(f?.name, 200), text: words(f?.text, MOST) })).filter(f => f.name);
   if (title.length < 8 || text.length < 40) return json(400, { error: 'It needs a title and a few sentences.' });
   if (it.agreed !== true || it.licence !== 'MIT') return json(400, { error: 'It is only taken under the MIT licence, after the person said yes.' });

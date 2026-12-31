@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import http from 'node:http';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -33,4 +33,14 @@ test('off until the user says yes, and nothing private is sent', async t => {
   for (const secret of ['key sk-' + 'abcdefghijklmnop1234', 'write to someone@university.edu', 'https://me.workers.dev']) { await write(`# Faster tables\n\n${long}${secret}`); r = await run('send', file); assert.equal(r.code, 1, secret); assert.match(r.said, /Not sent/); }
   await write(`# Faster tables\n\n${long}`); r = await run('send', file, path.join(dir, 'tip.md')); assert.match(r.said, /not a file of the skill/); assert.equal(got.length, 1);
   await run('no'); assert.match((await run()).said, /don't ask/); assert.equal((await run('send', file)).code, 1);
+});
+test('what is shown before sending is all of it, and nothing is cut off in silence', async t => {
+  // in a copy of its own: other tests read the real folder at the same time
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'share-')), extra = path.join(dir, 'skill/scripts/for-a-test.mjs'), mine = path.join(dir, 'skill/scripts/share.mjs'); t.after(() => rm(dir, { recursive: true, force: true })); await cp(script, mine); await cp(path.join(skill, 'version.json'), path.join(dir, 'skill/version.json'));
+  const run = (...a) => new Promise(done => { const p = spawn(process.execPath, [mine, ...a], { env: { ...process.env, CRAMBOOK_HOME: dir, CRAMBOOK_FROM: 'http://127.0.0.1:9' } }); let said = ''; p.stdout.on('data', d => { said += d; }); p.stderr.on('data', d => { said += d; }); p.on('close', code => done({ code, said })); });
+  const file = path.join(dir, 'tip.md'), long = 'It says sooner which table is too wide, and was tested on three courses. '; await writeFile(file, `# Faster tables\n\n${long.repeat(2)}`);
+  await writeFile(extra, 'const shown = "every line of the file";\n'); assert.match((await run('look', file, extra)).said, /every line of the file/);
+  for (const secret of ['// Student ID: 123456789', '// 123456789 is my student id', '// رقم الطالب: 123456789']) { await writeFile(extra, secret); const r = await run('look', file, extra); assert.equal(r.code, 1, secret); assert.match(r.said, /student number/); }
+  await writeFile(file, `# Faster tables\n\n${long.repeat(300)}`); assert.match((await run('look', file)).said, /more than 20,000 letters/); await writeFile(file, `# Faster tables\n\n${'فكرة '.repeat(3900)}`); await writeFile(extra, '// ' + 'ف'.repeat(90_000)); assert.match((await run('look', file, extra)).said, /too large/);
+  for (const more of [{ text: 'x'.repeat(20_001) }, { title: 'x'.repeat(121) }, { files: Array.from({ length: 21 }, (_, i) => ({ name: `f${i}`, text: 'x' })) }, { files: [{ name: 'f', text: 'ف'.repeat(115_000) }] }]) assert.equal((await post({ TIPS: store() }, { ...good, ...more })).status, 413);
 });

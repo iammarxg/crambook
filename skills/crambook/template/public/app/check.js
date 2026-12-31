@@ -54,7 +54,7 @@ export function checkBlank(typed, answer, isCode, known = () => false) {
 /* ---------- numbers ---------- */
 const POWERS = '⁰¹²³⁴⁵⁶⁷⁸⁹', NUMBER = "\\d[\\d.,'’\\s]*|\\.\\d+";
 /** What the box counts in: its unit, or the last brackets of its label, "Cost (SAR k)". */
-const unitOf = part => String(part.unit || String(part.label || '').replace(/<[^>]+>/g, '').match(/\(([^()]+)\)\s*$/)?.[1] || '').trim();
+const unitOf = part => String(part.unit || String(part.label || '').replace(/<[^>]+>/g, '').match(/\(([^()]+)\)\s*$/)?.[1] || '').trim().replace(/^٪$/, '%');
 const says = (unit, words) => new RegExp(`(^|[^a-z])(${words})([^a-z]|$)`, 'i').test(unit);
 /** 10⁻³ and 10**-3 become 10^-3. */
 export const raised = s => s.replace(/\*\*/g, '^').replace(/⁻?[⁰¹²³⁴-⁹]+/g, x => '^' + x.replace(/⁻/, '-').replace(/[⁰¹²³⁴-⁹]/g, d => POWERS.indexOf(d)));
@@ -82,9 +82,9 @@ const short = w => { w = w.toLowerCase(); const one = w.replace(/s$/, ''); retur
 /** What a box counts in, when that is one of these units: "working days" are days, "person-hours/day" are nothing we know. */
 const counts = unit => { unit = rates(latin(unit)); const u = /[/-]|\bper\b/.test(unit.replace(/\w+\/s\b/, '')) ? '' : short(unit.split(/\s+/).pop() || ''); return family(u) ? u : ''; };
 /** Arabic names of units, as the ones the site knows. Whatever isn't here stays a word that nobody reads. */
-const ARABIC = [['(?:مل+ي|ميلي)[ -]?ثاني[ةه]|(?:مل+ي|ميلي)[ -]?ثواني?|م\\.?ث', 'ms'], ['ثاني[ةه]|ثواني?|ثانيتين', 's'], ['دقيق[ةه]|دقائق|دقيقتين', 'min'], ['ساع[ةه]|ساعات|ساعتين', 'h'], ['يوما?ً?|أيام|ايام|يومين', 'days'], ['أسبوعا?ً?|اسبوع|أسابيع|اسابيع|أسبوعين', 'weeks'], ['شهرا?ً?|أشهر|اشهر|شهور|شهرين', 'months'], ['سن[ةه]|سنوات|سنتين|عاما?ً?|أعوام', 'years'],
+const ARABIC = [['ميكرو[ -]?ثاني[ةه]|ميكرو[ -]?ثواني?', 'us'], ['نانو[ -]?ثاني[ةه]|نانو[ -]?ثواني?', 'ns'], ['(?:مل+ي|ميلي)[ -]?ثاني[ةه]|(?:مل+ي|ميلي)[ -]?ثواني?|م\\.?ث', 'ms'], ['ثاني[ةه]|ثواني?|ثانيتين', 's'], ['دقيق[ةه]|دقائق|دقيقتين', 'min'], ['ساع[ةه]|ساعات|ساعتين', 'h'], ['يوما?ً?|أيام|ايام|يومين', 'days'], ['أسبوعا?ً?|اسبوع|أسابيع|اسابيع|أسبوعين', 'weeks'], ['شهرا?ً?|أشهر|اشهر|شهور|شهرين', 'months'], ['سن[ةه]|سنوات|سنتين|عاما?ً?|أعوام', 'years'],
   ['مل+يغرام|مل+غرام|ملغم?|مجم', 'mg'], ['كيلوغرام|كيلوجرام|كيلو|كغم?|كجم', 'kg'], ['غرام|جرام|غم?|جم', 'g'], ['كيلومتر|كم', 'km'], ['سنتيمتر|سم', 'cm'], ['مل+يمتر|مم', 'mm'], ['مترا?ً?|أمتار', 'm'], ['بايت', 'bytes'], ['بت', 'bits']].map(([names, unit]) => [new RegExp(`(?<!\\p{L})(?:${names})(?!\\p{L})`, 'gu'), ` ${unit} `]);
-const latin = s => (/[\u0600-\u06ff]/.test(s) ? ARABIC.reduce((all, [names, unit]) => all.replace(names, unit), s).trim() : s);
+const latin = s => (/[\u0600-\u06ff]/.test(s) ? ARABIC.reduce((all, [names, unit]) => all.replace(names, unit), s.replace(/[\u064b-\u0652\u0670\u0640]/g, '')).trim() : s);          // without the vowel marks
 const PERCENT = /%|٪|\bper ?cent/i;
 const MONEY = /[$€£¥]|\b(SAR|SR|USD|EUR|GBP|AED|EGP|KWD|QAR|riyals?|dollars?|euros?|pounds?)\b/i;
 /** Bytes or bits, and how many: "MB", "megabytes" and "Mb" are [m, B], [m, B] and [m, b]. Nothing for "mb" and "b": written small, they mean what the box asks for. */

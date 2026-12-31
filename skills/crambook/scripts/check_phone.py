@@ -12,7 +12,9 @@ import asyncio, sys
 from pathlib import Path
 from playwright.async_api import async_playwright
 import stand_in
+sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
+COURSE = '--course' in sys.argv; sys.argv = [a for a in sys.argv if a != '--course']          # only what depends on the course: every topic, the tables, and the pages on two sizes
 BASE = (sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8787/').rstrip('/') + '/'
 SHOTS = Path(sys.argv[2]) if len(sys.argv) > 2 else None
 SIZES = [(280, 653), (320, 568), (375, 667), (393, 714), (430, 790), (466, 552), (669, 800), (820, 1100), (852, 393)]   # 280 is the first folding phone when shut, 466 a folding iPhone when shut, 852 a phone on its side
@@ -72,7 +74,7 @@ async def main():
                 spare = await p.evaluate("Math.round(document.documentElement.scrollHeight - Math.max(innerHeight, document.body.getBoundingClientRect().bottom + scrollY))"); test(spare < 5, 'there is empty space after the end of the page', f'{at}: {spare}px')
                 if r in ('practice', 'practice/drills', 'practice/cards', 'practice/mistakes', 'sheet') and await p.locator('main .select-btn:visible').count():
                     await p.evaluate('scrollTo(0, 0)'); await p.locator('main .select-btn:visible').first.click(); await p.wait_for_timeout(260)
-                    test(await p.evaluate("(() => { const m = document.querySelector('.select.open .menu')?.getBoundingClientRect(), low = document.querySelector('.tabbar')?.getBoundingClientRect(); return !!m && m.left >= 0 && m.right <= innerWidth && m.height >= 100 && m.bottom <= (low?.height ? low.top : innerHeight) + 1 && [...document.querySelectorAll('.select.open [role=option]')].every(o => o.offsetHeight >= 32 && o.scrollWidth <= o.clientWidth); })()"), 'an open dropdown does not fit on the screen', at); await p.keyboard.press('Escape'); await p.wait_for_timeout(200)
+                    test(await p.evaluate("(() => { const m = document.querySelector('.select.open .menu')?.getBoundingClientRect(), low = document.querySelector('.tabbar')?.getBoundingClientRect(); return !!m && m.left >= 0 && m.right <= innerWidth && m.height >= Math.min(100, 32 * document.querySelectorAll('.select.open [role=option]').length) && m.bottom <= (low?.height ? low.top : innerHeight) + 1 && [...document.querySelectorAll('.select.open [role=option]')].every(o => o.offsetHeight >= 32 && o.scrollWidth <= o.clientWidth); })()"), 'an open dropdown does not fit on the screen', at); await p.keyboard.press('Escape'); await p.wait_for_timeout(200)
                 if w < 700: small = await p.evaluate(SMALL); test(not small, 'too small to tap: ' + ', '.join(sorted(set(small))[:4]), at)
                 zoom = await p.evaluate(ZOOM); test(not (zoom and w < 1000), 'Safari zooms in on a text box under 16px', at)
             await p.context.close()
@@ -108,7 +110,7 @@ async def main():
                 await go(p, r); out = await p.evaluate(OUTSIDE, [inset['left'], inset['right']]); test(not out, f'under the notch or corner: {out}', f'{at} /{r}')
                 if w < 700:
                     low = await p.evaluate("Math.max(...[...document.querySelectorAll('.tabbar span')].filter(e => e.offsetWidth && e.textContent).map(e => e.getBoundingClientRect().bottom))"); test(low <= h - inset['bottom'] - 6, 'the labels of the tab bar are where the small pill floats', at)
-                    await p.evaluate('scrollTo(0, 1e6)'); await p.wait_for_timeout(60); end = await p.evaluate("[document.querySelector('#main').getBoundingClientRect().bottom, document.querySelector('.tabbar').getBoundingClientRect().top]"); test(end[0] <= end[1] + 50, 'the end of the page is behind the tab bar', at)
+                    await p.wait_for_timeout(650); await p.evaluate('scrollTo(0, 1e6)'); await p.wait_for_timeout(60); end = await p.evaluate("[document.querySelector('#main').getBoundingClientRect().bottom, document.querySelector('.tabbar').getBoundingClientRect().top]"); test(end[0] <= end[1] + 50, 'the end of the page is behind the tab bar', at)
             await shot(p, f'inset {w}'); await p.context.close()
 
         async def on_paper(name, engine):
@@ -147,12 +149,16 @@ async def main():
             test(await p.evaluate("document.querySelector('.tabbar').getBoundingClientRect().bottom === innerHeight && document.querySelector('.tabbar').offsetHeight > 0"), 'the tab bar is not at the bottom after the keyboard closes', at); await p.context.close()
 
         first = await engines[0][1].new_page(); await first.goto(BASE); await stand_in.until(first, "document.querySelector('#main')?.childElementCount")
-        try: REAL.extend(await first.evaluate("(async () => { const { default: all } = await import(new URL('course/originals.js', document.baseURI)); return all.length ? ['papers/originals', 'papers/originals/' + all[0].id] : []; })()"))
+        try: REAL.extend(await first.evaluate("(async () => { const { default: all } = await import(document.querySelector('script[type=importmap]') ? 'course/originals.js' : new URL('course/originals.js', document.baseURI).href); return all.length ? ['papers/originals', 'papers/originals/' + all[0].id] : []; })()"))
         except Exception: pass                                            # a single file, or a site from before version 5
         await first.close(); big = await pw.chromium.launch(args=['--blink-settings=defaultFontSize=24'])
         jobs = [(f'{n} {w}x{h}', fits(n, e, w, h)) for n, e in engines for w, h in SIZES] + [(f'large text {w}x{h}', fits('large text', big, w, h)) for w, h in LARGE] + [(f'every topic, part {i + 1}', every(engines[0][1], i, 3)) for i in range(3)] + [(f'{n}, edges', edges(n, e)) for n, e in engines] + [(f'{n}, {k[0]}', typing(n, e, k)) for n, e in engines for k in KEYBOARDS]
         if REAL: jobs += [(f'{n}, a text on a real paper', on_paper(n, e)) for n, e in engines]
         jobs += [('notch at the top', insets(393, 852, {'top': 59, 'bottom': 34, 'left': 0, 'right': 0})), ('notch at the side', insets(852, 393, {'top': 0, 'bottom': 21, 'left': 59, 'right': 59}))]
+        if COURSE:
+            keep = lambda n: n.startswith('every topic') or n in ('Chrome 393x714', 'Chrome 280x653', 'chromium 393x714', 'chromium 280x653')
+            for n, j in jobs: keep(n) or j.close()
+            jobs = [j for j in jobs if keep(j[0])]
         gate = asyncio.Semaphore(6)
         async def run(name, job):
             async with gate:

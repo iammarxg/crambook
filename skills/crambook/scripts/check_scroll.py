@@ -15,6 +15,7 @@ import asyncio, sys
 from pathlib import Path
 from playwright.async_api import async_playwright
 import stand_in
+sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
 BASE = (sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8787/').rstrip('/') + '/'
 SHOTS = Path(sys.argv[2]) if len(sys.argv) > 2 else None

@@ -16,6 +16,7 @@ Controls that this course does not have are listed as not checked, and so is the
 import asyncio, sys
 from playwright.async_api import async_playwright
 import stand_in
+sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
 BASE = (sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8787/').rstrip('/') + '/'
 REC = r"""
@@ -109,13 +110,13 @@ async def main():
             await check('tick a topic', TICK, ('glide', '.progress a > span > span'), ('same', '.topics li'), ('same', '.home-go .btn'), ('same', '.strip-said b'))
             await over(p, check, 'pointer goes down the topics on the home page', '.topics', 'li')
             if await p.locator('.filter').count():
-                await p.evaluate("""async () => { const { named } = await import('./app/data.js'), into = named.at(-1).topics, rows = [...document.querySelectorAll('.topics li')], id = li => li.querySelector('a').getAttribute('href').split('/').pop(), stay = r => Object.hasOwn(into, id(r));
-                    const goes = rows.findIndex(r => !stay(r)); rows[goes].dataset.is = 'goes'; rows.find((r, i) => i > goes && stay(r)).dataset.is = 'stays'; }""")
+                both = await p.evaluate("""async () => { const { named } = await import(document.querySelector('script[type=importmap]') ? 'app/data.js' : './app/data.js'), into = named.at(-1).topics, rows = [...document.querySelectorAll('.topics li')], id = li => li.querySelector('a').getAttribute('href').split('/').pop(), stay = r => Object.hasOwn(into, id(r));
+                    const pairs = rows.flatMap((r, i) => (!stay(r) && rows.slice(i + 1).find(stay) ? [[r, rows.slice(i + 1).find(stay)]] : [])), [goes, stays] = pairs[0] || []; if (goes) { goes.dataset.is = 'goes'; stays.dataset.is = 'stays'; } return !!goes; }""")
                 async def pick(name, which, *watch):                       # the last choice shows the fewest topics, the first one all
                     await p.evaluate("document.querySelector('.filter .select-btn').click()"); await p.wait_for_timeout(300); await check(name, f'.filter [role=option]:{which}-child', ('same', '.filter'), ('stay', '.filter'), ('stay', '.search-btn'), *watch)
                 await check('the filter opens', '.filter .select-btn', ('enter', '.filter .menu'), ('turn', '.filter .i-chev')); await check('the filter closes', '.filter .select-btn', ('leave', '.filter .menu'))
-                await pick('filter the topics', 'last', ('color', '.filter .select-btn'), ('leave', '.filter .menu'), ('leave', '[data-is=goes]'), ('glide', '[data-is=stays]'), ('same', '[data-is=stays]')); await pick('all topics again', 'first', ('enter', '[data-is=goes]'), ('glide', '[data-is=stays]'))
-                for v, new, old in (('learn', '.prevnext', '.topic'), ('practice', '.practice-body > *', 'main > .segmented'), ('sheet', '.sheet', 'main > h1'), ('papers', '.heat', 'main > h1')): await go(v); await pick(f'filter on {v}', 'last', ('enter', new), ('same', old)); await pick(f'no filter on {v}', 'first', ('enter', new), ('same', old))
+                await pick('filter the topics', 'last', ('color', '.filter .select-btn'), ('leave', '.filter .menu'), *([('leave', '[data-is=goes]'), ('glide', '[data-is=stays]'), ('same', '[data-is=stays]')] if both else [])); await pick('all topics again', 'first', *([('enter', '[data-is=goes]'), ('glide', '[data-is=stays]')] if both else []))
+                for v, new, old in (('learn', '.prevnext', '.topic'), ('practice', '.practice-body > *', 'main > .segmented'), ('sheet', '.sheet', 'main > h1'), ('papers', '.papers-body section > .tablewrap', 'main > h1')): await go(v); await pick(f'filter on {v}', 'last', ('enter', new), ('same', old)); await pick(f'no filter on {v}', 'first', ('enter', new), ('same', old))
                 await go('home')
             else: skipped.append('the filter (the instructor named nothing)')
             await check('home to learn', '.nav a[data-view=learn]', ('glide', '.nav-mark'), ('glide', '.top'), ('enter', '.topic'))
@@ -173,6 +174,14 @@ async def main():
             if not await p.locator('.segmented [data-value=originals]').count(): return
             await p.evaluate("document.querySelector('.segmented [data-value=originals]').click()"); await p.wait_for_timeout(350); await p.evaluate("document.querySelector('.paper.real .btn').click()"); await p.wait_for_timeout(500); await p.evaluate("document.querySelector('.desk-tools [data-value=pen]').click()"); await p.wait_for_timeout(300)
             await check('colours open on a phone', '.dot-btn', ('enter', '.desk-opts')); await check('another colour', '.desk-opts .dot:nth-child(2)', ('same', '.desk-opts .dot')); await check('colours close on a phone', '.dot-btn', ('leave', '.desk-opts')); await check('answers open on a phone', '.answers-btn', ('glide', '.desk-answers'))
+        async def notes(p, go, check):
+            await go('learn'); opens = '[data-notes-toggle]:not(.ai *)'
+            if not await p.locator(f'{opens}:visible').count(): skipped.append('the notes (switched off on this site)'); return
+            await p.evaluate("for (const b of document.querySelectorAll('[data-notes-toggle]')) if (b.getClientRects().length && !b.closest('.ai')) b.dataset.is = 'notes'"); opens = '[data-is=notes]'
+            await check('the notes open', opens, ('glide', '.pad'), *([('glide', '.topic')] if p.viewport_size['width'] > 760 else [('enter', '#scrim')]), ('stay', '.top')); await p.wait_for_timeout(300)
+            await check('from typing to the pen', '.pad-tools [data-value=pen]', ('glide', '.pad-tools .segmented .pill'), ('same', '.pad-paper'), ('stay', '.pad-tools .segmented'))
+            await check('another colour of the pen', '.pad .dot:nth-child(2)', ('same', '.pad-paper'), ('stay', '.pad-tools')); await check('back to typing', '.pad-tools [data-value=type]', ('glide', '.pad-tools .segmented .pill'), ('same', '.pad-paper'))
+            await check('the notes close', '.pad-head .icon-btn', ('glide', '.pad'), *([('glide', '.topic')] if p.viewport_size['width'] > 760 else []), ('stay', '.top'))
         async def ai(p, go, check):
             await go('learn')
             if await p.evaluate("document.documentElement.dataset.ai") != 'on': skipped.append('the AI (this site has none)'); return
@@ -193,7 +202,7 @@ async def main():
             await go('home'); await check('phone tab bar', '.tabbar a[data-view=learn]', ('glide', '.tabbar .nav-mark'), ('enter', '.topic'))
             await check('phone topic list', '.toc-mobile > .dis-btn', ('glide', '.toc-mobile > .dis-body'), ('turn', '.toc-mobile > .dis-btn .i-chev'))
 
-        groups = [group(tabs), group(pages), group(questions), group(boxes), group(ai), group(phone, 390), group(desk), group(desk_phone, 390)]
+        groups = [group(tabs), group(pages), group(questions), group(boxes), group(ai), group(phone, 390), group(desk), group(desk_phone, 390), group(notes), group(notes, 390)]
         for i in range(0, len(groups), 3): await asyncio.gather(*groups[i:i + 3])      # three at a time, so frames are not lost
         for name in ('webkit', 'firefox'):                                  # Safari and Firefox close things in their own way
             try: other = await getattr(pw, name).launch()

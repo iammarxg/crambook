@@ -8,12 +8,15 @@ It also fills in every answer the site shows and types it back: each one must be
     python check_use.py [http://127.0.0.1:8787/]        # or the path of a site that is one HTML file: dist/course.html
 
 Works with any course and any settings.json. The AI is a stand-in. Exits with 1 when something fails.
+--course: only what depends on the course: the answers, the marks and the direction of the text. The rest is about the engine, which is tested before each release.
 """
 import asyncio, re, sys
 from pathlib import Path
 from playwright.async_api import async_playwright
 import stand_in
+sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
+COURSE = '--course' in sys.argv; sys.argv = [a for a in sys.argv if a != '--course']
 BASE = sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8787/'
 BASE = Path(BASE).resolve().as_uri() if BASE.endswith('.html') and '://' not in BASE else BASE.rstrip('/') + '/'
 READY = "document.querySelector('#main')?.childElementCount > 0 && document.documentElement.dataset.ai"
@@ -232,8 +235,8 @@ async def main():
                 b = await p.locator('.pad-paper').bounding_box(); await p.mouse.move(b['x'] + 40, b['y'] + y); await p.mouse.down(); await p.mouse.move(b['x'] + b['width'] - 40, b['y'] + y, steps=8); await p.mouse.up(); await nap(p, 100)
             await open_notes(); await area.fill('a note to keep'); await p.click('.pad-tools [data-value=pen]'); await drag(160); await drag(240); test(await drawn() == 2, 'the pen does not draw on the note', f'{name}: {await drawn()} lines')
             await p.click('.pad-tools [data-value=eraser]'); b = await p.locator('.pad-paper').bounding_box(); await p.mouse.click(b['x'] + b['width'] / 2, b['y'] + 240); await nap(p, 100); test(await drawn() == 1, 'the eraser does not take a line of the note away', name)
-            await p.click('.pad [aria-label="Undo the drawing"]'); test(await drawn() == 2, 'undo does not bring a rubbed out line back', name)
-            await p.click('.pad [aria-label="Clear the note"]'); test(await drawn() == 0 and await area.input_value() == '', 'a note is not cleared', name); await p.click('.pad [aria-label="Undo the drawing"]'); test(await drawn() == 2 and await area.input_value() == 'a note to keep', 'undo does not bring a cleared note back', name)
+            await p.click('.pad [aria-label="Undo"]'); test(await drawn() == 2, 'undo does not bring a rubbed out line back', name)
+            await p.click('.pad [aria-label="Clear the note"]'); test(await drawn() == 0 and await area.input_value() == '', 'a note is not cleared', name); await p.click('.pad [aria-label="Undo"]'); test(await drawn() == 2 and await area.input_value() == 'a note to keep', 'undo does not bring a cleared note back', name)
             await p.reload(); await stand_in.until(p, READY); await open_notes(); test(await drawn() == 2 and await area.input_value() == 'a note to keep', 'a reload loses a note', name)
             if len(topics) > 1:
                 await p.evaluate("x => { location.hash = '#/' + x; }", topics[1]); await nap(p, 350); test(await drawn() == 0 and await area.input_value() == '', 'another topic shows the note of the one before', name)
@@ -255,6 +258,10 @@ async def main():
             await p.mouse.move(v['x'] + 100, v['y'] + 100); await p.keyboard.down('Control'); await p.mouse.wheel(0, -100); await p.keyboard.up('Control'); await nap(p); test(await p.inner_text('.pad-level') != '100%', 'Ctrl and the wheel do not zoom the note', name); await p.click('.pad-level')
             await p.focus('.pad-grip'); await p.keyboard.press('Home'); await nap(p, 300); widest, top, page = await box('.pad'), await box('.top'), await box('#main'); test(widest['y'] >= top['y'] + top['height'] - 1 and page['x'] + page['width'] <= widest['x'] + 1, 'the widest notes cover the page or the top bar', f"{name}: {page} beside {widest}")
             await p.keyboard.press('Tab'); await p.focus('.pad-grip'); await p.keyboard.press('End'); await p.click('.pad [aria-label="Close the notes"]'); await nap(p, 300)
+            # the keyboard of a phone comes up over the line that was pressed: the box gets lower, and the cursor must stay in sight
+            c2 = await context(engine, name, 390, 800); q = await c2.new_page(); await go(q, topics[0]); await q.locator('[data-notes-toggle]:visible').first.click(); await nap(q, 400)
+            await q.fill('.pad textarea', '\n'.join(f'line {i}' for i in range(1, 25))); await q.evaluate("(() => { const t = document.querySelector('.pad textarea'); t.blur(); document.querySelector('.pad-body').scrollTop = 60; t.focus({ preventScroll: true }); t.setSelectionRange(t.value.length, t.value.length); })()"); await nap(q, 200); await q.set_viewport_size({'width': 390, 'height': 440}); await nap(q, 400)
+            low = await q.evaluate("(() => { const b = document.querySelector('.pad-body'), t = document.querySelector('.pad textarea'); return 12 + 24 * parseFloat(getComputedStyle(t).lineHeight) - b.scrollTop - b.clientHeight; })()"); test(low < 4, 'the keyboard hides the line of the note that is being written', f'{name}: {low} px below the box'); await c2.close()
             if has_ai:
                 await p.click('.ask-btn'); await nap(p, 300); test(not await p.locator('.pad-btn').is_visible(), 'the notes button lies on the AI panel', name)
                 await p.click('.ai-head [aria-label=Close]'); await nap(p, 300)
@@ -266,6 +273,58 @@ async def main():
             over = await p.evaluate("(() => { const e = document.querySelector('.pad'); return [...e.querySelectorAll('*')].filter(x => !x.closest('.pad-sizer') && x.getBoundingClientRect().right > innerWidth + 1).length; })()"); test(not over, 'on a phone a part of the notes is off the screen', name)
             for _ in range(14): await p.keyboard.press('Tab'); out.append(await p.evaluate("!!document.activeElement.closest('#main, #top, #tabbar')"))
             test(not any(out), 'with the notes over the page, Tab reaches what is behind them', name); await c.close()
+
+        async def damaged(name, engine):
+            """Entries in the browser's storage that are of the wrong kind: every page must still open."""
+            c = await context(engine, name); p = await c.new_page(); await go(p, ''); own = await p.evaluate("import(document.querySelector('script[type=importmap]') ? 'app/data.js' : './app/data.js').then(d => d.course.id)")
+            for value in ('null', '123', '[1]', '{"x":{"topic":"y"}}'):
+                await p.evaluate("([id, v]) => { for (const k of ['learned', 'answers', 'mistakes', 'cards', 'card-topics', 'sitting', 'papers', 'quiz', 'chats', 'rooms', 'sheet-topics', 'inked', 'desk', 'drill', 'named', 'sheet', 'pad-last', 'pad-zoom']) localStorage.setItem(id + '.' + k, v); }", [own, value])
+                for r in ('', 'learn', 'practice', 'practice/drills', 'practice/cards', 'practice/mistakes', 'papers', *(['papers/originals'] if 'papers' in tabs else []), 'sheet'):
+                    await p.goto('about:blank'); await p.goto(BASE + '#/' + r); ok = True
+                    try: await stand_in.until(p, READY, 4000)
+                    except TimeoutError: ok = False
+                    test(ok, 'a damaged entry in the storage keeps a page from opening', f'{name}: {value} on /{r}')
+            await c.close()
+
+        async def focused(name, engine):
+            """After Ask AI closes, someone with a keyboard goes on from what opened it."""
+            if not has_ai: return
+            c = await context(engine, name); p = await c.new_page()
+            for w in (1440, 900):
+                await p.set_viewport_size({'width': w, 'height': 800}); await go(p, topics[0])
+                for wait in (0, 300): await p.focus('.ask-btn'); await p.keyboard.press('Enter'); await nap(p, wait); await p.keyboard.press('Escape'); await nap(p, 350); test(await p.evaluate(focus, '.ask-btn') and not await p.evaluate("document.body.classList.contains('ai-open')"), 'after Ask AI closes, the focus is lost', f'{name} {w}, closed after {wait} ms')
+                await p.focus('.ask-btn'); await p.keyboard.press('Enter'); await nap(p, 300); await stand_in.put_in_key(p)
+                if await p.locator('.suggest').count(): await p.locator('.suggest').first.focus(); await p.keyboard.press('Enter'); await nap(p, 500); await p.keyboard.press('Escape'); await nap(p, 350); test(await p.evaluate(focus, '.ask-btn'), 'after a starter question, Escape loses the focus', f'{name} {w}')
+                else: await p.keyboard.press('Escape'); await nap(p, 350)
+                if await p.locator('.quick .chip').count(): await p.locator('.quick .chip').first.focus(); await p.keyboard.press('Enter'); await nap(p, 700); await p.keyboard.press('Escape'); await nap(p, 350); test(await p.evaluate(focus, '.quick .chip'), 'Escape does not lead back to the button on the page that asked the AI', f'{name} {w}')
+            await c.close()
+
+        async def together(name, engine, r):
+            """The same paper in three tabs, answered in the same moment: nothing may get lost, and all tabs agree."""
+            c = await context(engine, name); tab = [await c.new_page() for _ in range(3)]
+            await go(tab[0], r); start = tab[0].locator('.btn.big')
+            if not await start.count(): return await c.close()
+            await start.first.click(); await nap(tab[0], 300)
+            for p in tab[1:]: await go(p, r, 400)
+            count = await tab[0].locator('.q .option').count()
+            if count >= 6:
+                pick = "n => { const q = [...document.querySelectorAll('.q')].filter(q => q.querySelector('.option')); q[n]?.querySelector('.option').click(); }"
+                await asyncio.gather(*[p.evaluate(pick, i) for i, p in enumerate(tab)]); await nap(tab[0], 4500)
+                said = [await p.inner_text('.exam-bar span') for p in tab]; saved = await tab[0].evaluate("Object.values(JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k => k.endsWith('.sitting'))))).map(s => Object.values(s.answers).filter(a => a !== null).length)[0]")
+                test(saved == 3 and len(set(said)) == 1, 'answers given in three tabs at once get lost', f'{name}: {saved} saved, the tabs say {said}')
+            await c.close()
+
+        async def changing(name, engine):
+            """The filter is changed, here or in another tab, while something was typed: it stays."""
+            c = await context(engine, name); p, other = await c.new_page(), await c.new_page(); await go(p, 'practice'); await go(other, '')
+            if await p.locator('.filter').count():
+                many = "(() => { const v = [...document.querySelectorAll('.filter .menu li')]; return v.length; })()"; choose = "n => { document.querySelector('.filter .select-btn').click(); document.querySelectorAll('.filter .menu li')[n].click(); }"
+                await p.evaluate("(() => { const t = document.querySelector('.stage textarea'); if (t) { t.value = 'begun'; t.dispatchEvent(new Event('input', { bubbles: true })); } else document.querySelector('.stage .fill-btn, .stage .option').click(); })()"); await nap(p); was = await p.inner_text('.stage'); n = await p.evaluate(many)
+                await other.evaluate(choose, n - 1); await nap(p, 500); test(await p.inner_text('.stage') == was, 'changing the filter in another tab throws away a set that was begun', name); await p.evaluate(choose, 0); await nap(p, 500); test(await p.inner_text('.stage') == was, 'changing the filter throws away a set that was begun', name)
+                if 'drills' in tabs:
+                    await go(p, 'practice/drills'); await p.locator('.drill input').first.fill('42.5'); await p.evaluate(choose, 1); await nap(p, 500); test(await p.locator('.drill input').first.input_value() == '42.5', 'changing the filter throws away a typed calculation', name); await p.evaluate(choose, 0)
+                await go(p, 'sheet'); await p.locator('.sheet-tools .switch, .sheet-tools [role=switch]').last.click(); await nap(p); await p.evaluate(choose, 1); await nap(p, 500); test(await p.locator('.sheet.cover').count() == 1, 'changing the filter uncovers the cram sheet', name); await p.evaluate(choose, 0)
+            await c.close()
 
         async def slow_start(name, engine):
             c = await context(engine, name); p = await c.new_page()
@@ -286,16 +345,17 @@ async def main():
             await c.close()
 
         async def marks(name, engine):
-            c = await context(engine, name); p = await c.new_page(); await go(p, ''); wrong = await p.evaluate("import('./app/data.js').then(d => d.questions.filter(q => d.earned(1, q.marks || 1) !== (q.marks || 1) || d.earned(0.5, q.marks || 1) > (q.marks || 1)).map(q => q.id))"); test(not wrong, 'a full answer does not get exactly its marks', f'{name}: {wrong[:5]}')
+            c = await context(engine, name); p = await c.new_page(); await go(p, ''); wrong = await p.evaluate("import(document.querySelector('script[type=importmap]') ? 'app/data.js' : './app/data.js').then(d => d.questions.filter(q => d.earned(1, q.marks || 1) !== (q.marks || 1) || d.earned(0.5, q.marks || 1) > (q.marks || 1)).map(q => q.id))"); test(not wrong, 'a full answer does not get exactly its marks', f'{name}: {wrong[:5]}')
             if 'questions' in tabs:
                 await go(p, 'practice'); box = p.locator('.stage textarea')
-                if not await box.count(): t = await p.evaluate("import('./app/data.js').then(d => d.questions.find(q => q.type === 'short')?.topic || '')"); await go(p, 'learn/' + t) if t else None; box = p.locator('main textarea')
+                if not await box.count(): t = await p.evaluate("import(document.querySelector('script[type=importmap]') ? 'app/data.js' : './app/data.js').then(d => d.questions.find(q => q.type === 'short')?.topic || '')"); await go(p, 'learn/' + t) if t else None; box = p.locator('main textarea')
                 if await box.count(): long = '\n'.join(f'Line {i}' for i in range(40)); await box.first.fill(long); await p.evaluate("dispatchEvent(new Event('beforeprint'))"); test(await p.evaluate("document.querySelector('.written')?.textContent.endsWith('Line 39')"), 'a long answer is cut off on paper', name); await p.evaluate("dispatchEvent(new Event('afterprint'))")
             await c.close()
         jobs = []
-        for name, e in engines:
+        if COURSE: jobs.append(marks('chromium', engines[0][1]))
+        for name, e in [] if COURSE else engines:
             jobs.append(marks(name, e)); jobs.append(noting(name, e))
-            jobs += [moving(name, e), filtering(name, e), twice(name, e), two_tabs(name, e), slow_start(name, e), bad_line(name, e)] + ([practice(name, e), ticking(name, e)] if 'questions' in tabs else []) + [paper(name, e, r) for r in papers[:2]] + ([helper(name, e)] if has_ai else [])
+            jobs += [moving(name, e), damaged(name, e), focused(name, e), changing(name, e), filtering(name, e), twice(name, e), two_tabs(name, e), slow_start(name, e), bad_line(name, e)] + ([practice(name, e), ticking(name, e)] if 'questions' in tabs else []) + [paper(name, e, r) for r in papers[:2]] + [together(name, e, r) for r in papers[:1]] + ([helper(name, e)] if has_ai else [])
         jobs.append(sides('chromium', engines[0][1])); part = -(-len(topics) // 4); jobs += [answers('chromium', engines[0][1], topics[i:i + part]) for i in range(0, len(topics), part)]
         gate = asyncio.Semaphore(6)
         async def run(j):

@@ -95,7 +95,7 @@ function quizView(root, redraw) {
     const t = topic.value, k = type.value, f = from.value, where = f.filter(v => places.some(p => p[0] === v)), how = f.filter(v => !where.includes(v)), ok = (list, v) => !list.length || list.includes(v);
     return questions.filter(q => within(q.topic) && ok(t, q.topic) && ok(k, q.type) && ok(where, origin(q)) && ok(how, result(q)));
   };
-  function paint() { const n = pool().length; note.textContent = set.ai ? `New questions in the style of the ${exams.length ? 'past papers' : 'exam'}${+set.count > 10 ? ', 10 at a time' : ''}` :`${plural(n, 'question')} to draw from`; start.classList.toggle('second', set.ai); start.disabled = !set.ai && !n; source.classList.toggle('off', set.ai); source.inert = set.ai; }
+  function paint() { const n = pool().length; note.textContent = group !== narrowed() ? '' : set.ai ? `New questions in the style of the ${exams.length ? 'past papers' : 'exam'}${+set.count > 10 ? ', 10 at a time' : ''}` :`${plural(n, 'question')} to draw from`; start.classList.toggle('second', set.ai); start.disabled = !set.ai && !n && group === narrowed(); source.classList.toggle('off', set.ai); source.inert = set.ai; }
   const source = field('From', from);
   root.append(h('div.setup', field('Topic', topic), source, field('Type', type),
     field('How many', select({ label: 'How many', value: set.count, options: ['5', '10', '20'].map(v => ({ value: v, label: v })), onchange: v => { set.count = v; save(); } })),

@@ -1,4 +1,5 @@
-import { h, fill, icon, $, $$, plain, go, number, turn } from './util.js';
+// The frame around every page: the bars, the addresses (#/learn/topic), the search, and where a page begins.
+import { h, fill, icon, $, $$, plain, go, number, turn, touch } from './util.js';
 import { course, chapters, topics, ordered, chapterOf, isLearned, marksOf, learnedMarks, totalMarks, narrowed, within, round, LEVELS } from './data.js';
 import { ai, setupAI, toggleAI, setPage, askPlain, joinLink } from './ai.js';
 import { uncover } from './side.js';
@@ -40,7 +41,9 @@ const count = list => totalMarks ? [learnedMarks(list), list.reduce((sum, t) => 
 const unit = totalMarks ? 'marks' : 'topics', soFarNumber = h('b'), soFarRest = h('span'), soFar = h('span.progress-n', soFarNumber, soFarRest);
 const bars = chapters.filter(c => count(c.topics)[1] > 0).map(c => ({ c, el: h('a', { style: `--share:${count(c.topics)[1]};--got:0` }, h('span', h('span'))) }));
 function paintProgress() {
-  for (const { c, el } of bars) { const [got, all] = count(c.topics), text = `${c.title}: ${number(round(got))} of ${number(round(all))} ${unit}`; el.href = '#/learn/' + (c.topics.find(t => !isLearned(t.id)) || c.topics[0]).id; el.style.setProperty('--got', got / all); el.title = text; el.setAttribute('aria-label', text); }
+  // a chapter leads to its next topic inside the filter. A chapter without one leads to its first topic
+  const next = list => list.find(t => within(t.id) && !isLearned(t.id)) || list.find(t => within(t.id)) || list.find(t => !isLearned(t.id)) || list[0];
+  for (const { c, el } of bars) { const [got, all] = count(c.topics), text = `${c.title}: ${number(round(got))} of ${number(round(all))} ${unit}`; el.href = '#/learn/' + next(c.topics).id; el.style.setProperty('--got', got / all); el.title = text; el.setAttribute('aria-label', text); }
   const [got, all] = count(topics); roll(soFarNumber, number(round(got))); soFarRest.textContent = ` of ${number(round(all))} ${unit}`;
 }
 $('#top').append(h('div.progress', { role: 'group', 'aria-label': 'What you have learned' }, h('div.progress-bars', bars.map(b => b.el)), soFar)); paintProgress();
@@ -65,7 +68,7 @@ function route(first) {
   if (!first) $$('dialog[open]').forEach(d => d.close());                 // a box that was left open belongs to the page before
   // The same page with something else on it: the page changes itself, so what stays on screen can move. 'top' means it reads from the top again.
   const kept = !first && current?.name === view && current.update?.(parts);
-  if (kept) { document.title = `${current.title}, ${course.code} ${course.exam}`; if (kept === 'top') land(); place = null; turnNote(); return; }
+  if (kept) { document.title = `${current.title}, ${course.code} ${course.exam}`; if (kept === 'top') land(); else if (place !== null) rise(place); place = null; turnNote(); return; }
   if (!first) uncover();                                                   // before the new page is built: a paper switches the rest of the site off itself
   current?.leave?.();
   $$('[data-view]').forEach(a => (a.dataset.view === view ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'))); moveMark();
@@ -74,11 +77,19 @@ function route(first) {
   document.title = `${current.title}, ${course.code} ${course.exam}`; turnNote();
   if (first) { if (place) scrollTo(0, place); place = null; requestAnimationFrame(() => requestAnimationFrame(() => { document.documentElement.dataset.ready = ''; })); } else { land(); enter(main, { y: 8 }); }
 }
-function land() { scrollTo(0, place || 0); place = null; main.focus({ preventScroll: true }); uncover(); }
+function land() { rise(place || 0); place = null; main.focus({ preventScroll: true }); uncover(); }
+/** Goes to a place on the new page and stays there. A phone may still be coasting from the last flick and carry the page on, and on a page that was zoomed with two fingers, scrollTo() moves the page but not the part of it that is seen. So it looks again for a moment, until the student touches something. */
+let rising = 0;
+function rise(y) {
+  const mine = ++rising, until = performance.now() + 600, stop = () => { rising++; }, seen = window.visualViewport, off = () => !y && seen && (seen.offsetTop > 1 || seen.offsetLeft > 1);
+  const set = () => { scrollTo(0, y); if (off()) main.scrollIntoView({ block: 'start', inline: 'start', behavior: 'instant' }); };          // the second one moves what is seen, too
+  set(); if (!touch()) return; const types = ['touchstart', 'wheel', 'keydown', 'mousedown'], how = { passive: true, capture: true }; for (const type of types) addEventListener(type, stop, how);
+  const look = () => { if (mine !== rising || performance.now() > until) { for (const type of types) removeEventListener(type, stop, how); return; } if (Math.abs(scrollY - Math.min(y, document.documentElement.scrollHeight - innerHeight)) > 1 || off()) set(); requestAnimationFrame(look); }; requestAnimationFrame(look);
+}
 addEventListener('hashchange', () => route());
 addEventListener('unsaved', () => toast('This browser can’t save your progress any more: its storage for this site is full or switched off. Delete some old AI chats.'));
 addEventListener('progress', () => { paintProgress(); current?.progress?.(); });
-addEventListener('narrow', () => current?.narrow?.());                    // the filter of filter.js
+addEventListener('narrow', () => { paintProgress(); current?.narrow?.(); });                    // the filter of filter.js
 
 // On paper a text box can't scroll, so what was written in it is printed as text
 addEventListener('beforeprint', () => $$('main textarea').forEach(t => { if (t.value.trim()) t.after(h('div.written', { dir: 'auto' }, t.value)); }));
@@ -98,7 +109,7 @@ const simple = s => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[‐-–]
 function find(q) {
   index ||= ordered.map(t => ({ t, title: simple(t.title), terms: simple((t.terms || []).map(x => plain(x[0])).join(' | ')), all: simple(plain(`${t.sum} ${t.keys.join(' ')} ${t.body}`)) }));
   const words = simple(q).split(/\s+/).filter(Boolean);
-  return index.map(x => ({ t: x.t, score: words.reduce((s, w) => { const v = x.title.startsWith(w) ? 9 : x.title.includes(w) ? 7 : x.terms.includes(w) ? 5 : x.all.includes(w) ? 1 : -99; return s + v; }, 0) })).filter(x => x.score > 0).sort((a, b) => b.score - a.score).slice(0, 7).map(x => x.t);
+  return index.map(x => ({ t: x.t, score: words.reduce((s, w) => { const v = x.title.startsWith(w) ? 9 : x.title.includes(w) ? 7 : x.terms.includes(w) ? 5 : x.all.includes(w) ? 1 : -99; return s + v; }, 0) })).filter(x => x.score > 0).sort((a, b) => within(b.t.id) - within(a.t.id) || b.score - a.score).slice(0, 7).map(x => x.t);          // what the filter shows comes first, the rest says so
 }
 function finder() {
   if ($('dialog.finder[open]')) return;
@@ -107,7 +118,7 @@ function finder() {
   let at = 0, rows = [];
   const paint = () => {
     const q = input.value.trim(), must = ordered.filter(t => (narrowed() ? within(t.id) : t.level === 'must')), hits = q ? find(q) : (must.length ? must : ordered).slice(0, 7);
-    rows = hits.map(t => ({ run: () => go('learn/' + t.id), el: turn(h('li', { role: 'option' }, h('span', t.title, h('small', chapterOf(t).title)), h('em', LEVELS[t.level])), t.title) }));
+    rows = hits.map(t => ({ run: () => go('learn/' + t.id), el: turn(h('li', { role: 'option' }, h('span', t.title, h('small', chapterOf(t).title)), h('em', within(t.id) ? LEVELS[t.level] : `Not in “${narrowed().label}”`)), t.title) }));
     if (q && ai.on) rows.push({ run: () => askPlain(q), el: h('li.ask', { role: 'option' }, icon('spark', 18), h('span', 'Ask AI: ', h('bdi', q))) });
     rows.forEach((r, i) => { r.el.id = `found-${i}`; r.el.addEventListener('click', () => pick(i)); r.el.addEventListener('pointermove', () => { if (at !== i) mark(i); }); });
     list.replaceChildren(...(rows.length ? rows.map(r => r.el) : [h('li.none', 'Nothing matches. Try another word.')])); mark(0);

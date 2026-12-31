@@ -47,7 +47,7 @@ function topicPage(t) {
   paintBtn();
 
   const text = () => `${t.title}\n${plain(t.sum)}\n${plain(t.body)}${t.first ? `\nCalculate first: ${plain(t.first.spot)} ${plain(firstSteps(t.first, true))}` : ''}\nKey points: ${t.keys.map(plain).join(' ')}`;
-  const quick = ai.on ? h('div.quick', { 'aria-label': 'Ask AI about this topic' }, [['Explain it more simply', 'Explain this topic more simply, with one everyday example.'], ['How would the exam ask this?', 'Show me how the exam would ask about this topic, and what a full-mark answer looks like.'], ['Quiz me', 'Quiz me on this topic: ask one short question, wait for my answer, mark it, then ask the next. Three questions.'],
+  const quick = ai.on ? h('div.quick', { 'aria-label': 'Ask AI about this topic' }, [['Explain it more simply', 'Explain this topic more simply, with one everyday example.'], ['Show an example question', 'Give me an example question about this topic in the style of the past papers, with a model answer that would get full marks.'], ['Quiz me', 'Quiz me on this topic: ask one short question, wait for my answer, mark it, then ask the next. Three questions.'],
     ...(language ? [language.topic] : [])].map(([label, q]) => h('button.chip', { dir: rtl(label), onclick: () => askAbout(q, `${t.title}: ${plain(t.sum)}`, t.title) }, label))) : null;
 
   // a few questions now, the rest on request, so the page stays short

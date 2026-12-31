@@ -1,7 +1,7 @@
 // One topic at a time: the idea, what to remember, then questions on it.
 import { h, fill, icon, plain, go, reduced, turn, rtl, $ } from './util.js';
 import { disclosure, tick } from './ui.js';
-import { mine as language, course, chapters, ordered, topicOf, chapterOf, questions, drillOf, askedIn, paperOf, isLearned, setLearned, within, saidOf, LEVELS, lastAnswer, twin } from './data.js';
+import { mine as language, course, chapters, ordered, topicOf, chapterOf, questions, drillOf, askedIn, paperOf, isLearned, setLearned, within, saidOf, LEVELS, lastAnswer, once } from './data.js';
 import { mount } from './question.js';
 import { firstSteps } from './kit.js';
 import { ai, askAbout } from './ai.js';
@@ -37,7 +37,7 @@ export function learn(root, [id]) {
 
 function topicPage(t) {
   const ch = chapterOf(t), at = ordered.indexOf(t);
-  const asked = askedIn.get(t.id), mine = questions.filter(q => q.topic === t.id && !twin.has(q.id)).sort((a, b) => !!b.paper - !!a.paper);
+  const asked = askedIn.get(t.id), mine = once(questions.filter(q => q.topic === t.id)).sort((a, b) => !!b.paper - !!a.paper);
 
   const inside = contents(), spot = h('span.toc-n'); inside.paint(t);
   const mobile = disclosure([h('span', `${ch.title}: ${t.title}`), spot], inside.el, { cls: 'toc-mobile' });

@@ -8,6 +8,7 @@ import originals from '../course/originals.js';
 import lists from '../course/lists.js';
 import comparisons from '../course/comparisons.js';
 import { store, plain } from './util.js';
+import { identity } from './check.js';
 export { course, topics, questions, exams, drills, originals, lists, comparisons };
 
 export const topicOf = new Map(topics.map(t => [t.id, t]));
@@ -56,10 +57,15 @@ for (const q of questions) {
   if (!entry) list.push(entry = { paper: q.paper, marks: 0, where: [] });
   entry.marks += q.marks || 0; entry.where.push(q.n);
 }
-/** The same question came on two papers: each paper keeps its own, and topics and practice show the one of the newest. Old id → that one. */
-export const twin = new Map(); {
-  const seen = new Map(), age = q => course.papers.findIndex(p => p.id === q.paper);
-  for (const q of questions.filter(q => q.paper).sort((a, b) => age(b) - age(a))) { const key = JSON.stringify([q.topic, q.type, q.q, q.text, q.options, q.rows]); if (seen.has(key)) twin.set(q.id, seen.get(key)); else seen.set(key, q.id); }
+/* The same question came on two papers: each paper keeps its own, with its marks. Everywhere else it is shown once. */
+const twins = new Map(), age = q => course.papers.findIndex(p => p.id === q?.paper); {          // id → all that ask the same
+  const seen = new Map(); for (const q of questions) if (q.paper) { const key = identity(q); seen.set(key, [...seen.get(key) || [], q.id]); }
+  for (const all of seen.values()) if (all.length > 1) for (const id of all) twins.set(id, all);
+}
+/** A list in which each question is only once: from the newest paper that is in the list. */
+export function once(list) {
+  const best = new Map(); for (const q of list) { const all = twins.get(q.id); if (all && age(best.get(all)) < age(q)) best.set(all, q); }
+  return list.filter(q => !twins.has(q.id) || best.get(twins.get(q.id)) === q);
 }
 for (const list of askedIn.values()) list.sort((a, b) => course.papers.findIndex(p => p.id === a.paper) - course.papers.findIndex(p => p.id === b.paper));
 export const totalMarks = [...marksOf.values()].reduce((a, b) => a + b, 0);
@@ -91,8 +97,8 @@ export function record(q, ok) {
     answers[q.id] = { ok, n: (answers[q.id]?.n || 0) + 1, topic: q.topic };
     const ids = Object.keys(answers); if (ids.length > 800) ids.filter(i => !questionOf.has(i)).slice(0, 200).forEach(i => delete answers[i]);
     keep('answers', answers, q.id);
-    if (ok) delete mistakes[q.id]; else mistakes[q.id] = questionOf.has(q.id) ? 1 : q;
-    keep('mistakes', mistakes, q.id);
+    const all = twins.get(q.id) || [q.id]; if (ok) for (const id of all) delete mistakes[id]; else mistakes[q.id] = questionOf.has(q.id) ? 1 : q;
+    keep('mistakes', mistakes, ...all);
   }
   changed();
 }
@@ -100,7 +106,7 @@ export const lastAnswer = id => answers[id];
 /** Is this a word of the course, such as "interval"? Then typing it for "internal" is a wrong answer and no spelling mistake. */
 let words = null;
 export const isTerm = w => (words ||= new Set(topics.flatMap(t => plain([t.title, t.sum, t.body, ...t.keys, ...(t.terms || []).flat()].join(' ')).toLowerCase().match(/\p{L}{5,}/gu) || []))).has(w);
-export const mistakeList = () => Object.entries(mistakes).map(([id, q]) => questionOf.get(id) || (q === 1 ? null : q)).filter(q => q && Object.hasOwn(TYPE_NAMES, q.type) && within(q.topic));
+export const mistakeList = () => once(Object.entries(mistakes).map(([id, q]) => questionOf.get(id) || (q === 1 ? null : q)).filter(q => q && Object.hasOwn(TYPE_NAMES, q.type) && within(q.topic)));
 /** Topics the student gets wrong, worst first. */
 export function weakTopics() {
   const by = {};

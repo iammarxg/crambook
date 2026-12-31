@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { identity } from '../public/app/check.js';
 import assert from 'node:assert/strict';
 import { BLANK, answersOf, checkBlank, checkNumber, readNumber, nearly } from '../public/app/check.js';
 import { merged } from '../public/app/merge.js';
@@ -128,4 +129,8 @@ test('the many ways people type a right answer count, and what only looks like i
  [0.8, '', { Y: ['80%','4/5','0.8','.8','8/10','80 %','160% / 2','1 - 0.2','1 - 20%','40/50 = 80%','40% / 50%','(40%)/(50%)'], N: ['0.8%','80'] }], [0.0375, '', { Y: ['0.0375','3.75%','3/80','0.04'], N: ['3.75'] }], [100, '', { Y: ['50% × 200','200 × 50%','50% of 200','100'], N: ['50%'] }],
  [5, 'm/s', { Y: ['5 m/s','5','5m/s','10/2 m/s'], N: ['6 m/s'] }], [5, 'm²', { Y: ['5 m^2','5m^2','5 m²','5'], N: ['4 m²'] }], [80, 's', { Y: ['1 min 20 s','1 min + 20 s','80 sec','80s'], N: ['1 min 2 s'] }], [15, 'days', { Y: ['15','15 days','5 + 10','15 d','15 days (A-C-E)'], N: ['17 days'] }], [3.5, 'million SAR', { Y: ['3.5','3.5 million','3,500,000','3.5M SAR','SAR 3.5 million'], N: ['35'] }]];
   for (const [answer, unit, sets] of all) for (const [k, list] of Object.entries(sets)) for (const typed of list) assert.equal(checkNumber(typed, { answer, unit }), k === 'Y', `${typed} for ${answer} ${unit}`);
+});
+test('the same question on two papers is known, and a different table is a different question', () => {
+  const q = { id: 'a', paper: 'x', n: 'Q1', marks: 2, topic: 't', type: 'calc', q: 'Fill in the table', layout: '<p>120 km in 2 h {{0}}</p>', parts: [{ label: 'Speed', answer: 60, tol: 0.1 }], steps: 's' }, on = more => identity({ ...q, id: 'b', paper: 'y', n: 'Q7', marks: 5, ...more });
+  assert.equal(on(), identity(q)); assert.equal(on({ parts: [{ answer: 61, label: 'Speed' }], steps: 'other' }), identity(q)); assert.notEqual(on({ layout: '<p>180 km in 3 h {{0}}</p>' }), identity(q)); assert.notEqual(on({ parts: [{ label: 'Time', answer: 60 }] }), identity(q)); assert.notEqual(on({ topic: 'u' }), identity(q));
 });

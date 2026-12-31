@@ -187,3 +187,6 @@ export const nearly = (value, part, bare = true) => {
 };
 /** Is what was typed in this box right? */
 export const checkNumber = (typed, part) => readings(typed, part).filter(Number.isFinite).some(v => nearly(v, part, !PERCENT.test(typed)));
+
+/** What a student sees of a question, without its number, its marks and its answer. Two papers often ask the same: then this is the same too. */
+export const identity = ({ id, paper, n, marks, answer, answers, why, steps, model, points, tol, ...shown }) => JSON.stringify({ ...shown, parts: shown.parts?.map(({ answer, tol, ...part }) => part) }, (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v));

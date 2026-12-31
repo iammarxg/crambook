@@ -1,7 +1,7 @@
 // Practice: questions one at a time, calculations with new numbers, flashcards, and your mistakes.
 import { h, fill, icon, shuffle, store, plural, number, random, plain, go, turn, rtl, way, $, reduced } from './util.js';
 import { select, multi, field, segmented, toggle, toast } from './ui.js';
-import { course, chapters, topics, questions, drills, exams, cards, cardBox, isDue, rateCard, mistakeList, weakTopics, narrowed, narrow, within, topicOf, lastAnswer, TYPE_NAMES, twin } from './data.js';
+import { course, chapters, topics, questions, drills, exams, cards, cardBox, isDue, rateCard, mistakeList, weakTopics, narrowed, narrow, within, topicOf, lastAnswer, TYPE_NAMES, once } from './data.js';
 import { mount, fromAI } from './question.js';
 import { enter, grow, tally } from './motion.js';
 import { ai, writeQuestions, askAbout, askPlain } from './ai.js';
@@ -93,7 +93,7 @@ function quizView(root, redraw) {
   // Ticks of one kind add up, and the kinds narrow each other: (2023 or 2024) and (not answered yet or wrong)
   const pool = () => {
     const t = topic.value, k = type.value, f = from.value, where = f.filter(v => places.some(p => p[0] === v)), how = f.filter(v => !where.includes(v)), ok = (list, v) => !list.length || list.includes(v);
-    const list = questions.filter(q => within(q.topic) && ok(t, q.topic) && ok(k, q.type) && ok(where, origin(q)) && ok(how, result(q))), here = new Set(list.map(q => q.id)); return list.filter(q => !here.has(twin.get(q.id)));
+    return once(questions.filter(q => within(q.topic) && ok(t, q.topic) && ok(k, q.type) && ok(where, origin(q)) && ok(how, result(q))));
   };
   function paint() { const n = pool().length; note.textContent = group !== narrowed() ? '' : set.ai ? `New questions in the style of the ${exams.length ? 'past papers' : 'exam'}${+set.count > 10 ? ', 10 at a time' : ''}` :`${plural(n, 'question')} to choose from`; start.classList.toggle('second', set.ai); start.disabled = !set.ai && !n && group === narrowed(); source.classList.toggle('off', set.ai); source.inert = set.ai; }
   const source = field('From', from);

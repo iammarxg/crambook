@@ -32,7 +32,7 @@ async def main():
         engines = [('Chrome', await pw.chromium.launch())]
         try: engines.append(('Safari', await pw.webkit.launch()))
         except Exception: print('Safari\'s engine is not installed (playwright install webkit), so only Chrome is checked.')
-        first = await engines[0][1].new_page(); await first.goto(BASE); await stand_in.until(first, "document.querySelector('#main')?.childElementCount")
+        first = await engines[0][1].new_page(service_workers='block'); await first.goto(BASE); await stand_in.until(first, "document.querySelector('#main')?.childElementCount")
         papers = await first.evaluate("import(document.querySelector('script[type=importmap]') ? 'course/originals.js' : './course/originals.js').then(m => m.default.map(o => ({ id: o.id, pages: o.pages.length, items: o.pages.map(p => (p.items || []).length) })))"); await first.close()
         if not papers: print('No real papers on this site, so there is no desk to check.'); return
         paper = max(papers, key=lambda p: (min(p['pages'], 3), sum(p['items'])))
@@ -45,7 +45,7 @@ async def main():
         stroke = lambda p, *a: p.evaluate(STROKE, list(a)); lines = lambda p: p.evaluate('lines()'); view = lambda p: p.evaluate('view()')
 
         async def mouse(name, browser):
-            where = f'{name}, mouse'; ok = check(where); c = await browser.new_context(viewport={'width': 1280, 'height': 800}, accept_downloads=True); p = await open_desk(c, where); m = p.mouse
+            where = f'{name}, mouse'; ok = check(where); c = await browser.new_context(service_workers='block', viewport={'width': 1280, 'height': 800}, accept_downloads=True); p = await open_desk(c, where); m = p.mouse
             async def draw(pts, hold=0):
                 q = [await p.evaluate('a => at(...a)', list(x)) for x in pts]; await m.move(*q[0]); await m.down(); [await m.move(*x, steps=8) for x in q[1:]]
                 if hold: await p.wait_for_timeout(hold)
@@ -105,7 +105,7 @@ async def main():
             await c.close()
 
         async def tablet(name, browser, size):
-            where = f'{name}, {size[0]} wide, touch and pen'; ok = check(where); c = await browser.new_context(viewport={'width': size[0], 'height': size[1]}, has_touch=True, is_mobile=True, device_scale_factor=2); p = await open_desk(c, where); fingers = lambda a, b, big=False: p.evaluate(FINGERS, [a, b, big])
+            where = f'{name}, {size[0]} wide, touch and pen'; ok = check(where); c = await browser.new_context(service_workers='block', viewport={'width': size[0], 'height': size[1]}, has_touch=True, is_mobile=True, device_scale_factor=2); p = await open_desk(c, where); fingers = lambda a, b, big=False: p.evaluate(FINGERS, [a, b, big])
             r = await p.evaluate("[...document.querySelectorAll('.desk-tools > .segmented button')].map(b => b.getBoundingClientRect()).map(r => [Math.round(r.width), Math.round(r.height)])"); ok('the tools are large enough for a finger', all(w >= 32 and h >= 36 for w, h in r), r)
             a = await view(p); await fingers([(.5, .7)], [(.5, .4)]); await p.wait_for_timeout(700); b = await view(p); flat = await p.evaluate("(() => { const s = document.querySelector('.desk-scroll'); return s.scrollHeight - s.clientHeight < 260; })()"); ok('a finger scrolls at first', (flat or b['y'] > a['y'] + 60) and not await lines(p), [a, b]); await p.evaluate("document.querySelector('.desk-scroll').scrollTop = 0")
             await tool(p, 'pen'); a = await view(p); await stroke(p, 1, 'touch', [[300, 300], [600, 320]]); l = await lines(p); ok('with the pen chosen, a finger writes', len(l) == 1 and near(l[0]['box'], [298, 298, 602, 322], 7) and (await view(p))['y'] == a['y'], l)
@@ -127,7 +127,7 @@ async def main():
 
         async def glass():
             """Chrome's own touch input, from the very bottom: the browser must not scroll or zoom the page itself."""
-            where = 'Chrome, real touch events'; ok = check(where); c = await engines[0][1].new_context(viewport={'width': 412, 'height': 800}, has_touch=True, is_mobile=True, device_scale_factor=2); p = await open_desk(c, where); s = await c.new_cdp_session(p)
+            where = 'Chrome, real touch events'; ok = check(where); c = await engines[0][1].new_context(service_workers='block', viewport={'width': 412, 'height': 800}, has_touch=True, is_mobile=True, device_scale_factor=2); p = await open_desk(c, where); s = await c.new_cdp_session(p)
             touch = lambda t, *pts: s.send('Input.dispatchTouchEvent', {'type': t, 'touchPoints': [{'x': x, 'y': y, 'id': i, 'radiusX': 9, 'radiusY': 9} for i, (x, y) in enumerate(pts)]})
             a = await view(p); await touch('touchStart', (200, 560))
             for i in range(1, 13): await touch('touchMove', (200, 560 - i * 16)); await p.wait_for_timeout(12)

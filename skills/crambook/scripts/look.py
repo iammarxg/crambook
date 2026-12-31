@@ -39,7 +39,7 @@ async def main():
     async with async_playwright() as pw:
         browser = await pw.chromium.launch(); faults, main_shots, topic_shots = {}, {}, {}
         async def page_for(width, height, dark, scale=1):
-            c = await browser.new_context(viewport={'width': width, 'height': height}, color_scheme='dark' if dark else 'light', reduced_motion='reduce', device_scale_factor=scale); c.set_default_timeout(8000); await stand_in.ai(c); p = await c.new_page()
+            c = await browser.new_context(service_workers='block', viewport={'width': width, 'height': height}, color_scheme='dark' if dark else 'light', reduced_motion='reduce', device_scale_factor=scale); c.set_default_timeout(8000); await stand_in.ai(c); p = await c.new_page()
             p.on('pageerror', lambda e: faults.setdefault(f'error in the browser: {e}', p.url.split('#')[-1])); return p
         async def visit(p, route, where):
             await p.goto(BASE + '#/' + route); await stand_in.until(p, READY); await p.wait_for_timeout(120)
@@ -74,7 +74,7 @@ async def main():
         cut = (len(topics) + 3) // 4 or 1
         await asyncio.gather(mains(1280, 800, False, 'desktop, light'), mains(1280, 800, True, 'desktop, dark'), mains(390, 800, False, 'phone, light'), mains(390, 800, True, 'phone, dark'), *[all_topics(topics[i:i + cut]) for i in range(0, len(topics), cut)])
         async def sheet(name, shots, width):
-            p = await browser.new_page(viewport={'width': 1640, 'height': 900})
+            p = await browser.new_page(service_workers='block', viewport={'width': 1640, 'height': 900})
             await p.set_content('<body style="margin:16px;background:#8a8f99;font:600 15px sans-serif;display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start">' + ''.join(f'<div style="width:{width(k)}px">{k if isinstance(k, str) else ", ".join(k[::-1])}<img style="display:block;width:100%;margin-top:4px" src="data:image/jpeg;base64,{base64.b64encode(s).decode()}"></div>' for k, s in shots)); await p.wait_for_timeout(200)
             await p.screenshot(path=OUT / name, full_page=True, type='jpeg', quality=80); await p.close()
         order = {k: i for i, k in enumerate(['desktop, light', 'desktop, dark', 'phone, light', 'phone, dark'])}

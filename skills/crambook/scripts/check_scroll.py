@@ -42,7 +42,7 @@ async def main():
         browser = await pw.chromium.launch(ignore_default_args=['--hide-scrollbars']); bad, areas, count = {}, set(), 0
         async def visit(width, height, routes, dark):
             nonlocal count
-            c = await browser.new_context(viewport={'width': width, 'height': height}, color_scheme='dark' if dark else 'light', reduced_motion='reduce'); c.set_default_timeout(5000); await stand_in.ai(c); p = await c.new_page()
+            c = await browser.new_context(service_workers='block', viewport={'width': width, 'height': height}, color_scheme='dark' if dark else 'light', reduced_motion='reduce'); c.set_default_timeout(5000); await stand_in.ai(c); p = await c.new_page()
             async def look(where):
                 nonlocal count; count += 1; await p.wait_for_timeout(120)
                 for kind, el, why in await p.evaluate(FIND):
@@ -71,7 +71,7 @@ async def main():
                     await p.keyboard.press('Escape')
                 if r == 'learn' and await p.locator('.toc-mobile > .dis-btn:visible').count(): await p.locator('.toc-mobile > .dis-btn').click(); await look('phone topic list')
             await c.close()
-        c = await browser.new_page(); await c.goto(BASE); await stand_in.until(c, "document.querySelector('#main')?.childElementCount > 0")
+        c = await browser.new_page(service_workers='block'); await c.goto(BASE); await stand_in.until(c, "document.querySelector('#main')?.childElementCount > 0")
         real = await c.evaluate("(async () => { const { originals = [] } = await import(new URL('app/data.js', document.baseURI).href); return originals.length ? ['papers/originals', 'papers/originals/' + originals[0].id] : []; })()") if await c.evaluate("!!document.querySelector('script[src*=\"app/\"]')") else []           # the desk
         found = await c.evaluate("[...new Set([...document.querySelectorAll('a[href^=\"#/\"]')].map(a => a.getAttribute('href').slice(2)))]"); await c.close()
         topics = [r for r in found if r.startswith('learn/')]; pages = [r for r in dict.fromkeys(['', 'learn', *found, 'sheet/lists', 'sheet/comparisons', *real]) if not r.startswith('learn/')]

@@ -40,7 +40,7 @@ async def main():
             if ok: good += 1
             else: bad.setdefault(what, []).append(str(where))
         async def context(engine, name, w=1280, h=800):
-            c = await engine.new_context(viewport={'width': w, 'height': h}, reduced_motion='reduce'); c.set_default_timeout(7000); await stand_in.ai(c)
+            c = await engine.new_context(service_workers='block', viewport={'width': w, 'height': h}, reduced_motion='reduce'); c.set_default_timeout(7000); await stand_in.ai(c)
             c.on('weberror', lambda e: test(False, f'error in the browser: {str(e.error)[:140]}', name)); return c
         async def go(p, r, wait=250): await p.goto(BASE + '#/' + r); await stand_in.until(p, READY); await p.wait_for_timeout(wait)
         async def nap(p, ms=250): await p.wait_for_timeout(ms)
@@ -351,6 +351,42 @@ async def main():
                     if await again.count(): await again.click(); await nap(p, 400); test(await p.evaluate("document.documentElement.dataset.ai === 'on' && !document.querySelector('.ai textarea').disabled"), 'the AI stays off after a bad connection', name)
             await c.close()
 
+        async def offline(name, engine):
+            """No internet, a line that hardly works, and a new version. The site keeps itself on the device (app/sw.js)."""
+            if not BASE.startswith('http'): return
+            door = stand_in.Door(BASE); at = await door.open(); c = await engine.new_context(viewport={'width': 1280, 'height': 800}, reduced_motion='reduce'); c.set_default_timeout(9000); p = await c.new_page(); wrong = []; p.on('pageerror', lambda e: wrong.append(str(e)[:120]))
+            full, code = "document.querySelector('#main')?.childElementCount > 0", "document.querySelector('.brand')?.textContent"; text = lambda: p.evaluate("document.querySelector('#main')?.innerText.trim().length || 0")
+            await p.goto(at); await stand_in.until(p, full); build = await p.evaluate("document.querySelector('meta[name=build]')?.content")
+            if not build or not await p.evaluate("'serviceWorker' in navigator"): notes.add(f'{name}: this site or this browser keeps nothing for the time without internet'); await c.close(); await door.shut(); return
+            try: await stand_in.until(p, 'navigator.serviceWorker.controller', 15000)
+            except TimeoutError: test(False, 'the site does not keep itself on the device', name); await c.close(); await door.shut(); return
+            test('without internet' in await p.inner_text('#main'), 'the home page does not say that the site works without internet', name)
+            kept = await p.evaluate("(async () => (await Promise.all((await caches.keys()).map(async k => (await (await caches.open(k)).keys()).map(r => new URL(r.url).pathname)))).flat())()"); test(not [k for k in kept if '/api/' in k], 'answers of the server are kept on the device', name)
+            await door.shut(); lost = []
+            for r in ['', topics[-1], 'practice', 'practice/drills', 'papers', 'sheet'] + papers[:1]:
+                await p.goto(at + '#/' + r); await p.reload(); await stand_in.until(p, full); (await text()) < 40 and lost.append(r)
+            test(not lost, 'without internet a page stays empty', f'{name}: {lost}')
+            real = await p.evaluate("import('./app/data.js').then(d => d.originals[0]?.id)")
+            if real: await p.goto(f'{at}#/papers/originals/{real}'); await nap(p, 900); test(await p.evaluate("(() => { const i = document.querySelector('.leaf img'); return !!i && i.complete && i.naturalWidth > 0; })()"), 'without internet the pages of a real paper are missing', name); await p.goto(at + '#/')
+            if has_ai:                                                    # with a student's own key the question goes to the AI service itself, so the whole browser is offline when it is asked
+                await p.goto(at + '#/' + topics[0]); await p.reload(); await stand_in.until(p, full); await nap(p, 600); await c.set_offline(True); await p.evaluate("document.querySelector('[data-ai-toggle]')?.click()"); await nap(p, 600); await stand_in.put_in_key(p); box = p.locator('.ai textarea')
+                if await box.count() and await box.is_enabled(): await box.fill('What is this?'); await box.press('Enter')
+                for _ in range(16):                                       # Windows takes two seconds to say that nobody is there
+                    await nap(p, 500); said = await p.inner_text('#ai') + await p.inner_text('#toast')
+                    if 'connection' in said: break
+                test('connection' in said, 'without internet Ask AI does not say what is wrong', f'{name}: {said[:80]!r}'); await c.set_offline(False)
+            await door.open(); door.slow = 20; await p.goto(at + '#/' + topics[0], wait_until='commit'); await p.reload(wait_until='commit')
+            try: await stand_in.until(p, full, 9000); test(True, '', '')
+            except TimeoutError: test(False, 'on a very slow line the site does not open from the device', name)
+            # a new version must be seen at the first visit, and be the one that is kept
+            await door.shut(); await door.open(); door.slow = 0; was = await p.evaluate("import('./app/data.js').then(d => d.course.code)"); new = 'f' * 16
+            door.change = {'/': [(build, new)], '/sw.js': [(build, new)], '/course/course.js': [(f"'{was}'", "'NEW-1'"), (f'"{was}"', '"NEW-1"')]}
+            await p.goto(at + '#/'); await p.reload(); await stand_in.until(p, full); test('NEW-1' in (await p.evaluate(code) or ''), 'a new version of the site is not shown at the first visit', f'{name}: {await p.evaluate(code)}')
+            try: await stand_in.until(p, f"window.__k === 1 || (caches.keys().then(k => {{ window.__k = k.length === 1 && k[0].endsWith('{new}') ? 1 : 0; }}), false)", 15000)
+            except TimeoutError: test(False, 'the new version is not the one that is kept', f"{name}: {await p.evaluate('caches.keys()')}")
+            await door.shut(); await p.reload(); await stand_in.until(p, full); test('NEW-1' in (await p.evaluate(code) or ''), 'without internet the version before the last one is shown', name)
+            test(not wrong, 'an error in the browser without internet', f'{name}: {wrong[:2]}'); await c.close()
+
         async def marks(name, engine):
             c = await context(engine, name); p = await c.new_page(); await go(p, ''); wrong = await p.evaluate("import(document.querySelector('script[type=importmap]') ? 'app/data.js' : './app/data.js').then(d => d.questions.filter(q => d.earned(1, q.marks || 1) !== (q.marks || 1) || d.earned(0.5, q.marks || 1) > (q.marks || 1)).map(q => q.id))"); test(not wrong, 'a full answer does not get exactly its marks', f'{name}: {wrong[:5]}')
             if 'questions' in tabs:
@@ -362,7 +398,7 @@ async def main():
         if COURSE: jobs.append(marks('chromium', engines[0][1]))
         for name, e in [] if COURSE else engines:
             jobs.append(marks(name, e)); jobs.append(noting(name, e))
-            jobs += [moving(name, e), damaged(name, e), focused(name, e), changing(name, e), filtering(name, e), twice(name, e), two_tabs(name, e), slow_start(name, e), bad_line(name, e)] + ([practice(name, e), ticking(name, e)] if 'questions' in tabs else []) + [paper(name, e, r) for r in papers[:2]] + [together(name, e, r) for r in papers[:1]] + ([helper(name, e)] if has_ai else [])
+            jobs += [moving(name, e), damaged(name, e), focused(name, e), changing(name, e), filtering(name, e), twice(name, e), two_tabs(name, e), slow_start(name, e), bad_line(name, e), offline(name, e)] + ([practice(name, e), ticking(name, e)] if 'questions' in tabs else []) + [paper(name, e, r) for r in papers[:2]] + [together(name, e, r) for r in papers[:1]] + ([helper(name, e)] if has_ai else [])
         jobs.append(sides('chromium', engines[0][1])); part = -(-len(topics) // 4); jobs += [answers('chromium', engines[0][1], topics[i:i + part]) for i in range(0, len(topics), part)]
         gate = asyncio.Semaphore(6)
         async def run(j):

@@ -40,10 +40,10 @@ function readKey(known) {
 function forgetKey() { for (const place of [0, 1]) try { places()[place].removeItem(KEY); } catch { /* storage is off */ } own.key = ''; }
 function saveKey(id, key, keep, model) { forgetKey(); Object.assign(own, { id, key, model, kept: !!keep }); ai.vision = !!own.provider(ownEnv()).vision; try { places()[keep ? 1 : 0].setItem(KEY, JSON.stringify({ id, key, model })); } catch { /* it still works until the page closes */ } }
 const ownEnv = () => ({ AI_PROVIDER: own.id, AI_API_KEY: own.key, AI_MODEL: own.model || '', OWN_KEY: true });
+const OFFLINE = 'No connection. Check your internet and try again.';
 async function ownTask(name, ...args) {
   if (!own.key) { openAI(); throw new Error('Put in your AI key first, in the Ask AI panel.'); }
-  const tasks = await import('../ai/tasks.js');
-  try { return await tasks[name](ownEnv(), ...args); } catch (e) { if (e.status === 401) forgetKey(); throw e; }
+  try { const tasks = await import('../ai/tasks.js'); return await tasks[name](ownEnv(), ...args); } catch (e) { if (e.status === 401) forgetKey(); throw navigator.onLine || e.name === 'AbortError' ? e : new Error(OFFLINE); }
 }
 /** Asks for the key where the chat is. then() runs once it is saved. */
 function keyForm(then) {
@@ -74,7 +74,7 @@ const awake = () => { input.disabled = sendBtn.disabled = attach.disabled = fals
 async function post(path, body, signal) {
   let res;
   try { res = await fetch('api/' + path, { method: 'POST', signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); }
-  catch (e) { if (signal?.aborted) throw e; throw new Error('No connection. Check your internet and try again.'); }
+  catch (e) { if (signal?.aborted) throw e; throw new Error(OFFLINE); }
   if (!res.ok) { const said = await res.json().catch(() => ({})); throw Object.assign(new Error(said.error || `The server answered with an error (${res.status}). Try again.`), { wait: said.wait || 0 }); }
   return res;
 }

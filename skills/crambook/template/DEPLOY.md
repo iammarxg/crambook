@@ -22,6 +22,11 @@ npm test            checks the course and everything else
 
 To change your mind later, change `settings.json`, build, and put the site online again.
 
+## Without internet
+
+After the first visit the site also opens without internet, on every host with `https` (and on this computer). Only the AI needs a connection. There is nothing to set up: the build writes `sw.js`, `manifest.webmanifest` and the icons into `public/`, so upload the whole folder.
+A new version shows at the next visit, as before. Students can put the site on the home screen like an app: the end of the home page says how.
+
 ## Cloudflare
 
 You need a free Cloudflare account. The first command opens the browser to sign in.

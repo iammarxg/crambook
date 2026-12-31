@@ -323,7 +323,7 @@ python <skill>/scripts/check_live.py https://the-address/
 With `shared`, the key comes last. If your tool has a **private field for secrets** (not the chat), you may open it and pass what it gives straight to the host's secret store (piped into `npx wrangler@4 secret put AI_API_KEY`), without printing it. Otherwise the user types it in.
 Then ask the real AI one question on the site, and let it mark one written answer.
 
-Tell the user, briefly: how long it took (the clock says it), how to put it online or where the file is, what the papers showed (what repeats),
+Tell the user, briefly: how long it took (the clock says it), how to put it online or where the file is, that the site also works without internet after the first visit (on an iPhone: put it on the home screen before learning, because the app keeps its progress apart from Safari), what the papers showed (what repeats),
 which equations you left out, every place where you corrected something, and what you left out because it could not be proven, so they can ask the instructor.
 
 Last of all: did you or the user repair or invent something in this session that other courses could use too? Then “Giving something back”, once.

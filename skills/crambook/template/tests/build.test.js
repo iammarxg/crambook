@@ -14,12 +14,12 @@ const fill = (id, text, more) => ({ id, type: 'fill', topic: 'fine', q: 'Complet
 const mcq = (id, options, more) => ({ id, type: 'mcq', topic: 'fine', q: 'Which?', options, answer: 0, why: 'So.', ...more });
 const COURSE = { id: 'x', code: 'X-1', short: '1', name: 'X', exam: 'Final', similarity: 'none', chapters: [{ id: 'c', title: 'C', blurb: 'One.' }], papers: [], ask: [] };
 
-async function build(t, { course = COURSE, topics = [topic('fine')], questions = [], exams = [], drills = '[]', originals = [], lists = [], comparisons = [], pictures = {} }) {
+async function build(t, { course = COURSE, topics = [topic('fine')], questions = [], exams = [], drills = '[]', originals = [], lists = [], comparisons = [], pictures = {}, settings = { host: 'static', ai: 'off' } }) {
   const to = await mkdtemp(path.join(tmpdir(), 'study-')); t.after(() => rm(to, { recursive: true, force: true }));
   await cp(here, to, { recursive: true, filter: f => !/(^|[\\/])(node_modules|\.wrangler|\.git|dist|\.env|\.dev\.vars)$/.test(path.relative(here, f)) });
   for (const [f, v] of Object.entries({ course, topics, questions, exams, originals, lists, comparisons })) await writeFile(path.join(to, `public/course/${f}.js`), `export default ${JSON.stringify(v)};`);
-  await writeFile(path.join(to, 'public/course/drills.js'), `export default ${drills};`); await writeFile(path.join(to, 'settings.json'), '{"host":"static","ai":"off"}'); await mkdir(path.join(to, 'public/course/papers'), { recursive: true }); for (const [f, b] of Object.entries(pictures)) await writeFile(path.join(to, 'public/course/papers', f), b);
-  const r = spawnSync(process.execPath, ['build.mjs'], { cwd: to, encoding: 'utf8' }); return { ok: r.status === 0, said: r.stdout + r.stderr, read: f => readFile(path.join(to, f), 'utf8') };
+  await writeFile(path.join(to, 'public/course/drills.js'), `export default ${drills};`); await writeFile(path.join(to, 'settings.json'), JSON.stringify(settings)); await mkdir(path.join(to, 'public/course/papers'), { recursive: true }); for (const [f, b] of Object.entries(pictures)) await writeFile(path.join(to, 'public/course/papers', f), b);
+  const r = spawnSync(process.execPath, ['build.mjs'], { cwd: to, encoding: 'utf8' }); return { ok: r.status === 0, said: r.stdout + r.stderr, read: (f, how = 'utf8') => readFile(path.join(to, f), how) };
 }
 
 test('each mistake is named where it is', async t => {
@@ -81,4 +81,11 @@ test('what the instructor named needs their words, and a topic for each of them'
   const ok = await build(t, { course: { ...COURSE, named: [group(), group({ id: 'bold', label: 'In bold' })] }, topics: two }); assert.ok(ok.ok, ok.said);
   const r = await build(t, { course: { ...COURSE, named: [group({ lines: { 'Fine things': ['fine', 'gone'], 'Hard things': [] } }), group({ id: 'whole', note: '', lines: ['fine'] })] }, topics: two }); assert.equal(r.ok, false);
   for (const what of ['"Fine things" has the unknown topic "gone"', '"Hard things" has no topic', 'not "whole"', 'has no note', 'needs lines']) assert.ok(r.said.includes(what), what);
+});
+test('the site keeps itself for the time without internet, and every change makes a new version', async t => {
+  const one = await build(t, { pictures: { 'page 1.png': 'x' } }), two = await build(t, { topics: [topic('fine', { hook: 'Five.' })] }), file = await build(t, { settings: { host: 'file', ai: 'off' } });
+  assert.ok(one.ok && two.ok && file.ok, one.said + two.said + file.said); const number = async b => (await b.read('public/index.html')).match(/<meta name="build" content="(\w{16})">/)?.[1], sw = await one.read('public/sw.js');
+  assert.ok(sw.includes(`BUILD = '${await number(one)}'`)); assert.notEqual(await number(one), await number(two)); assert.match(sw, /FILES = \["","app\/ai\.js"/); assert.match(sw, /LATER = \["course\/papers\/page%201\.png"/); assert.doesNotMatch(sw.split('\n')[1], /app\/sw\.js|_headers/);
+  const icon = await one.read('public/icon-180.png', null); assert.equal(icon.readUInt32BE(16), 180); assert.equal(icon.subarray(1, 4).toString(), 'PNG'); assert.equal(JSON.parse(await one.read('public/manifest.webmanifest')).display, 'standalone');
+  assert.equal(await number(file), undefined); await assert.rejects(file.read('public/sw.js'));
 });

@@ -60,7 +60,7 @@ async def main():
     async with async_playwright() as pw:
         browser = await pw.chromium.launch(); results, skipped = [], []
         async def group(run, width=1280, b=None):
-            c = await (b or browser).new_context(viewport={'width': width, 'height': 860}, has_touch=width < 700); c.set_default_timeout(6000); await stand_in.ai(c)
+            c = await (b or browser).new_context(service_workers='block', viewport={'width': width, 'height': 860}, has_touch=width < 700); c.set_default_timeout(6000); await stand_in.ai(c)
             p = await c.new_page(); await p.add_init_script(REC); p.on('pageerror', lambda e: results.append((False, 'page error', str(e)[:150])))
             async def open_(hash_): await p.goto(BASE + '#/' + hash_); await stand_in.until(p, "document.querySelector('#main')?.childElementCount > 0 && document.documentElement.dataset.ai"); await p.wait_for_timeout(450)
             async def check(name, action, *watch, ms=520):

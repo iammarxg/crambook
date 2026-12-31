@@ -28,7 +28,7 @@ def start(folder):
 async def shots(browser, address):
     out = {}
     async def layout(name, w, h, dark):
-        c = await browser.new_context(viewport={'width': w, 'height': h}, color_scheme='dark' if dark else 'light', reduced_motion='reduce', is_mobile=w < 700, has_touch=w < 700); await c.add_init_script(SAME); p = await c.new_page()
+        c = await browser.new_context(service_workers='block', viewport={'width': w, 'height': h}, color_scheme='dark' if dark else 'light', reduced_motion='reduce', is_mobile=w < 700, has_touch=w < 700); await c.add_init_script(SAME); p = await c.new_page()
         for page, route in PAGES:
             await p.goto('about:blank'); await p.goto(f'{address}#/{route}')
             try: await p.wait_for_function("document.querySelector('#main')?.childElementCount > 0 && document.documentElement.dataset.ai && document.fonts.status === 'loaded'", timeout=9000)

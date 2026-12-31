@@ -49,7 +49,7 @@ async def main():
             if ok: good += 1
             else: bad.setdefault(what, []).append(where)
         async def page(engine, w, h, init=None, inset=None):
-            c = await engine.new_context(viewport={'width': w, 'height': h}, has_touch=True, reduced_motion='reduce', device_scale_factor=2); c.set_default_timeout(6000); await stand_in.ai(c); p = await c.new_page()
+            c = await engine.new_context(service_workers='block', viewport={'width': w, 'height': h}, has_touch=True, reduced_motion='reduce', device_scale_factor=2); c.set_default_timeout(6000); await stand_in.ai(c); p = await c.new_page()
             if init: await p.add_init_script(init)
             if inset: s = await c.new_cdp_session(p); await s.send('Emulation.setSafeAreaInsetsOverride', {'insets': inset})
             p.on('pageerror', lambda e: test(False, f'page error: {str(e)[:120]}', f'{w}x{h}')); return p
@@ -151,7 +151,7 @@ async def main():
                 const was = scrollY, box = document.activeElement.getBoundingClientRect(); __keyboard({ height: seen - 14, offsetTop: down }); await wait(300); __keyboard({ height: seen, offsetTop: down }); await wait(300); return [was, scrollY, box.bottom < down]; }""", [seen, down]); test(r[1] >= r[0] - 20, 'the page is thrown back while a finger scrolls it with the keyboard open', f'{at}: from {r[0]} to {r[1]}'); await shut()
             test(await p.evaluate("document.querySelector('.tabbar').getBoundingClientRect().bottom === innerHeight && document.querySelector('.tabbar').offsetHeight > 0"), 'the tab bar is not at the bottom after the keyboard closes', at); await p.context.close()
 
-        first = await engines[0][1].new_page(); await first.goto(BASE); await stand_in.until(first, "document.querySelector('#main')?.childElementCount")
+        first = await engines[0][1].new_page(service_workers='block'); await first.goto(BASE); await stand_in.until(first, "document.querySelector('#main')?.childElementCount")
         try: REAL.extend(await first.evaluate("(async () => { const { default: all } = await import(document.querySelector('script[type=importmap]') ? 'course/originals.js' : new URL('course/originals.js', document.baseURI).href); return all.length ? ['papers/originals', 'papers/originals/' + all[0].id] : []; })()"))
         except Exception: pass                                            # a single file, or a site from before version 5
         await first.close(); big = await pw.chromium.launch(args=['--blink-settings=defaultFontSize=24'])

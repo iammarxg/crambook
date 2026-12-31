@@ -57,6 +57,7 @@ The build refuses a shared key on a file host or in a single file, because visit
 - **Cram sheet** for the night before: the key points, only the equations, every “list the types of…” question with its answer, or every “compare X and Y” as a table
 - **Notes** beside every topic, to type or draw on, with a pen, a finger or the mouse
 - **AI helper**, if you want one, that knows the course material. Works with DeepSeek, OpenAI, Claude, Gemini, OpenRouter and 16 more services, with the model you choose
+- **Works without internet**, and can be put on the home screen like an app. Only the AI helper needs a connection
 - Light and dark, made for phones, no tracking. Progress stays in the browser
 
 Yellow has one meaning everywhere: this was asked on a past paper.

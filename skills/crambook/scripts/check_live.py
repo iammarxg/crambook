@@ -21,7 +21,7 @@ async def main():
     bad, notes, seen = [], [], 0
     settings = json.loads((HERE / 'settings.json').read_text('utf8')) if (HERE / 'settings.json').exists() else {}
     async with async_playwright() as pw:
-        b = await pw.chromium.launch(); c = await b.new_context(viewport={'width': 390, 'height': 844}); p = await c.new_page()
+        b = await pw.chromium.launch(); c = await b.new_context(service_workers='block', viewport={'width': 390, 'height': 844}); p = await c.new_page()
         for wait in (0, 5, 10, 20, 25):                                                      # a new address needs a moment before its certificate works
             await asyncio.sleep(wait)
             try: r = await p.goto(BASE, timeout=15000); break
@@ -35,7 +35,7 @@ async def main():
         queue = [*topics, '', 'learn', 'practice', 'practice/drills', 'practice/cards', 'practice/mistakes', 'papers', *papers, 'sheet', 'sheet/lists', 'sheet/comparisons']; total = len(queue)
         async def student():
             nonlocal seen
-            c = await b.new_context(viewport={'width': 390, 'height': 844}); p = await c.new_page(); at = ['']
+            c = await b.new_context(service_workers='block', viewport={'width': 390, 'height': 844}); p = await c.new_page(); at = ['']
             p.on('pageerror', lambda e: bad.append(f'{at[0] or "home"}: {str(e)[:160]}')); p.on('response', lambda r: r.status >= 400 and r.url.startswith(BASE) and bad.append(f'{at[0] or "home"}: {r.status} for {r.url[len(BASE):]}'))
             while queue:
                 at[0] = queue.pop(0); await p.goto(BASE + '#/' + at[0])

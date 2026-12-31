@@ -1,6 +1,6 @@
 """Used by the checks. Pretends that the AI is on and answers for it, so everything the AI adds to the site is checked too,
 without a key and without spending anything. A site whose settings say "ai": "off" stays without AI."""
-import json, sys, time
+import asyncio, json, sys, time, urllib.error, urllib.request
 
 if hasattr(sys.stdout, 'reconfigure'): sys.stdout.reconfigure(encoding='utf-8')          # a Windows terminal in another code page can't print an Arabic name
 
@@ -51,6 +51,30 @@ async def ai(context):
         await route.fulfill(headers=OPEN, json={'content': [{'type': 'text', 'text': answer}]} if claude else {'choices': [{'message': {'content': answer}}]})
     await context.route('**/api/**', site)
     await context.route('**/chat/completions', provider); await context.route('**/v1/messages', provider)
+
+class Door:
+    """The way from the browser to the site. It can be shut (no internet), slow, or show another version of a file. Unlike the offline switch of a browser it also counts for a service worker."""
+    def __init__(self, base): self.base, self.port, self.slow, self.change, self.asked, self.server, self.busy = base.rstrip('/'), 0, 0, {}, [], None, set()
+    async def open(self): self.server = await asyncio.start_server(self.one, '127.0.0.1', self.port); self.port = self.server.sockets[0].getsockname()[1]; return f'http://127.0.0.1:{self.port}/'
+    async def shut(self):
+        self.server.close()
+        for w in list(self.busy): w.transport.abort()
+    async def one(self, r, w):
+        self.busy.add(w)
+        try:
+            line = (await r.readline()).decode('latin-1').split(' '); head = {}
+            if len(line) < 3: return
+            while (l := (await r.readline()).decode('latin-1').strip()): k, _, v = l.partition(':'); head[k.lower()] = v.strip()
+            body = await r.readexactly(int(head.get('content-length') or 0)); self.asked.append(line[1]); await asyncio.sleep(self.slow)
+            status, kind, keep, data = await asyncio.to_thread(self.fetch, line[0], line[1], body, head.get('content-type'))
+            for old, new in self.change.get(line[1].split('?')[0], []): data = data.replace(old.encode(), new.encode())
+            w.write(f'HTTP/1.1 {status} x\r\ncontent-type: {kind}\r\ncontent-length: {len(data)}\r\ncache-control: {keep}\r\nconnection: close\r\n\r\n'.encode() + (b'' if line[0] == 'HEAD' else data)); await w.drain()
+        except (ConnectionError, asyncio.IncompleteReadError): pass
+        finally: self.busy.discard(w); w.close()
+    def fetch(self, method, path, body, kind):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(self.base + path, data=body or None, method=method, headers={'content-type': kind} if kind else {}), timeout=20) as a: return a.status, a.headers.get('content-type', ''), a.headers.get('cache-control', 'no-cache'), a.read()
+        except urllib.error.HTTPError as e: return e.code, e.headers.get('content-type', ''), 'no-store', e.read()
 
 async def put_in_key(p):
     """With the AI panel open: fills in the form that asks a student for their own key, if it is there."""

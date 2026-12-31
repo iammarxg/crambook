@@ -11,6 +11,7 @@ import { createHash } from 'node:crypto';
 import { quality, flat } from './quality.mjs';
 import { BLANK, answersOf } from './public/app/check.js';
 import { pack } from './pack.mjs';
+import { icon as drawing } from './icon.mjs';
 import { PRESETS } from './worker/ai.js';
 
 const args = process.argv.slice(2), checkOnly = args.includes('--check'), strict = args.includes('--strict');
@@ -315,10 +316,27 @@ const icon = encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox
 const title = `${course.code} ${course.exam}`, about = `Study guide for the ${course.code} ${course.name} ${course.exam.toLowerCase()} exam: short topics, past papers and practice.`;
 // Where students type in a key, the page may only talk to the AI provider, so nothing on it could send the key anywhere else.
 const policy = page => { const scripts = [...page.matchAll(/<script(?: type="(?:importmap|module)")?>([\s\S]*?)<\/script>/g)].map(m => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`), one = settings.host === 'file', self = one ? '' : "'self' ";
-  return ["default-src 'none'", `script-src ${self}${scripts.join(' ')}${one ? ' data:' : ''}`, `style-src ${self}'unsafe-inline'`, `font-src ${one ? 'data:' : "'self'"}`, `img-src ${self}data: blob:`, `connect-src ${[...new Set(providers.map(id => new URL(id === 'custom' ? baseUrl : PRESETS[id].url).origin))].join(' ')}`, "base-uri 'none'", "form-action 'none'"].join('; '); };
-const head = `<!-- course -->\n<meta name="ai" content="${ai}">\n<title>${e(title)}</title>\n<meta name="description" content="${e(about)}">\n<meta property="og:title" content="${e(title)}">\n<meta property="og:description" content="${e(about)}">\n<link rel="icon" href="data:image/svg+xml,${icon}">\n<!-- /course -->`;
+  return ["default-src 'none'", `script-src ${self}${scripts.join(' ')}${one ? ' data:' : ''}`, `style-src ${self}'unsafe-inline'`, `font-src ${one ? 'data:' : "'self'"}`, `img-src ${self}data: blob:`, ...(one ? [] : ["worker-src 'self'", "manifest-src 'self'"]), `connect-src ${[...new Set(providers.map(id => new URL(id === 'custom' ? baseUrl : PRESETS[id].url).origin))].join(' ')}`, "base-uri 'none'", "form-action 'none'"].join('; '); };
+// for the home screen, and for the site without internet (public/app/sw.js). A site that is one file is on the device already
+const single = settings.host === 'file', extra = `\n<meta name="build" content="">\n<meta name="apple-mobile-web-app-title" content="${e(`${course.short} ${course.exam}`)}">\n<link rel="manifest" href="manifest.webmanifest">\n<link rel="apple-touch-icon" href="icon-180.png">`;
+const head = `<!-- course -->\n<meta name="ai" content="${ai}">\n<title>${e(title)}</title>\n<meta name="description" content="${e(about)}">\n<meta property="og:title" content="${e(title)}">\n<meta property="og:description" content="${e(about)}">\n<link rel="icon" href="data:image/svg+xml,${icon}">${single ? '' : extra}\n<!-- /course -->`;
 const guarded = html => (ai === 'own' ? html.replace('<!-- course -->\n', m => `${m}<meta http-equiv="Content-Security-Policy" content="${policy(html)}">\n`) : html);
-const bare = old.replace(/<!-- course -->[\s\S]*?<!-- \/course -->/, () => head), fresh = guarded(bare);
+const bare = old.replace(/<!-- course -->[\s\S]*?<!-- \/course -->/, () => head); let fresh = guarded(bare);
+const put = async (f, data) => { const at = path.join(root, 'public', f), was = await readFile(at).catch(() => null); if (!was?.equals(Buffer.from(data))) await writeFile(at, data); };          // only what changed, or `wrangler dev` builds for ever
+const OWN = ['sw.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
+if (single) for (const f of OWN) await rm(path.join(root, 'public', f), { force: true });
+else {
+  for (const size of [180, 192, 512]) await put(`icon-${size}.png`, drawing(String(course.short), size));
+  await put('manifest.webmanifest', JSON.stringify({ name: title, short_name: `${course.short} ${course.exam}`, description: about, start_url: './', scope: './', display: 'standalone', background_color: '#f6f7f4', theme_color: '#f6f7f4',
+    icons: [192, 512].flatMap(n => ['any', 'maskable'].map(purpose => ({ src: `icon-${n}.png`, sizes: `${n}x${n}`, type: 'image/png', purpose }))) }, null, 1) + '\n');
+  // what is kept on the device: the site itself at once, the pages of real papers after it. With students' own keys also public/ai/, so that only the question needs the internet
+  const all = []; for (const dir of ['app', 'course', ...(ai === 'own' ? ['ai'] : [])]) for (const f of await readdir(path.join(root, 'public', dir), { recursive: true })) if (/\.(js|css|woff2|svg|png|jpe?g|webp)$/i.test(f)) all.push(`${dir}/${f.split(path.sep).join('/')}`);
+  const kept = [...all.filter(f => f !== 'app/sw.js'), ...OWN.slice(1)].sort(), mark = createHash('sha256').update(fresh), code = await readFile(path.join(root, 'public/app/sw.js')); mark.update(code);
+  for (const f of kept) mark.update(f).update(await readFile(path.join(root, 'public', f)));
+  const id = mark.digest('hex').slice(0, 16), names = l => JSON.stringify(l.map(f => new URL('http://x/' + f.replace(/[%?#]/g, encodeURIComponent)).pathname.slice(1))), big = f => f.startsWith('course/papers/');
+  fresh = fresh.replace('<meta name="build" content="">', `<meta name="build" content="${id}">`);
+  await put('sw.js', `// Written by build.mjs. Do not edit: it is public/app/sw.js with the files of this site in front.\nconst BUILD = '${id}', FILES = ${names(['', ...kept.filter(f => !big(f))])}, LATER = ${names(kept.filter(big))};\n${code}`);
+}
 if (fresh !== old) await writeFile(page, fresh);
 await rm(path.join(root, 'dist'), { recursive: true, force: true });
 if (settings.host === 'file') {

@@ -150,6 +150,11 @@ A panel beside the page to type and draw on while reading (`notepad.js`; the pla
 Only when the instructor named what the exam covers (`named` in `course.js`). One `select()` beside the search, and its choice holds for every page, after a reload and in other tabs (`filter.js`). It is quiet while it shows everything and has the colour of the pen when it hides something.
 A practice set that was begun stays as it is.
 
+## Without internet
+
+`build.mjs` writes `public/sw.js` (from `app/sw.js`), the manifest and the icons (`icon.mjs`), and `app/offline.js` starts it. Each build has a number from the content of all files. **A page is never put together from two versions:** it asks the internet first, takes every file from the device when the number is the same, and every file from the internet when it isn't.
+Anything new that the page loads later must be in `public/app/` or `public/course/`, or it is missing without internet. Nothing may be kept that a student wrote or an AI answered. It says so in one quiet line at the end of the home page, and nothing ever asks to be installed.
+
 ## Words on buttons
 
 Say what happens, in plain words and sentence case: "Check answer", "Show the steps", "Fill in the answers", "New set". The same thing has the same name everywhere. Never "Submit", "OK", "Oops!",

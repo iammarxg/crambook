@@ -13,7 +13,7 @@ const template = path.join(path.dirname(fileURLToPath(import.meta.url)), '../tem
 const [action, folder, ...rest] = process.argv.slice(2), flag = name => { const i = rest.indexOf('--' + name), v = i < 0 ? '' : rest[i + 1] || ''; return v.startsWith('--') ? '' : v; };
 const OWN = ['worker/knowledge.js', 'worker/settings.js'];                    // written by each site's own build
 if (action === 'seal') {
-  const files = ['build.mjs', 'quality.mjs', 'pack.mjs', 'server.mjs'], walk = async dir => { for (const e of await readdir(path.join(template, dir), { withFileTypes: true })) e.isDirectory() ? await walk(`${dir}/${e.name}`) : files.push(`${dir}/${e.name}`); };
+  const files = ['build.mjs', 'quality.mjs', 'pack.mjs', 'icon.mjs', 'server.mjs'], walk = async dir => { for (const e of await readdir(path.join(template, dir), { withFileTypes: true })) e.isDirectory() ? await walk(`${dir}/${e.name}`) : files.push(`${dir}/${e.name}`); };
   await walk('public/app'); await walk('worker'); const marks = {};
   for (const f of files.filter(f => !OWN.includes(f)).sort()) { const b = await readFile(path.join(template, f)); marks[f] = createHash('sha256').update(/\.woff2$/.test(f) ? b : b.toString('utf8').replace(/\r\n/g, '\n')).digest('hex').slice(0, 16); }
   await writeFile(path.join(template, 'engine.json'), JSON.stringify(marks, null, 1) + '\n'); console.log(`Sealed ${Object.keys(marks).length} engine files. Now update each site: node site.mjs update <folder>`); process.exit(0);
@@ -72,7 +72,7 @@ if (action === 'new') {
     await writeFile(path.join(to, 'settings.json'), JSON.stringify({ host: 'cloudflare', ai: 'shared', providers: [id], models: v('AI_MODEL') ? { [id]: v('AI_MODEL') } : {}, baseUrl: v('AI_BASE_URL'), photos: { true: 'on', false: 'off' }[v('AI_VISION')] || 'auto', dailyLimit: Number(v('AI_DAILY_LIMIT')) || 3000 }, null, 2) + '\n');
     console.log('Made settings.json from the "vars" in wrangler.jsonc. Now delete "vars" there: they would win over settings.json.');
   }
-  for (const f of ['build.mjs', 'quality.mjs', 'pack.mjs', 'server.mjs', 'Dockerfile', '.dockerignore', 'engine.json', 'public/index.html', '.gitignore', '.env.example', 'DEPLOY.md']) await cp(path.join(template, f), path.join(to, f));
+  for (const f of ['build.mjs', 'quality.mjs', 'pack.mjs', 'icon.mjs', 'server.mjs', 'Dockerfile', '.dockerignore', 'engine.json', 'public/index.html', '.gitignore', '.env.example', 'DEPLOY.md']) await cp(path.join(template, f), path.join(to, f));
   if (!existsSync(path.join(to, 'public/_headers'))) await cp(path.join(template, 'public/_headers'), path.join(to, 'public/_headers'));          // the site's owner may have changed it
   const pkg = path.join(to, 'package.json'), own = JSON.parse(await readFile(pkg, 'utf8')); own.scripts = { ...own.scripts, ...JSON.parse(await readFile(path.join(template, 'package.json'), 'utf8')).scripts }; await writeFile(pkg, JSON.stringify(own, null, 2) + '\n');
   console.log(`Updated the engine in ${to}. Run: node build.mjs`);

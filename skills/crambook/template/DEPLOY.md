@@ -83,7 +83,9 @@ In `settings.json`: `"providers": ["deepseek"]`. One for `shared`, one or more f
 | Name | Needs |
 |---|---|
 | `deepseek`, `openai`, `anthropic`, `gemini` | nothing more, they have a default model |
-| `openrouter`, `groq`, `mistral`, `xai` | a model: `"models": { "groq": "model-name" }` |
+| `xai`, `mistral`, `moonshot` (Kimi), `zai` (GLM), `qwen`, `minimax`, `cohere` | a model: `"models": { "mistral": "model-name" }` |
+| `openrouter`, `vercel`, `huggingface`, `together`, `fireworks`, `deepinfra`, `groq`, `cerebras` | a model. One key opens many models, so names look like `maker/model-name` |
+| `opencode` (pay as you go), `opencode-go` (the monthly plan) | a model, and `"ai": "shared"`. OpenCode's terms only allow your own use: fine for a site that only you open, not for one that classmates use |
 | `custom` | any address in the OpenAI format: `"baseUrl": "https://…/v1"` and `"models": { "custom": "model-name" }`. For `own`, it must allow requests from web pages (CORS) |
 
 `"models"` can also replace a default model. `"photos"`: `"auto"`, or `"on"` or `"off"` when the site is wrong about whether the AI can read photos.

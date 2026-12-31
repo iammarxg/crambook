@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../worker/index.js';
 import { arithmetic, cleanQuestion, cleanGrade, chatOptions } from '../worker/chat.js';
-import { provider } from '../worker/ai.js';
+import { provider, PRESETS } from '../worker/ai.js';
 import { Limiter } from '../worker/limits.js';
 
 const KEY = 'sk-secret-123';
@@ -83,8 +83,36 @@ test('a chat cannot smuggle in system messages', () => {
 });
 test('every provider has what it needs', () => {
   for (const p of ['deepseek', 'openai', 'anthropic', 'gemini']) assert.equal(provider(setup({ AI_PROVIDER: p })).problem, undefined, p);
-  for (const p of ['openrouter', 'groq', 'mistral', 'xai']) { assert.match(provider(setup({ AI_PROVIDER: p })).problem, /set a model/); assert.equal(provider(setup({ AI_PROVIDER: p, AI_MODEL: 'm' })).problem, undefined); }
+  for (const p of Object.keys(PRESETS).filter(p => !PRESETS[p].model && p !== 'custom')) { assert.match(provider(setup({ AI_PROVIDER: p })).problem, /set a model/); assert.equal(provider(setup({ AI_PROVIDER: p, AI_MODEL: 'm' })).problem, undefined); }
   assert.match(provider(setup({ AI_PROVIDER: 'custom' })).problem, /baseUrl/); assert.match(provider(setup({ AI_PROVIDER: 'nope' })).problem, /Unknown/);
+});
+test('OpenCode Go gets the session it wants, made here and the same for one chat', async t => {
+  const seen = provide(t, () => stream('ok')), env = setup({ AI_PROVIDER: 'opencode-go', AI_MODEL: 'm' }), id = i => seen[i].headers['x-opencode-session'];
+  for (const talk of ['c1', 'c1', 'c2', undefined, undefined, 'a b\r\nx: 1']) await (await call(env, 'chat', { ...ask, talk })).text();
+  assert.equal(id(0), 'ses_c1'); assert.equal(id(1), id(0)); assert.equal(id(2), 'ses_c2'); assert.match(id(3), /^ses_[\w-]{20,}$/); assert.notEqual(id(3), id(4)); assert.equal(id(5), 'ses_abx1');
+  await (await call(setup(), 'chat', ask)).text(); assert.equal(id(6), undefined);
+});
+test('a model that only thought says so instead of nothing', async t => {
+  provide(t, () => new Response('data: {"choices":[{"delta":{"reasoning_content":"hm"},"finish_reason":"length"}]}\n\ndata: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } }));
+  assert.match(await (await call(setup(), 'chat', ask)).text(), /thought for so long/);
+});
+test('an answer that stops in the middle says so', async t => {
+  const body = {}; provide(t, () => new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: 'The final result is' }, ...body }] })}\n\n`, { headers: { 'content-type': 'text/event-stream' } }));
+  const cut = await (await call(setup(), 'chat', ask)).text(); assert.match(cut, /The final result is/); assert.match(cut, /was cut off/);
+  body.finish_reason = 'length'; assert.match(await (await call(setup(), 'chat', ask)).text(), /too long and stops here/);
+  body.finish_reason = 'stop'; assert.doesNotMatch(await (await call(setup(), 'chat', ask)).text(), /error/);
+});
+test('a missing score is no zero, and an empty answer costs nothing', async t => {
+  for (const score of [null, '', false, undefined, 'x', []]) assert.equal(cleanGrade({ score }, 4), null, String(score)); assert.equal(cleanGrade({ score: '3' }, 4).score, 3); assert.equal(cleanGrade({ score: 0 }, 4).score, 0);
+  const seen = provide(t, () => Response.json({ choices: [{ message: { content: '{"score":1}' } }] })), env = setup({ AI_DAILY_LIMIT: '1' });
+  for (let i = 0; i < 3; i++) assert.equal((await call(env, 'grade', { answer: ' ' })).status, 400); assert.equal((await call(env, 'chat', { messages: [] })).status, 400); assert.equal(seen.length, 0);
+  assert.equal((await call(env, 'grade', { answer: 'something', marks: 2 })).status, 200);
+});
+test('questions from the AI stay in the topics and types that were asked for', async t => {
+  const [one, two] = PRESETS && (await import('../worker/knowledge.js')).COURSE.topics.map(x => x.id), q = (topic, type = 'short') => ({ type, topic, q: 'Why?', model: 'So.', points: ['a'], answer: true, marks: 1 });
+  provide(t, () => Response.json({ choices: [{ message: { content: JSON.stringify({ questions: [q(two), q('nonsense'), q(one, 'tf'), q(one)] }) } }] }));
+  const got = async body => (await (await call(setup(), 'quiz', { count: 5, ...body })).json()).questions.map(x => [x.topic, x.type]);
+  assert.deepEqual(await got({ topics: [one], types: ['short'] }), [[one, 'short'], [one, 'short']]); assert.equal((await got({})).length, 4);
 });
 test('Claude gets its own request format', async t => {
   const seen = provide(t, () => new Response('data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Hi"}}\n\ndata: {"type":"message_stop"}\n\n', { headers: { 'content-type': 'text/event-stream' } }));

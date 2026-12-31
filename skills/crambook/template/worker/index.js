@@ -75,6 +75,7 @@ export default {
         if (!run) return json(404, { error: 'Not found.' });
         const body = await request.json().catch(() => null);
         if (!body || typeof body !== 'object') return json(400, { error: 'The request could not be read. Photos may be too large.' });
+        if (!tasks.ready[route](env, body)) return json(400, { error: route === 'chat' ? 'Ask a question first.' : 'Write an answer first.' });
         const limited = await spend(env, who);
         res = limited ? tooMany(limited) : await run(env, body, ctx);
       }

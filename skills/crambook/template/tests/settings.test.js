@@ -12,7 +12,7 @@ const here = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), KEY 
 async function site(t, settings, files = {}) {
   const to = await mkdtemp(path.join(tmpdir(), 'study-'));
   t.after(() => rm(to, { recursive: true, force: true }));
-  await cp(here, to, { recursive: true, filter: f => !/[\\/](node_modules|\.wrangler|\.git|dist|\.env|\.dev\.vars)$/.test(f) });
+  await cp(here, to, { recursive: true, filter: f => !/(^|[\\/])(node_modules|\.wrangler|\.git|dist|\.env|\.dev\.vars)$/.test(path.relative(here, f)) });
   await writeFile(path.join(to, 'settings.json'), JSON.stringify(settings));
   for (const [f, text] of Object.entries(files)) await writeFile(path.join(to, f), text);
   const env = { ...process.env }; delete env.AI_API_KEY;
@@ -37,6 +37,11 @@ test('with their own keys, students’ pages may only talk to the chosen AI', as
   const policy = (await s.read('public/index.html')).match(/Content-Security-Policy" content="([^"]+)"/)[1];
   assert.match(policy, /default-src 'none'/); assert.equal(policy.match(/connect-src ([^;]+)/)[1], 'https://generativelanguage.googleapis.com https://api.deepseek.com');
   assert.ok((await readdir(path.join(s.to, 'public/ai'))).includes('tasks.js'));
+});
+test('an AI that refuses web pages is not offered to students with their own keys, and every AI needs a model', async t => {
+  const closed = await site(t, { host: 'static', ai: 'own', providers: ['opencode-go'], models: { 'opencode-go': 'm' } }); assert.equal(closed.ok, false); assert.match(closed.said, /refuses calls from a web page/);
+  for (const models of [{}, { openrouter: '' }, { openrouter: [] }]) { const none = await site(t, { host: 'static', ai: 'own', providers: ['openrouter'], models }); assert.equal(none.ok, false); assert.match(none.said, /needs a model/); }
+  const several = await site(t, { host: 'static', ai: 'own', providers: ['openrouter'], models: { openrouter: ['a/b', 'c/d'] } }); assert.ok(several.ok, several.said);
 });
 test('one file holds everything', async t => {
   const s = await site(t, { host: 'file', ai: 'off' }); assert.ok(s.ok, s.said);

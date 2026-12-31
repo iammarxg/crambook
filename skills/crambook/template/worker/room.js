@@ -76,10 +76,10 @@ export class Room {
       this.tell({ t: 'live', id: live.id });
       let error = '';
       try {
-        await streamAnswer(this.env, chatOptions(this.env, { ...msg, messages: [...items, mine] }), piece => { live.text += piece; this.tell({ t: 'piece', id: live.id, d: piece }); }, live.stop.signal);
+        await streamAnswer(this.env, chatOptions(this.env, { ...msg, talk: 'r' + String(this.ctx.id ?? '').slice(0, 32), messages: [...items, mine] }), piece => { live.text += piece; this.tell({ t: 'piece', id: live.id, d: piece }); }, live.stop.signal);
       } catch (e) { if (!live.stop.signal.aborted) error = e.message || 'The answer was cut off. Try again.'; }
       if (!(await this.ctx.storage.get('meta'))) return;      // the chat was ended meanwhile
-      if (live.text) this.add({ id: live.id, role: 'assistant', content: live.text });
+      if (live.text) this.add({ id: live.id, role: 'assistant', content: live.text, ...(error ? { cut: true } : {}) });
       this.tell({ t: 'done', id: live.id, error });
       await this.touch();
     } finally { this.live = null; }

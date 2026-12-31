@@ -17,7 +17,7 @@ node(path.join(skill, 'scripts/site.mjs'), 'seal');
 /* ---------- the example site ---------- */
 // Visitors can try its AI with their own key, so it costs nobody else anything
 const demo = { host: 'cloudflare', ai: 'own', providers: ['deepseek', 'openai', 'anthropic', 'gemini'] };
-if (!existsSync(at('demo/public/course/course.js'))) node(path.join(skill, 'scripts/site.mjs'), 'new', at('demo'), '--name', 'crambook-demo', '--host', demo.host, '--ai', demo.ai, '--providers', demo.providers.join(','));
+if (!existsSync(at('demo/public/course/course.js'))) node(path.join(skill, 'scripts/site.mjs'), 'new', at('demo'), '--name', 'crambook-demo', '--host', demo.host, '--ai', demo.ai, '--providers', demo.providers.join(','), '--model', 'default');
 else node(path.join(skill, 'scripts/site.mjs'), 'update', at('demo'));
 for (const dir of ['public/course', 'knowledge']) { for (const f of await readdir(at('demo', dir))) await rm(at('demo', dir, f), { recursive: true }); await cp(path.join(example, path.basename(dir)), at('demo', dir), { recursive: true }); }
 await writeFile(at('demo/settings.json'), JSON.stringify({ ...JSON.parse(await readFile(path.join(skill, 'template/settings.json'), 'utf8')), ...demo }, null, 2) + '\n');

@@ -19,6 +19,7 @@ import { Limiter } from './worker/limits.js';
 const root = path.dirname(fileURLToPath(import.meta.url)), files = path.join(root, 'public');
 for (const f of ['.env', '.dev.vars']) try { process.loadEnvFile(path.join(root, f)); } catch { /* not there */ }
 const settings = JSON.parse(await readFile(path.join(root, 'settings.json'), 'utf8').catch(() => '{}'));
+if (process.env.TRUST_PROXY && !/^\d+$/.test(process.env.TRUST_PROXY.trim())) { console.error(`TRUST_PROXY must be a number: how many proxies stand in front of this server, such as 1. It is "${process.env.TRUST_PROXY}".`); process.exit(1); }
 const proxies = Number(process.env.TRUST_PROXY) || 0, port = Number(process.env.PORT) || 8787, host = process.env.HOST || (process.env.PORT ? '0.0.0.0' : '127.0.0.1');
 
 /* ---------- counting requests, in memory ---------- */
@@ -76,4 +77,4 @@ http.createServer(async (req, res) => {
     else if (req.method === 'GET' || req.method === 'HEAD') await file(req, res, url.pathname);
     else res.writeHead(405).end();
   } catch (e) { console.error('error', e?.message); if (!res.headersSent) res.writeHead(400, { 'content-type': 'text/plain' }); res.end(); }
-}).listen(port, host, () => console.log(`The site is on http://${host === '0.0.0.0' ? 'localhost' : host}:${port}/`));
+}).listen(port, host, () => console.log(`The site is on http://${host === '0.0.0.0' ? 'localhost' : host.includes(':') ? `[${host}]` : host}:${port}/`));

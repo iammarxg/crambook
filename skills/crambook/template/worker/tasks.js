@@ -7,12 +7,14 @@ export async function chat(env, body, onText, signal) {
   if (!options) throw new AIError('Ask a question first.', 400);
   if (!await streamAnswer(env, options, onText, signal)) throw new AIError('No answer came back. Try again.');
 }
+/** Is there something to do at all? Asked before a request is counted, so an empty one costs nobody anything. */
+export const ready = { chat: chatOptions, grade: gradeOptions, quiz: () => true };
 export async function quiz(env, body) {
-  const { count, options } = quizOptions(body);
+  const { count, options, fits } = quizOptions(body);
   for (let i = 0; i < 2; i++) {
     const data = await askJSON(env, options);
     if (data?.offTopic) throw new AIError('That topic is not part of this course. Pick one from the list.', 400);
-    const questions = (Array.isArray(data?.questions) ? data.questions : []).map(cleanQuestion).filter(Boolean).slice(0, count);
+    const questions = (Array.isArray(data?.questions) ? data.questions : []).map(cleanQuestion).filter(q => q && fits(q)).slice(0, count);
     if (questions.length) return { questions };
   }
   throw new AIError('The questions did not come out right. Try again.');

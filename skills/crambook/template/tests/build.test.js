@@ -16,7 +16,7 @@ const COURSE = { id: 'x', code: 'X-1', short: '1', name: 'X', exam: 'Final', sim
 
 async function build(t, { course = COURSE, topics = [topic('fine')], questions = [], exams = [], drills = '[]', originals = [], lists = [], comparisons = [], pictures = {} }) {
   const to = await mkdtemp(path.join(tmpdir(), 'study-')); t.after(() => rm(to, { recursive: true, force: true }));
-  await cp(here, to, { recursive: true, filter: f => !/[\\/](node_modules|\.wrangler|\.git|dist|\.env|\.dev\.vars)$/.test(f) });
+  await cp(here, to, { recursive: true, filter: f => !/(^|[\\/])(node_modules|\.wrangler|\.git|dist|\.env|\.dev\.vars)$/.test(path.relative(here, f)) });
   for (const [f, v] of Object.entries({ course, topics, questions, exams, originals, lists, comparisons })) await writeFile(path.join(to, `public/course/${f}.js`), `export default ${JSON.stringify(v)};`);
   await writeFile(path.join(to, 'public/course/drills.js'), `export default ${drills};`); await writeFile(path.join(to, 'settings.json'), '{"host":"static","ai":"off"}'); await mkdir(path.join(to, 'public/course/papers'), { recursive: true }); for (const [f, b] of Object.entries(pictures)) await writeFile(path.join(to, 'public/course/papers', f), b);
   const r = spawnSync(process.execPath, ['build.mjs'], { cwd: to, encoding: 'utf8' }); return { ok: r.status === 0, said: r.stdout + r.stderr, read: f => readFile(path.join(to, f), 'utf8') };
@@ -71,8 +71,13 @@ test('marks are never made up: a paper without printed marks has none, and a par
   const bad = await build(t, { course, questions: [asked('one', 'a'), asked('two', 'n', { marks: 1 })], exams: [{ id: 'a', title: 'A', total: 0, sections: [{ title: 'One', marks: 0, items: ['one'] }] }, { id: 'n', title: 'Notes', unmarked: true, total: 1, minutes: 20, sections: [{ title: 'Two', marks: 1, items: ['two'] }] }] });
   for (const said of ['marks that are printed on the paper', 'has marks, but its paper is unmarked', 'has marks, but the paper is unmarked', 'is unmarked, so it has no total', 'cannot be sat with a clock']) assert.ok(bad.said.includes(said), said + '\n' + bad.said);
 });
+test('flags without quotes, a real time, and an answer that can be right', async t => {
+  const course = { ...COURSE, papers: [{ id: 'a', label: 'A' }] }, paper = more => ({ id: 'a', title: 'A', total: 2, sections: [{ title: 'One', marks: 2, items: ['one'] }], ...more }), one = { id: 'one', type: 'multi', topic: 'fine', q: 'Which two?', options: ['A', 'B', 'C'], answer: [0, 1], why: 'Because.', paper: 'a', n: 'Q1', marks: 2 };
+  const said = async (more, q = {}) => (await build(t, { course, questions: [{ ...one, ...q }], exams: [paper(more)] })).said;
+  assert.match(await said({ part: 'false' }), /part must be true or left out/); assert.match(await said({ minutes: 'unknown' }), /minutes must be a number/); assert.match(await said({}, { answer: [0, 1, 1] }), /same option twice/); assert.match(await said({ part: true, minutes: 90 }), /its time is for the whole paper/); assert.doesNotMatch(await said({ part: true }), /must be|whole paper/);
+});
 test('what the instructor named needs their words, and a topic for each of them', async t => {
-  const group = more => ({ id: 'list', label: 'Professor’s list', note: 'What the email lists.', said: 'Professor’s email', lines: { 'Fine things': ['fine'] }, ...more }), two = [topic('fine'), topic('other')];
+  const group = more => ({ id: 'list', label: 'Professor’s notes', note: 'What the email lists.', said: 'Professor’s email', lines: { 'Fine things': ['fine'] }, ...more }), two = [topic('fine'), topic('other')];
   const ok = await build(t, { course: { ...COURSE, named: [group(), group({ id: 'bold', label: 'In bold' })] }, topics: two }); assert.ok(ok.ok, ok.said);
   const r = await build(t, { course: { ...COURSE, named: [group({ lines: { 'Fine things': ['fine', 'gone'], 'Hard things': [] } }), group({ id: 'whole', note: '', lines: ['fine'] })] }, topics: two }); assert.equal(r.ok, false);
   for (const what of ['"Fine things" has the unknown topic "gone"', '"Hard things" has no topic', 'not "whole"', 'has no note', 'needs lines']) assert.ok(r.said.includes(what), what);

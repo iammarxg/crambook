@@ -1,6 +1,8 @@
 """Used by the checks. Pretends that the AI is on and answers for it, so everything the AI adds to the site is checked too,
 without a key and without spending anything. A site whose settings say "ai": "off" stays without AI."""
-import json, time
+import json, sys, time
+
+if hasattr(sys.stdout, 'reconfigure'): sys.stdout.reconfigure(encoding='utf-8')          # a Windows terminal in another code page can't print an Arabic name
 
 TEXT = ['The short answer: ', '**it depends** on the numbers.\n\n', '- First, read the question\n- Then, write the formula']
 QUESTIONS = {'questions': [{'type': 'tf', 'q': 'This question comes from the stand-in.', 'answer': True, 'why': 'The checks wrote it.'}, {'type': 'mcq', 'q': 'Which one is right?', 'options': ['The first', 'The second', 'The third'], 'answer': 1, 'why': 'It is the second.'},
@@ -44,7 +46,7 @@ async def ai(context):
         body = json.loads(route.request.post_data or '{}'); claude = route.request.url.endswith('/messages')
         if body.get('stream'):
             events = [{'delta': {'type': 'text_delta', 'text': t}} if claude else {'choices': [{'delta': {'content': t}}]} for t in TEXT]
-            return await route.fulfill(headers={**OPEN, 'content-type': 'text/event-stream'}, body=''.join(f'data: {json.dumps(e)}\n\n' for e in events))
+            return await route.fulfill(headers={**OPEN, 'content-type': 'text/event-stream'}, body=''.join(f'data: {json.dumps(e)}\n\n' for e in events) + ('data: {"type":"message_stop"}\n\n' if claude else 'data: [DONE]\n\n'))
         answer = json.dumps(GRADE if 'You mark answers' in json.dumps(body) else QUESTIONS)
         await route.fulfill(headers=OPEN, json={'content': [{'type': 'text', 'text': answer}]} if claude else {'choices': [{'message': {'content': answer}}]})
     await context.route('**/api/**', site)

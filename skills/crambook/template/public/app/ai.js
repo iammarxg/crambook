@@ -17,7 +17,7 @@ async function ask() {
   if (ai.mode === 'off') return;
   waiting = true; lost = false; if ($('.ai-empty:not(.key-form)', log)) empty();
   if (ai.mode === 'own') {
-    try { const [{ SETTINGS }, { PRESETS, provider }] = await Promise.all([import('../ai/settings.js'), import('../ai/ai.js')]); own = { list: SETTINGS.providers.map(id => ({ id, ...PRESETS[id] })), provider, ...readKey(SETTINGS.providers) }; ai.on = true; ai.vision = !!provider(ownEnv()).vision; }
+    try { const [{ SETTINGS }, { PRESETS, provider, modelsOf }] = await Promise.all([import('../ai/settings.js'), import('../ai/ai.js')]); own = { list: SETTINGS.providers.map(id => ({ id, ...PRESETS[id], models: modelsOf(id) })), provider, ...readKey(SETTINGS.providers) }; ai.on = true; ai.vision = !!provider(ownEnv()).vision; }
     catch { ai.problem = 'The AI could not be loaded. Load the page again.'; }
   } else {
     try { const r = await fetch('api/config'); if (r.ok) { const c = await r.json(); Object.assign(ai, { on: !!c.ai, vision: !!c.vision, rooms: !!c.rooms, problem: c.problem }); } else { ai.problem = 'The AI needs the site’s server. This page is running without it.'; lost = r.status >= 500; } }
@@ -31,15 +31,15 @@ async function ask() {
 /* ---------- the student's own key ----------
    It is kept in this browser only: until the tab closes, or on this device if the student asks for that. It goes straight to the
    AI provider, never to the site, a chat, a link or a log. The page's security policy (build.mjs) lets it connect to nobody else. */
-let own = null;                                    // { list, provider, id, key }
+let own = null;                                    // { list, provider, id, key, model }: model is empty for the usual one
 const KEY = course.id + '.ai-key', places = () => [sessionStorage, localStorage];
 function readKey(known) {
   for (const place of [0, 1]) try { const k = JSON.parse(places()[place].getItem(KEY)); if (k?.key && known.includes(k.id)) return { ...k, kept: !!place }; } catch { /* storage is off */ }
-  return { id: known[0], key: '' };
+  return { id: known[0], key: '', model: '' };
 }
 function forgetKey() { for (const place of [0, 1]) try { places()[place].removeItem(KEY); } catch { /* storage is off */ } own.key = ''; }
-function saveKey(id, key, keep) { forgetKey(); Object.assign(own, { id, key }); ai.vision = !!own.provider(ownEnv()).vision; try { places()[keep ? 1 : 0].setItem(KEY, JSON.stringify({ id, key })); } catch { /* it still works until the page closes */ } }
-const ownEnv = () => ({ AI_PROVIDER: own.id, AI_API_KEY: own.key, OWN_KEY: true });
+function saveKey(id, key, keep, model) { forgetKey(); Object.assign(own, { id, key, model, kept: !!keep }); ai.vision = !!own.provider(ownEnv()).vision; try { places()[keep ? 1 : 0].setItem(KEY, JSON.stringify({ id, key, model })); } catch { /* it still works until the page closes */ } }
+const ownEnv = () => ({ AI_PROVIDER: own.id, AI_API_KEY: own.key, AI_MODEL: own.model || '', OWN_KEY: true });
 async function ownTask(name, ...args) {
   if (!own.key) { openAI(); throw new Error('Put in your AI key first, in the Ask AI panel.'); }
   const tasks = await import('../ai/tasks.js');
@@ -47,18 +47,26 @@ async function ownTask(name, ...args) {
 }
 /** Asks for the key where the chat is. then() runs once it is saved. */
 function keyForm(then) {
-  let id = own.id, keep = false; const at = () => own.list.find(p => p.id === id);
+  let id = own.id, keep = !!own.kept, model = own.model || '', free = false; const at = () => own.list.find(p => p.id === id);
   const box = h('input.blank.key-in', { type: 'password', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', 'aria-label': 'Your API key', placeholder: 'Paste your key' });
   const about = h('p'), get = h('a.link', { target: '_blank', rel: 'noopener noreferrer' }), problem = h('p.msg-error', { role: 'alert', hidden: true });
   const paint = () => { about.textContent = `The AI runs on your own ${at().name} account. Your key goes straight from this browser to ${at().name}. This site never receives it.`; get.textContent = `Get a key from ${at().name}`; get.hidden = !at().keys; if (at().keys) get.href = at().keys; };
+  // which model: the ones the site offers, and any other name where one key opens many
+  const which = h('div.key-model'), typed = h('input.blank.key-in', { autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', 'aria-label': 'Name of the model', placeholder: 'maker/model', oninput: () => { model = typed.value.trim(); } });
+  const pickModel = () => {
+    const { models, many } = at(), other = !!model && !models.includes(model); free = other; if (model === models[0]) model = ''; typed.value = other ? model : '';
+    const line = field('Name of the model', typed); line.hidden = !other;
+    which.replaceChildren(...(models.length > 1 || many ? [field('Model', select({ label: 'Model', value: other ? '*' : model || models[0], options: [...models.map((m, i) => ({ value: m, label: m, hint: i ? '' : 'The usual one' })), ...(many ? [{ value: '*', label: 'Another one', hint: `Any model of ${at().name}` }] : [])], onchange: v => { free = v === '*'; model = free ? typed.value.trim() : v; show(line, free); } })), line] : []));
+  };
   const back = () => { log.replaceChildren(); if (talk.items.length) talk.items.forEach(m => bubble(m, true)); else empty(); awake(); enter(log); if (!touch()) input.focus({ preventScroll: true }); };
-  paint(); input.disabled = sendBtn.disabled = attach.disabled = true;
+  paint(); pickModel(); input.disabled = sendBtn.disabled = attach.disabled = true;
   log.replaceChildren(h('form.ai-empty.key-form', { onsubmit: e => {
     e.preventDefault(); const key = box.value.trim();
     if (!/^[\x21-\x7e]{12,400}$/.test(key)) { problem.textContent = 'That does not look like a key. Copy the whole key and paste it again.'; show(problem, true); return; }
-    box.value = ''; saveKey(id, key, keep); back(); then?.();
-  } }, h('p', h('b', 'Use your own AI key')), about, own.list.length > 1 ? field('AI', select({ label: 'AI', options: own.list.map(p => ({ value: p.id, label: p.name })), value: id, onchange: v => { id = v; paint(); } })) : null,
-    field('API key', box), problem, get, location.protocol === 'file:' ? null : toggle('Remember it on this device', false, v => { keep = v; }),
+    if (free && !model) { problem.textContent = `Type the name of the model as ${at().name} writes it, or choose one from the list.`; show(problem, true); typed.focus(); return; }
+    box.value = ''; saveKey(id, key, keep, model); back(); then?.();
+  } }, h('p', h('b', 'Use your own AI key')), about, own.list.length > 1 ? field('AI', select({ label: 'AI', options: own.list.map(p => ({ value: p.id, label: p.name })), value: id, onchange: v => { id = v; model = ''; paint(); pickModel(); } })) : null,
+    which, field('API key', box), problem, get, location.protocol === 'file:' ? null : toggle('Remember it on this device', keep, v => { keep = v; }),
     h('div.row', h('button.btn', { type: 'submit' }, 'Save key'), own.key ? h('button.btn.ghost', { onclick: back }, 'Cancel') : null), h('p.muted', `Make a key just for this, with a low spending limit if you can. On a shared computer, ${location.protocol === 'file:' ? 'close the tab when you finish' : 'don’t let it be remembered'}.`)));
 }
 const awake = () => { input.disabled = sendBtn.disabled = attach.disabled = false; attach.hidden = !ai.vision || !!room; };
@@ -110,8 +118,8 @@ export function openAI(focus = true) {
   if (own && !own.key) { if (!$('.key-form', log)) keyForm(); } else if (!log.childElementCount) empty();
   side.show();
   const ready = setupAI();                                                           // asks again after a bad connection
-  if (focus && !touch()) setTimeout(() => ready.then(() => { if (ai.on && !panel.inert) input.focus({ preventScroll: true }); }), 60);
-  else if (!roomy()) panel.focus({ preventScroll: true });
+  if (focus || !roomy()) panel.focus({ preventScroll: true });                        // at once: the button that opened it goes, and the focus must not get lost with it
+  if (focus && !touch()) setTimeout(() => ready.then(() => { if (!panel.inert) (input.disabled ? $('.key-form .key-in', log) || panel : input).focus({ preventScroll: true }); }), 60);
 }
 export const closeAI = () => side.hide();
 export const toggleAI = () => (side.open ? closeAI() : openAI());
@@ -151,8 +159,8 @@ function bubble(m, still) {
   const body = h('div.msg-body');
   const el = h('div.msg', { class: `${m.role}${other ? ' other' : ''}` }, other ? h('small', 'A friend') : null, m.selection ? h('small.msg-about', { dir: rtl(m.label || m.selection) }, m.label || `About: ${m.selection}`) : null, m.images?.length ? h('div.msg-photos', m.images.map(u => h('img', { src: u, alt: 'Photo you sent' }))) : null, body);
   if (mine) { body.textContent = m.content; turn(body, m.content); } else write(body, m.content);
-  if (mine && !m.content) body.hidden = true;
-  $('.ai-empty', log)?.remove(); log.append(el); m.el = el; m.body = body; toEnd(); if (still !== true) enter(el, { y: 8 });
+  if (mine && !m.content) body.hidden = true; if (m.cut) el.append(h('p.msg-error', CUT));
+  const start = $('.ai-empty', log); if (start?.contains(document.activeElement)) (touch() || input.disabled ? panel : input).focus({ preventScroll: true }); start?.remove(); log.append(el); m.el = el; m.body = body; toEnd(); if (still !== true) enter(el, { y: 8 });
   return m;
 }
 function setBusy(b) { busy = b; panel.classList.toggle('busy', !!b); sendBtn.setAttribute('aria-label', b ? 'Stop' : 'Send'); }
@@ -186,13 +194,13 @@ async function submit(textArg) {
   const control = new AbortController(), now = { stop: () => control.abort(), at: Date.now() }; setBusy(now);
   const w = writer(); let error = '';
   const answered = () => (i => [...t.items.slice(0, i), w.m, ...t.items.slice(i)])(t.items.indexOf(mine) + 1);                                             // right after its question
-  const leaving = () => { if (w.m.content.trim()) save({ ...t, items: answered() }); }; addEventListener('pagehide', leaving);          // the page closes while it writes
+  const leaving = () => { if (w.m.content.trim()) { w.m.cut = true; save({ ...t, items: answered() }); } }; addEventListener('pagehide', leaving);          // the page closes while it writes
   try {
     // an earlier highlight stays with its question, so follow-ups still make sense
     // up to this question, and without one that another tab is still waiting for
-    const until = t.items.slice(0, t.items.indexOf(mine) + 1), messages = until.filter((m, i) => m === mine || m.role !== 'user' || until[i + 1]?.role === 'assistant').map(m => ({ role: m.role, content: m.selection && m !== mine ? `[About: """${m.selection}"""]\n${m.content}` : m.content, images: m.images }));
-    if (own) await ownTask('chat', { messages, ...body }, piece => w.add(piece), control.signal); else {
-    const res = await post('chat', { messages, ...body }, control.signal);
+    const until = t.items.slice(0, t.items.indexOf(mine) + 1), messages = until.filter((m, i) => m === mine || m.role !== 'user' || until[i + 1]?.role === 'assistant').map(m => ({ role: m.role, content: (m.selection && m !== mine ? `[About: """${m.selection}"""]\n${m.content}` : m.content) + (m.cut ? '\n[This answer was cut off.]' : ''), images: m.images }));
+    if (own) await ownTask('chat', { messages, talk: 'c' + t.id, ...body }, piece => w.add(piece), control.signal); else {
+    const res = await post('chat', { messages, talk: 'c' + t.id, ...body }, control.signal);
     const reader = res.body.pipeThrough(new TextDecoderStream()).getReader(); let buffer = '';
     for (;;) {
       const { value, done } = await reader.read(); if (done) break;
@@ -200,6 +208,7 @@ async function submit(textArg) {
       for (const e of events) { const d = JSON.parse(e.slice(6)); if (d.t) w.add(d.t); if (d.error) error = d.error; }
     } }
   } catch (e) { if (!control.signal.aborted) error = e.message; }
+  w.m.cut = !!w.m.content.trim() && (!!error || control.signal.aborted) || undefined;                                  // it says so again after a reload, and the AI knows that it was not finished
   w.end(error || (w.m.content.trim() ? '' : control.signal.aborted ? 'Stopped.' : NOTHING)); if (busy === now) setBusy(null);
   removeEventListener('pagehide', leaving);
   if (w.m.content.trim()) t.items = answered(); else {
@@ -211,7 +220,7 @@ async function submit(textArg) {
 /** How often this student already asked what was just sent. */
 const timesAsked = (r, items) => items.filter(x => x.by === r.you && x.content === r.sent).length;
 const LONGEST = 6000;                              // what worker/chat.js lets through
-const NOTHING = 'No answer came back. Try again.';
+const NOTHING = 'No answer came back. Try again.', CUT = 'This answer was cut off. Ask it to go on.';
 /** Asks a ready-made question about something on the page. */
 export function askAbout(question, text, label) { if (busy) { openAI(false); return toast('Wait for the answer to finish.'); } openAI(false); setPicked({ text, label: 'About ' + label }); submit(question); }
 export function startAsk(text, around) { openAI(); setPicked({ text, around, label: text }); }
@@ -227,7 +236,7 @@ function save(t) {
   const there = t.id && saved().find(c => c.id === t.id); if (there) t.items = joined(numbered(there.items), t.items, t.out);
   if (!t.items.length) { if (t.id) { chats = saved().filter(c => c.id !== t.id); store.set('chats', chats); t.id = t.title = undefined; } return; }
   t.id ||= Date.now(); t.title ||= (t.items[0].content || 'A photo').slice(0, 60);
-  const chat = { id: t.id, title: t.title, at: Date.now(), items: t.items.map(({ n, role, content, selection, label }) => ({ n, role, content, selection, label })) };       // photos are not kept: they would fill the browser's storage
+  const chat = { id: t.id, title: t.title, at: Date.now(), items: t.items.map(({ n, role, content, selection, label, cut }) => ({ n, role, content, selection, label, cut })) };       // photos are not kept: they would fill the browser's storage
   chats = [chat, ...saved().filter(c => c.id !== t.id)].slice(0, 25);
   const fit = [...chats]; while (!store.set('chats', fit) && fit.length > 1) fit.pop();
 }

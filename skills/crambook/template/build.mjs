@@ -82,19 +82,20 @@ function parts(where, q, made) {
 for (const c of course.chapters) { if (!topics.some(t => t.ch === c.id)) bad(`chapter ${c.id}`, 'has no topics'); plainText(`chapter ${c.id} title`, c.title); plainText(`chapter ${c.id} blurb`, c.blurb); }
 if (!['high', 'some', 'none'].includes(course.similarity)) bad('course', 'similarity must be high, some or none');
 /* What the instructor named for the exam. Every topic stands under the instructor's own words, so nobody can put one there without them. */
-if (course.named !== undefined && (!Array.isArray(course.named) || course.named.length > 2)) bad('course', 'named must be a list with one or two groups: more buttons don\'t fit on a phone. Leave it out when the instructor named nothing');
+if (course.named !== undefined && (!Array.isArray(course.named) || course.named.length > 2)) bad('course', 'named must be a list with one or two groups: the dropdown has room for "All topics" and two more. Leave it out when the instructor named nothing');
 else for (const g of course.named || []) {
   const at = `course.named ${g.id || g.label || ''}`.trim();
   if (!/^[a-z0-9-]+$/.test(g.id || '') || g.id === 'whole') bad(at, 'needs an id with only a-z, 0-9 and -, and not "whole"');
-  for (const [k, what] of [['label', 'the words on the button'], ['note', 'one sentence about where it comes from, with a full stop'], ['said', 'what stands before the instructor\'s words on a topic page, such as "Professor’s email"']]) if (typeof g[k] !== 'string' || !g[k].trim()) bad(at, `has no ${k}: ${what}`); else plainText(`${at} ${k}`, g[k]);
-  if (g.label?.length > 18) warn(at, `the label has ${g.label.length} letters. More than 18 don't fit beside the others on a phone`);
+  for (const [k, what] of [['label', 'the words in the dropdown'], ['note', 'one sentence about where it comes from, with a full stop'], ['said', 'what stands before the instructor\'s words on a topic page, such as "Professor’s email"']]) if (typeof g[k] !== 'string' || !g[k].trim()) bad(at, `has no ${k}: ${what}`); else plainText(`${at} ${k}`, g[k]);
+  if (g.label?.length > 18) warn(at, `the label has ${g.label.length} letters. More than 18 are cut off on a phone`);
   if (!g.lines || typeof g.lines !== 'object' || Array.isArray(g.lines) || !Object.keys(g.lines).length) { bad(at, "needs lines: { 'the instructor\'s own words': ['topic-id', …] }"); continue; }
   for (const [words, ids] of Object.entries(g.lines)) {
+    if (!words.trim()) { bad(at, 'has a line without words. Each line is what the instructor wrote or said'); continue; }
     plainText(`${at} line`, words);
     if (!Array.isArray(ids) || !ids.length) bad(at, `"${words}" has no topic. The instructor named it, so the site must teach it`);
     else for (const id of ids) if (!topicIds.has(id)) bad(at, `"${words}" has the unknown topic "${id}"`);
   }
-  if (new Set(Object.values(g.lines).flat()).size === topics.length) warn(at, 'has every topic of the course, so its button changes nothing. Leave the group out');
+  if (new Set(Object.values(g.lines).flat()).size === topics.length) warn(at, 'has every topic of the course, so choosing it changes nothing. Leave the group out');
 }
 if (new Set((course.named || []).map?.(g => g.id)).size !== (course.named || []).length) bad('course.named', 'has the same id twice');
 for (const t of topics) {
@@ -137,7 +138,7 @@ for (const q of questions) {
     q.options.forEach((o, i) => { html(`${at} option ${i + 1}`, o); if (typeof o === 'string' && o.trim() && !o.replace(/<(?!svg|img)[^>]+>/g, '').trim()) bad(`${at} option ${i + 1}`, `shows nothing. To show a tag itself, write ${o.trim().replace(/</g, '&lt;').replace(/>/g, '&gt;')}`); });
     if (new Set(q.options).size !== q.options.length) bad(at, 'two options are the same');
     const answers = q.type === 'mcq' ? [q.answer] : q.answer;
-    if (!Array.isArray(answers) || (q.type === 'multi' && answers.length < 2) || !answers.every(a => Number.isInteger(a) && a >= 0 && a < q.options.length)) bad(at, 'answer does not point at an option');
+    if (!Array.isArray(answers) || (q.type === 'multi' && answers.length < 2) || !answers.every(a => Number.isInteger(a) && a >= 0 && a < q.options.length)) bad(at, 'answer does not point at an option'); else if (new Set(answers).size !== answers.length) bad(at, 'answer has the same option twice, so nobody could get it right');
   }
   if (q.type === 'fill') {
     const pieces = String(q.text || '').split(BLANK); if (pieces.length < 2) bad(at, 'text has no [[blank]]');
@@ -171,6 +172,8 @@ for (const [i, c] of comparisons.entries()) {
 const close = (a, b) => Math.abs(a - b) < 1e-6, used = new Set();
 for (const e of exams) {
   if (!papers.has(e.id)) bad(`exam ${e.id}`, 'is not in course.papers');
+  for (const k of ['part', 'unmarked']) if (e[k] !== undefined && typeof e[k] !== 'boolean') bad(`exam ${e.id}`, `${k} must be true or left out, without quotes`);
+  if (e.minutes !== undefined && !(Number.isFinite(e.minutes) && e.minutes > 0)) bad(`exam ${e.id}`, 'minutes must be a number, such as 90. Not known? Leave it out');
   let total = 0; if (e.note) html(`exam ${e.id} note`, e.note);
   for (const s of e.sections) {
     const at = `exam ${e.id}, ${s.title}`;
@@ -181,6 +184,7 @@ for (const e of exams) {
     total += s.marks;
   }
   if (e.unmarked ? e.total !== undefined : !close(total, e.total)) bad(`exam ${e.id}`, e.unmarked ? 'is unmarked, so it has no total' : `the sections add up to ${total} marks, not ${e.total}`);
+  if (e.part && e.minutes) bad(`exam ${e.id}`, 'is only a part, and its time is for the whole paper. Leave minutes out, and say the time in the note if it is printed');
   if (e.unmarked && e.minutes) bad(`exam ${e.id}`, 'is unmarked, so it cannot be sat with a clock. Leave minutes out');
 }
 for (const q of questions) if (q.paper && !used.has(q.id)) bad(`question ${q.id}`, 'has a paper but is not in exams.js');
@@ -234,7 +238,8 @@ else {
   if (settings.ai === 'shared' && settings.providers.length > 1) bad('settings.json', 'with one shared key there is one provider. Several are for "ai": "own"');
   for (const id of settings.providers) {
     if (!PRESETS[id]) bad('settings.json', `unknown provider "${id}". Use: ${Object.keys(PRESETS).join(', ')}`);
-    else if (!settings.models[id] && !PRESETS[id].model) bad('settings.json', `"${id}" needs a model: "models": { "${id}": "…" }`);
+    else if (![settings.models?.[id] ?? PRESETS[id].model ?? []].flat().filter(m => typeof m === 'string' && m.trim()).length) bad('settings.json', `"${id}" needs a model: "models": { "${id}": "…" }. The user chooses it: node <skill>/scripts/models.mjs ${id}`);
+    else if (settings.ai === 'own' && PRESETS[id].web === false) bad('settings.json', `"${id}" refuses calls from a web page, so it can't be used with "ai": "own". Ask the user which they prefer: another AI, such as openrouter with the same models, or "ai": "shared"`);
     if (id === 'custom' && !/^https:\/\//.test(settings.baseUrl)) bad('settings.json', 'the provider "custom" needs a baseUrl that starts with https://');
   }
   if (!['auto', 'on', 'off'].includes(settings.photos)) bad('settings.json', 'photos must be auto, on or off');

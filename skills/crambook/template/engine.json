@@ -1,7 +1,7 @@
 {
- "build.mjs": "f33664daab79cbc5",
+ "build.mjs": "2d2a3a09e3ebb18e",
  "pack.mjs": "4cf68239482736eb",
- "public/app/ai.js": "fda73d41ec86fd67",
+ "public/app/ai.js": "f1d08a6b873ae78f",
  "public/app/check.js": "dbcd115e64b32597",
  "public/app/data.js": "37152d63d1dbb34c",
  "public/app/desk.js": "4e203ea1c8de7e9b",
@@ -25,16 +25,16 @@
  "public/app/question.js": "4fd1511caf418ba7",
  "public/app/sheet.js": "3cbf5fce53b6051c",
  "public/app/side.js": "58ad92bce5367048",
- "public/app/style.css": "76e34dc270593289",
+ "public/app/style.css": "65fb2a17226ceb53",
  "public/app/ui.js": "91db5bcf8a1bc526",
  "public/app/util.js": "287de00ced79d20e",
  "quality.mjs": "c258507a5c6502e4",
- "server.mjs": "e61f117be854bdef",
- "worker/ai.js": "558e962ec3e3694d",
- "worker/chat.js": "b96d6922249bf75a",
- "worker/index.js": "4886ec2a861d154b",
+ "server.mjs": "af6e73480f67bf75",
+ "worker/ai.js": "28b21ded0ca69e0f",
+ "worker/chat.js": "c02ff0884c77a273",
+ "worker/index.js": "8fc89092be08bf5e",
  "worker/limits.js": "c85a95684408b81d",
  "worker/prompts.js": "d5e7f6fb54c13fe2",
- "worker/room.js": "b6992db60093b7d5",
- "worker/tasks.js": "64aa0e364ac359b8"
+ "worker/room.js": "56b6084956b970f2",
+ "worker/tasks.js": "bcd0976d9eb38831"
 }

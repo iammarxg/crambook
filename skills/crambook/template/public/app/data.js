@@ -29,16 +29,18 @@ export const equationsOf = t => (t.eqs ? t.eqs.map(e => [].concat(e)) : [...t.bo
 export const equationsFor = q => (q.equations || [typeof q.first === 'string' ? q.first : q.topic].filter(id => topicOf.has(id))).flatMap(e => (topicOf.has(e) ? equationsOf(topicOf.get(e)) : [[].concat(e)]));
 export const chapterOf = t => chapters.find(c => c.id === t.ch);
 
-/* How many marks a topic gets on an average past paper: worked out from the papers, never typed in. */
-const papers = Math.max(1, exams.length);
+/* How many marks a topic gets on an average past paper: worked out from the printed marks of complete papers, never guessed.
+   A paper that is only partly there, or without printed marks, shows that something was asked, but not for how many marks. */
+export const complete = exams.filter(e => !e.part && !e.unmarked);
+const papers = Math.max(1, complete.length), counts = new Set(complete.map(e => e.id));
 export const marksOf = new Map(topics.map(t => [t.id, 0]));
 export const askedIn = new Map(topics.map(t => [t.id, []]));        // [{ paper, marks, where: ['Q1.3'] }]
 for (const q of questions) {
   if (!q.paper || !marksOf.has(q.topic)) continue;
-  marksOf.set(q.topic, marksOf.get(q.topic) + q.marks / papers);
+  if (counts.has(q.paper)) marksOf.set(q.topic, marksOf.get(q.topic) + q.marks / papers);
   const list = askedIn.get(q.topic); let entry = list.find(a => a.paper === q.paper);
   if (!entry) list.push(entry = { paper: q.paper, marks: 0, where: [] });
-  entry.marks += q.marks; entry.where.push(q.n);
+  entry.marks += q.marks || 0; entry.where.push(q.n);
 }
 for (const list of askedIn.values()) list.sort((a, b) => course.papers.findIndex(p => p.id === a.paper) - course.papers.findIndex(p => p.id === b.paper));
 export const totalMarks = [...marksOf.values()].reduce((a, b) => a + b, 0);

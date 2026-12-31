@@ -95,6 +95,7 @@ export function quality({ course, topics, questions, exams, drills, originals = 
     longTables(at, s);
     if (original) return;
     if (/—/.test(t)) must(at, 'has an em dash. Use a full stop, a comma or brackets');
+    const guess = t.match(GUESS); if (guess) must(at, `claims something about the exam that nobody can prove: "${guess[0].trim()}". Say what a paper or the instructor really shows, such as "asked on the 2023 final", or leave it out`);
     const filler = t.match(FILLER); if (filler) must(at, `has filler: "${filler[0].trim()}". Say the thing itself`);
     for (const line of t.split('\n')) for (const sentence of line.split(/(?<=[.!?])\s+/)) if (words(sentence) > 34) look(at, `has a very long sentence (${words(sentence)} words): "${sentence.trim().slice(0, 60)}…"`);
   }

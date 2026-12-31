@@ -64,3 +64,10 @@ test('comparisons are checked, counted and known to the AI', async t => {
   for (const [n, what] of [[1, 'unknown topic'], [2, 'two to four'], [3, 'row 1 needs 3 texts'], [4, 'not a question from a past paper'], [5, 'needs rows'], [6, 'never closed']]) assert.match(r.said, new RegExp(`ERROR  comparison ${n} [^\\n]*(${what})`), what);
   const ok = await build(t, { comparisons: [one({ same: 'Both join computers.' })] }); assert.ok(ok.ok, ok.said); assert.match(ok.said, /1 comparison\b/); assert.ok((await ok.read('worker/knowledge.js')).includes('Sends to: Hub = all ports, Switch = one port'));
 });
+test('marks are never made up: a paper without printed marks has none, and a part of one is said to be a part', async t => {
+  const course = { ...COURSE, similarity: 'some', papers: [{ id: 'a', label: 'A' }, { id: 'n', label: 'Notes' }] }, asked = (id, paper, more) => ({ id, type: 'tf', topic: 'fine', q: `Is ${id} so?`, answer: true, why: 'So.', paper, n: 'Q1', ...more });
+  const good = await build(t, { course, questions: [asked('one', 'a', { marks: 2 }), asked('two', 'n')], exams: [{ id: 'a', title: 'A', total: 2, part: true, sections: [{ title: 'One', marks: 2, items: ['one'] }] }, { id: 'n', title: 'Notes', unmarked: true, sections: [{ title: 'Two', items: ['two'] }] }] });
+  assert.ok(good.ok, good.said); const known = await good.read('worker/knowledge.js'); assert.match(known, /marks not known/); assert.doesNotMatch(known, /undefined/);
+  const bad = await build(t, { course, questions: [asked('one', 'a'), asked('two', 'n', { marks: 1 })], exams: [{ id: 'a', title: 'A', total: 0, sections: [{ title: 'One', marks: 0, items: ['one'] }] }, { id: 'n', title: 'Notes', unmarked: true, total: 1, minutes: 20, sections: [{ title: 'Two', marks: 1, items: ['two'] }] }] });
+  for (const said of ['marks that are printed on the paper', 'has marks, but its paper is unmarked', 'has marks, but the paper is unmarked', 'is unmarked, so it has no total', 'cannot be sat with a clock']) assert.ok(bad.said.includes(said), said + '\n' + bad.said);
+});

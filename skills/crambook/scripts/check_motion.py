@@ -146,9 +146,9 @@ async def main():
             await check('search opens', '.search-btn', ('enter', 'dialog.finder'))
             if await p.locator('.finder li').count() > 2: await check('arrow keys in the search', lambda: p.keyboard.press('ArrowDown'), ('light', '.finder ul')); await over(p, check, 'pointer goes down the results', '.finder ul', 'li'); await check('fewer results in the search', lambda: p.keyboard.type('zzz'), ('glide', '.finder ul')); await p.fill('.finder input', ''); await p.wait_for_timeout(300)          # with words in it, the first Escape only empties the field
             await check('search closes', lambda: p.keyboard.press('Escape'), ('leave', 'dialog.finder'))
-            await go('papers'); paper = await p.locator('.paper .btn').count()
+            await go('papers'); paper = await p.locator('.paper .btn[href$=timed]').count()
             if paper:
-                await p.evaluate("location.hash = document.querySelector('.paper .btn').getAttribute('href')"); await p.wait_for_timeout(400)
+                await p.evaluate("location.hash = document.querySelector('.paper .btn[href$=timed]').getAttribute('href')"); await p.wait_for_timeout(400)
                 await check('start the clock', '.btn.big', ('enter', '.exam-bar')); await check('confirm opens', '.exam-bar .btn', ('enter', 'dialog.box')); await check('confirm closes', 'dialog .btn.ghost', ('leave', 'dialog.box'))
                 await p.evaluate("document.querySelector('.exam-bar .btn').click()"); await p.wait_for_timeout(350); await check('hand it in', 'dialog .btn:not(.ghost)', ('enter', '.result'))
         async def desk(p, go, check):

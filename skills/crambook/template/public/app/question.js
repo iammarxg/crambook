@@ -47,7 +47,7 @@ export function solution(q) {
   if (q.type === 'fill') return h('div.solution', { class: q.code ? 'code-lines' : '', dir: q.code ? 'ltr' : rtl(q.text), html: q.text.replace(BLANKS, (_, k) => `<b>${esc(answersOf(k)[0])}</b>`) });
   if (q.type === 'match') return h('div.solution', list(q.rows.map(([a, b]) => `${a}: <b>${esc(b)}</b>`)));
   if (q.type === 'calc') return h('div.solution', list(q.parts.map(p => `${p.label}: <b>${esc(p.pre || '')}${number(p.answer)}${p.unit ? ' ' + esc(p.unit) : ''}</b>`)), h('div.working', { html: q.steps, dir: rtl(q.steps) }));
-  return h('div.solution', h('div', { html: q.model, dir: rtl(q.model) }), q.points?.length ? [h('p.muted', 'What earns the marks'), list(q.points)] : null);
+  return h('div.solution', h('div', { html: q.model, dir: rtl(q.model) }), q.points?.length ? [h('p.muted', 'What the answer needs'), list(q.points)] : null);
 }
 
 /**
@@ -64,7 +64,7 @@ export function mount(q, { mode = 'practice', n = null, showTopic = true, equati
   const topic = topicOf.get(q.topic);
   const where = q.paper ? h('span.asked', { dir: rtl(paperOf.get(q.paper).label) }, `${paperOf.get(q.paper).label}, ${q.n}`) : q.ai ? h('span.by-ai', icon('spark', 14), 'Written by AI') : null;
   api.el = h('article.q', { 'data-type': q.type, tabindex: '-1' },
-    h('div.q-meta', n ? h('b.q-n', String(n)) : null, where, h('span', TYPE_NAMES[q.type]), q.marks ? h('span', `${number(q.marks)} ${q.marks === 1 ? 'mark' : 'marks'}`) : null,
+    h('div.q-meta', n ? h('b.q-n', String(n)) : null, where, h('span', TYPE_NAMES[q.type]), q.paper && q.marks ? h('span', `${number(q.marks)} ${q.marks === 1 ? 'mark' : 'marks'}`) : null,
       showTopic && topic && !exam ? h('a', { href: '#/learn/' + topic.id, dir: rtl(topic.title) }, topic.title) : null),
     h('div.q-text', { html: q.q, dir: rtl(q.q) }), answer, tip, actions, feedback);
 
@@ -196,7 +196,7 @@ export function mount(q, { mode = 'practice', n = null, showTopic = true, equati
       api.photo = { get: () => photo, set: data => { photo = data; return showPhoto(); } };                                   // a timed paper keeps it, see papers.js
       const file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async () => { if (!file.files[0]) return; try { photo = await photoData(file.files[0]); await showPhoto(); } catch { toast('That photo could not be opened.'); } file.value = ''; } });
       const shot = h('div.shot');
-      const model = () => h('div.model', h('b', 'Model answer'), h('div', { html: q.model, dir: rtl(q.model) }), q.points.length ? [h('b', 'What earns the marks'), h('ul', q.points.map(p => h('li', { html: p, dir: rtl(p) })))] : null);
+      const model = () => h('div.model', h('b', 'Model answer'), h('div', { html: q.model, dir: rtl(q.model) }), q.points.length ? [h('b', 'What the answer needs'), h('ul', q.points.map(p => h('li', { html: p, dir: rtl(p) })))] : null);
       answer.append(area, shot, file);
       if (ai.on && ai.vision) answer.append(h('button.link.photo-btn', { onclick: () => file.click() }, icon('photo', 18), 'Add a photo of your paper answer'));
       api.answered = () => !!(area.value.trim() || photo); api.focusFirst = () => area.focus();

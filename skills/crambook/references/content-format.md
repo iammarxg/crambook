@@ -112,7 +112,7 @@ questions that point at the topic, so tag those carefully.
 
 An array. Every question has `id` (unique), `type`, `topic` (a topic id), `q` (the question) and `why`
 (one or two sentences: why the answer is right, or why the tempting one is wrong).
-Questions from a past paper also have `paper: '2023'`, `n: 'Q8.4'`, `marks: 0.5`.
+Questions from a past paper also have `paper: '2023'`, `n: 'Q8.4'`, `marks: 0.5` (the printed marks; none when the paper is `unmarked`). The `marks` of your own written questions are only used to mark them: students don't see them.
 
 | type | Extra fields |
 |---|---|
@@ -156,6 +156,15 @@ export default [{
   sections: [{ title: 'Question 1: true or false', marks: 7, intro: '', items: ['e23-1-1', 'e23-1-2'] }]
 }];
 ```
+
+**Only what is printed.** Marks, totals and minutes are copied from the paper, never chosen:
+
+| The paper | Write | The site then |
+|---|---|---|
+| is complete | `total`, `marks`, `minutes` | counts it in the marks tracker on the home page |
+| is only partly there, such as three photographed pages | `part: true`, and the `total` of what is there | shows its marks, but doesn't count them in the tracker |
+| has no printed marks, such as questions that students remembered | `unmarked: true`, no `total`, no `marks` in sections and questions | shows a ✓ for "asked" and no marks |
+| shows no time | no `minutes` | has no clock for it. The time of this semester's exam may be used if the user knows it: say so in the `note` |
 
 The marks of the items in a section must add up to the section, and the sections to `total`. A question can be on one paper only. Only real papers belong here: everything in this file counts as "asked before" on the whole site.
 

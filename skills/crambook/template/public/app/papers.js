@@ -11,7 +11,7 @@ import { enter, grow } from './motion.js';
 export function papers(root, [id, mode, extra]) {
   const e = exams.find(x => x.id === id), real = id === 'originals' && originals.find(o => o.id === mode);
   if (real) return desk(root, real);
-  if (e && mode === 'timed') return sit(root, e);
+  if (e && mode === 'timed' && timed(e)) return sit(root, e);
   if (e && mode === 'like') return similar(root, e, +extra || 0);
   if (e) return study(root, e);
   if (!exams.length && !originals.length) { root.append(h('h1', 'Past papers'), h('div.empty', h('p', 'No past papers were available for this course. Use Practice instead.'), h('a.btn', { href: '#/practice' }, 'Practise questions'))); return; }
@@ -23,14 +23,16 @@ export function papers(root, [id, mode, extra]) {
   return { title: 'Past papers', update([to, deeper]) { if (deeper || (to && to !== 'originals')) return false; to = known(to); if (to === now) return true; now = to; tabs.set(to); paint(); for (const el of body.children) enter(el, { x: to === 'originals' ? 20 : -20 }); return true; } };
 }
 
+/** A clock and a score need the printed marks and a time. Without them the paper can only be gone through. */
+const timed = e => e.minutes > 0 && !e.unmarked;
 const realOf = e => originals.find(o => o.paper === e.id), writeOn = o => h('a.btn.ghost', { href: `#/papers/originals/${o.id}` }, icon('pen', 18), 'Write on the real paper');
 function typedPapers(root) {
   const best = store.get('papers', {});
   root.append(h('p.lead', course.similarity === 'high' ? 'Exams in this course repeat a lot. Sit each paper once with a clock, then go over what you missed.' : 'Use these for the style and level of the questions.'),
-    h('div.paper-list', [...exams].reverse().map(e => h('section.paper', h('div', h('h2', h('bdi', e.title)), h('p.muted', `${plural(e.total, 'mark')}, ${plural(e.sections.reduce((n, s) => n + s.items.length, 0), 'question')}${e.minutes ? `, ${e.minutes} minutes` : ''}`), best[e.id] ? h('p', 'Your last try: ', h('b', `${number(best[e.id].score)} of ${number(e.total)}`)) : null),
-      h('div.row', h('a.btn', { href: `#/papers/${e.id}/timed` }, timedLabel(e, 'Sit it with a clock')), h('a.btn.ghost', { href: `#/papers/${e.id}` }, 'Go through it with answers'), realOf(e) ? writeOn(realOf(e)) : null)))));
+    h('div.paper-list', [...exams].reverse().map(e => h('section.paper', h('div', h('h2', h('bdi', e.title)), h('p.muted', [e.unmarked ? '' : plural(e.total, 'mark'), plural(e.sections.reduce((n, s) => n + s.items.length, 0), 'question'), e.minutes ? `${e.minutes} minutes` : ''].filter(Boolean).join(', ')), best[e.id] ? h('p', 'Your last try: ', h('b', `${number(best[e.id].score)} of ${number(e.total)}`)) : null),
+      h('div.row', timed(e) ? h('a.btn', { href: `#/papers/${e.id}/timed` }, timedLabel(e, 'Sit it with a clock')) : null, h(timed(e) ? 'a.btn.ghost' : 'a.btn', { href: `#/papers/${e.id}` }, 'Go through it with answers'), realOf(e) ? writeOn(realOf(e)) : null)))));
   const rows = ordered.filter(t => askedIn.get(t.id).length).sort((a, b) => askedIn.get(b.id).length - askedIn.get(a.id).length || marksOf.get(b.id) - marksOf.get(a.id));
-  root.append(h('section', h('h2', 'What was asked'), h('p.muted', 'Marks for each topic on each paper. Topics that came up on more papers are first.'), h('div.tablewrap', turn(h('table.heat', h('thead', h('tr', h('th', 'Topic'), course.papers.map(p => h('th.n', h('bdi', p.label))))), h('tbody', rows.map(t => h('tr', h('td', h('a', { href: '#/learn/' + t.id }, t.title)), course.papers.map(p => { const a = askedIn.get(t.id).find(x => x.paper === p.id); return h('td.n', { 'data-label': p.label }, a ? h('mark', { title: a.where.join(', ') }, number(a.marks)) : h('span.muted', '0')); }))))), ...rows.map(t => t.title)))));
+  root.append(h('section', h('h2', 'What was asked'), h('p.muted', `Marks for each topic on each paper. Topics that came up on more papers are first.${exams.some(e => e.unmarked) ? ' A ✓ means it was asked, but the marks are not known.' : ''}`), h('div.tablewrap', turn(h('table.heat', h('thead', h('tr', h('th', 'Topic'), course.papers.map(p => h('th.n', h('bdi', p.label))))), h('tbody', rows.map(t => h('tr', h('td', h('a', { href: '#/learn/' + t.id }, t.title)), course.papers.map(p => { const a = askedIn.get(t.id).find(x => x.paper === p.id); return h('td.n', { 'data-label': p.label }, a ? h('mark', { title: a.where.join(', ') }, a.marks ? number(a.marks) : '✓') : h('span.muted', '0')); }))))), ...rows.map(t => t.title)))));
 }
 /** The papers as they were printed. Each one opens on the desk (desk.js), where the student writes on it. */
 function realPapers(root) {
@@ -41,13 +43,13 @@ function realPapers(root) {
 
 function sections(e, make, again = ai.on) {
   let n = 0;
-  return e.sections.map((s, i) => turn(h('section.paper-part', h('div.section-head', h('h2', s.title), h('span.muted', plural(s.marks, 'mark'))), s.intro ? h('div.prose', { html: s.intro }) : null, s.items.map(id => make(questionOf.get(id), ++n)),
+  return e.sections.map((s, i) => turn(h('section.paper-part', h('div.section-head', h('h2', s.title), e.unmarked ? null : h('span.muted', plural(s.marks, 'mark'))), s.intro ? h('div.prose', { html: s.intro }) : null, s.items.map(id => make(questionOf.get(id), ++n)),
     again ? h('a.link.like', { href: `#/papers/${e.id}/like/${i + 1}` }, icon('spark', 16), 'Write me a new version of this section') : null), s.title, s.intro, ...s.items.map(id => questionOf.get(id).q)));
 }
 const back = () => h('a.link.back', { href: '#/papers' }, icon('back', 18), 'All past papers');
 
 function study(root, e) {
-  root.append(back(), h('h1', h('bdi', e.title)), e.note ? turn(h('div.note', { html: e.note }), e.note) : '', h('div.row', h('a.btn.ghost', { href: `#/papers/${e.id}/timed` }, timedLabel(e, 'Sit it with a clock instead')), realOf(e) ? writeOn(realOf(e)) : null), ...sections(e, (q, n) => mount(q, { n }).el));
+  root.append(back(), h('h1', h('bdi', e.title)), e.note ? turn(h('div.note', { html: e.note }), e.note) : '', h('div.row', timed(e) ? h('a.btn.ghost', { href: `#/papers/${e.id}/timed` }, timedLabel(e, 'Sit it with a clock instead')) : null, realOf(e) ? writeOn(realOf(e)) : null), ...sections(e, (q, n) => mount(q, { n }).el));
   return { title: e.title };
 }
 
@@ -64,7 +66,7 @@ function similar(root, e, i) {
    answers are kept in this browser too, so a reload or a phone that closes the tab leads back to the same paper. Photos are too big for that
    place, so they lie where the writing on the real papers is. A paper that was handed in stays too, with its marks, until it is sat again. Two tabs with the same paper: each saves only what was changed in it. */
 const sittings = new Map();
-const left = (e, started) => (e.minutes || 120) * 60 - Math.floor((Date.now() - started) / 1000);
+const left = (e, started) => e.minutes * 60 - Math.floor((Date.now() - started) / 1000);
 const keep = (e, value) => { const { [e.id]: old, ...others } = store.get('sitting', {}); store.set('sitting', value ? { ...others, [e.id]: value } : others); };
 /** The paper as it was left, when there is something to go on with. */
 const kept = e => { const s = store.get('sitting', {})[e.id]; return s?.started && s.answers && (s.over || left(e, s.started) > 0 || Object.keys(s.answers).length) ? s : null; };
@@ -121,7 +123,7 @@ function sitting(e) {
 
   /** Before the clock starts. When the time ran out while the student was away, they choose what to do. */
   function intro(old) {
-    fill(stage, e.note ? turn(h('div.note', { html: e.note }), e.note) : null, h('p.lead', `${plural(e.total, 'mark')} in ${e.minutes || 120} minutes. Nothing is marked until you hand it in. The clock keeps counting if you run over.`),
+    fill(stage, e.note ? turn(h('div.note', { html: e.note }), e.note) : null, h('p.lead', `${plural(e.total, 'mark')} in ${e.minutes} minutes. Nothing is marked until you hand it in. The clock keeps counting if you run over.`),
       old ? h('div.result', h('p', 'The time for this paper ran out while you were away. Your answers are still here.'), h('div.row', h('button.btn', { onclick: () => begin(old) }, 'Go on with it'), h('button.btn.ghost', { onclick: () => begin() }, 'Start again')))
         : h('button.btn.big', { onclick: () => { const other = kept(e); other && left(e, other.started) <= 0 ? intro(other) : begin(other); } }, 'Start the clock'));
   }

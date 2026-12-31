@@ -2,7 +2,7 @@
 import { h, fill, icon, number, plural, turn, rtl } from './util.js';
 import { tick } from './ui.js';
 import { follow, grow, relabel, roll } from './motion.js';
-import { course, chapters, ordered, topics, exams, marksOf, totalMarks, learnedMarks, learnedCount, isLearned, setLearned, mistakeList, round, LEVELS } from './data.js';
+import { course, chapters, ordered, topics, exams, complete, marksOf, totalMarks, learnedMarks, learnedCount, isLearned, setLearned, mistakeList, round, LEVELS } from './data.js';
 
 export const marksTag = t => { const m = marksOf.get(t.id); return m >= 0.25 ? h('span.marks', { title: 'Average marks on past papers' }, h('mark', number(round(m) || 0.5)), round(m) === 1 ? ' mark' : ' marks') : null; };
 
@@ -30,9 +30,9 @@ export function home(root) {
     lists.forEach(l => l.paint());
   };
   next.append(goOn, other);
-  fill(said, hasPapers ? ['The topics you have learned were worth ', got, ` of ${number(round(totalMarks))} marks on ${exams.length > 1 ? 'an average past paper' : 'the past paper'}.`] : ['You have learned ', got, ` of ${topics.length} topics.`]);
+  fill(said, hasPapers ? ['The topics you have learned were worth ', got, ` of ${number(round(totalMarks))} marks on `, ...(complete.length > 1 ? ['an average past paper'] : exams.length > 1 ? ['the past paper ', h('bdi', complete[0].title)] : ['the past paper']), '.'] : ['You have learned ', got, ` of ${topics.length} topics.`]);
   root.append(h('div.home-top', h('h1', h('bdi', course.name), ` ${course.exam.toLowerCase()}`), said, next),
-    h('section.home-topics', h('h2', 'Topics'), hasPapers ? h('p.muted', 'A ', h('mark', 'highlight'), ' means it was asked on a past paper. ', course.similarity === 'high' ? 'Exams in this course repeat a lot, so know those first.' : '') : null, lists.map(l => l.el)),
+    h('section.home-topics', h('h2', 'Topics'), exams.length ? h('p.muted', 'A ', h('mark', 'highlight'), ' means it was asked on a past paper. ', course.similarity === 'high' ? 'Exams in this course repeat a lot, so know those first.' : '') : null, lists.map(l => l.el)),
     course.credit ? h('p.credit', { dir: rtl(course.credit) }, course.credit) : '');
   paint();
   return { progress: paint, context: () => `The list of all topics. Learned: ${ordered.filter(t => isLearned(t.id)).map(t => t.title).join(', ') || 'none yet'}. Not learned yet: ${ordered.filter(t => !isLearned(t.id)).map(t => `${t.title} (${LEVELS[t.level]})`).join(', ')}.` };

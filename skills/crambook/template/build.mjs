@@ -113,7 +113,7 @@ for (const q of questions) {
   if (!topicIds.has(q.topic)) bad(at, `unknown topic "${q.topic}"`);
   html(at + ' q', q.q);
   if (q.why) html(at + ' why', q.why); else if (!['calc', 'short'].includes(q.type)) bad(at, 'has no why');
-  if (q.paper) { if (!papers.has(q.paper)) bad(at, `unknown paper "${q.paper}"`); if (!(q.marks > 0)) bad(at, 'a past-paper question needs marks'); if (!q.n) bad(at, 'a past-paper question needs n, such as "Q1.3"'); }
+  if (q.paper) { if (!papers.has(q.paper)) bad(at, `unknown paper "${q.paper}"`); const e = exams.find(x => x.id === q.paper); if (e?.unmarked ? q.marks !== undefined : !(q.marks > 0)) bad(at, e?.unmarked ? 'has marks, but its paper is unmarked. Never make marks up: leave them out' : "a past-paper question needs the marks that are printed on the paper. None printed? Then the paper gets unmarked: true, and no marks are made up"); if (!q.n) bad(at, 'a past-paper question needs n, such as "Q1.3"'); }
   if (q.type === 'tf' && typeof q.answer !== 'boolean') bad(at, 'answer must be true or false');
   if (q.type === 'mcq' || q.type === 'multi') {
     if (!Array.isArray(q.options) || q.options.length < 2) { bad(at, 'needs options'); continue; }
@@ -137,7 +137,7 @@ for (const q of questions) {
     else { q.rows.forEach(([a, b], i) => { html(`${at} row ${i + 1}`, a); if (!q.choices.includes(b)) bad(at, `"${b}" is not in choices`); }); q.choices.forEach((c, i) => plainText(`${at} choice ${i + 1}`, c)); if (new Set(q.choices).size !== q.choices.length) bad(at, 'two choices are the same'); }
   }
   if (q.type === 'calc') parts(at, q);
-  if (q.type === 'short') { html(at + ' model', q.model); if (!q.points?.length) bad(at, 'needs points'); else q.points.forEach((p, i) => html(`${at} point ${i + 1}`, p)); if (!(q.marks > 0)) bad(at, 'needs marks'); }
+  if (q.type === 'short') { html(at + ' model', q.model); if (!q.points?.length) bad(at, 'needs points'); else q.points.forEach((p, i) => html(`${at} point ${i + 1}`, p)); if (!(q.marks > 0) && !q.paper) bad(at, 'needs marks: how many points the model answer has. Students see them only on questions from a paper'); }
 }
 for (const [i, l] of lists.entries()) {
   const at = `list ${i + 1} (${String(l.q || '').slice(0, 40)})`;
@@ -160,10 +160,12 @@ for (const e of exams) {
     const at = `exam ${e.id}, ${s.title}`;
     let sum = 0; if (s.intro) html(`${at} intro`, s.intro); plainText(`${at}, title`, s.title);
     for (const id of s.items) { const q = questionById.get(id); if (used.has(id)) bad(at, `"${id}" is on the papers twice`); used.add(id); if (!q) bad(at, `unknown question "${id}"`); else { sum += q.marks || 0; if (q.paper !== e.id) bad(at, `"${id}" is not tagged paper: '${e.id}'`); } }
+    if (e.unmarked) { if (s.marks !== undefined) bad(at, 'has marks, but the paper is unmarked. Leave them out'); continue; }
     if (!close(sum, s.marks)) bad(at, `the questions add up to ${sum} marks, not ${s.marks}`);
     total += s.marks;
   }
-  if (!close(total, e.total)) bad(`exam ${e.id}`, `the sections add up to ${total} marks, not ${e.total}`);
+  if (e.unmarked ? e.total !== undefined : !close(total, e.total)) bad(`exam ${e.id}`, e.unmarked ? 'is unmarked, so it has no total' : `the sections add up to ${total} marks, not ${e.total}`);
+  if (e.unmarked && e.minutes) bad(`exam ${e.id}`, 'is unmarked, so it cannot be sat with a clock. Leave minutes out');
 }
 for (const q of questions) if (q.paper && !used.has(q.id)) bad(`question ${q.id}`, 'has a paper but is not in exams.js');
 
@@ -271,7 +273,7 @@ const ask = q => plain(q.q) + (q.options ? ' Options: ' + q.options.map((o, i) =
 const files = (await readdir(path.join(root, 'knowledge')).catch(() => [])).filter(f => /\.(md|txt)$/.test(f)).sort();
 const sources = await Promise.all(files.map(f => readFile(path.join(root, 'knowledge', f), 'utf8')));
 const knowledge = [
-  ...exams.map(e => `# PAST PAPER ${e.title} (id ${e.id})\n${plain(e.note)}\n` + e.sections.map(s => `## ${plain(s.title)} (${s.marks} marks)\n${plain(s.intro)}\n` + s.items.map(id => { const q = questionById.get(id); return `${q.n} (${q.marks}) ${ask(q)}\nANSWER: ${answer(q)}${q.why ? '\nWHY: ' + plain(q.why) : ''}`; }).join('\n')).join('\n')),
+  ...exams.map(e => `# PAST PAPER ${e.title} (id ${e.id})\n${plain(e.note)}\n` + e.sections.map(s => `## ${plain(s.title)}${e.unmarked ? ' (marks not known)' : ` (${s.marks} marks)`}\n${plain(s.intro)}\n` + s.items.map(id => { const q = questionById.get(id); return `${q.n}${e.unmarked ? '' : ` (${q.marks})`} ${ask(q)}\nANSWER: ${answer(q)}${q.why ? '\nWHY: ' + plain(q.why) : ''}`; }).join('\n')).join('\n')),
   '# THE STUDY SITE\nWhat the site teaches, topic by topic.\n' + topics.map(t => `## ${t.title} (id ${t.id}; ${t.src || ''})\n${plain(t.sum)}\n${plain(t.body)}\nKey points: ${t.keys.map(plain).join(' ')}${t.eqs ? '\nEquations: ' + t.eqs.map(e => plain([].concat(e).join(' : '))).join('; ') : ''}${t.first ? `\nWhen ${plain(t.first.missing)} is not given: ${plain(t.first.spot)} Calculate first: ${t.first.steps.map(s => plain([].concat(s).join(' : '))).join('; ')}. Then: ${plain([].concat(t.first.into).join(' : '))}` : ''}\nMemory trick: ${plain(t.hook)}`).join('\n\n'),
   ...(lists.length ? ['# LIST QUESTIONS the exam may ask, with the parts of the answer\n' + lists.map(l => `- ${plain(l.q)} ${l.items.map((x, i) => (l.order ? `${i + 1}. ` : '') + plain([].concat(x)[0])).join('; ')}`).join('\n')] : []),
   ...(comparisons.length ? ['# COMPARISONS the exam may ask\n' + comparisons.map(c => `- ${plain(c.q)} ${c.rows.map(([about, ...sides]) => `${plain(about)}: ${sides.map((s, i) => `${plain(c.sides[i])} = ${plain(s)}`).join(', ')}`).join('; ')}${c.same ? `. The same: ${plain(c.same)}` : ''}`).join('\n')] : []),

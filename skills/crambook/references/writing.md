@@ -8,6 +8,8 @@ fields exist. This file says how to fill them. A complete finished course to ope
 
 ## Where the facts come from
 
+**Never guess.** What you can't prove from the material, a paper or the instructor's own words stays out. The build stops at sentences such as "often asked", "the favorite trick" or "usually half the marks".
+
 1. Only from the course material. Do not add facts from memory. If an explanation needs something the slides don't say, write it in a
    `note()` that starts with "Not in the slides:".
 2. Write a topic with its source text **open in front of you**. Read the slides again, write, then compare each sentence and number with them.

@@ -20,7 +20,8 @@ follow the steps in order and don't go on until "Done when" is true.
 1. **Don't touch the look.** Never edit `public/app/`, `public/index.html`, `worker/`, `*.mjs` or `engine.json` in a site. You write only
    `public/course/`, `knowledge/`, `settings.json` and `wrangler.jsonc`. The build stops if an engine file was changed. To undo such a change: `node <skill>/scripts/site.mjs update <folder>`.
 2. **No styles, colours, classes or SVG of your own** in the content. Use the helpers in content-format.md and the diagrams in writing.md.
-3. **Facts come from the course material, not from memory.** Unsure or in conflict: say so on the page with `note()` and tell the user.
+3. **Never guess.** Facts come from the course material, not from memory. Unsure or in conflict: say so on the page with `note()` and tell the user. That also goes for the exam: no marks, totals, times or years that are not printed or
+   told by the instructor, no "often asked" or "usually half the marks", no words filled in where a photo cut them off (write `[…]`). A number may only be worked out from printed ones. What can't be proven stays out, also when a note would say that it is a guess.
 4. **Every answer is worked out by you**, even when there is an answer key.
 5. **Protect the API key.** Never ask for one in chat, use one you find, or write one into a file. A shared key only ever lives on a server (step 1).
 6. **The user's choices are asked, not made**: where the site lives, AI or not, whose key, which AI, which language.
@@ -217,7 +218,8 @@ Write `exams.js`. Then **solve every past paper a second time**: copy only the q
 text and the slides, and only then open `questions.js` and compare. For a different result, go back to the slide. Do the same for five drills: work one out by hand with the numbers the page shows.
 
 - **The same question on two papers** can be on one of them only. Put it on the newest, and say in the other paper's `note` which ones came back: that is what students want to know.
-- **Notes and copies without marks** can be a paper of their own, such as "Older finals (typed by students)". Choose marks that add up to the real total, and say in the `note` that the marks are yours.
+- **Only some pages of a paper**: `part: true`. Its marks are shown, but the marks tracker on the home page only counts complete papers.
+- **Notes and copies without marks** can be a paper of their own, such as "Older finals (typed by students)", with `unmarked: true`. Then the site shows that something was asked, and no marks. Never make marks up.
 - **Never add a practice exam you invented** to `exams.js`. The site counts everything there as "asked before": the yellow marks, the progress bar and the table under Past papers would no longer be true.
 
 **The real papers**, when the user wants them (question 1). They get a tab of their own under Past papers, where students write on the pages and open the answers beside them. Two commands make the pages; the format is in

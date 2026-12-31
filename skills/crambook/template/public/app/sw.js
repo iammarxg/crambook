@@ -3,7 +3,10 @@
 // So a page is never put together from an old and a new version. No answer, or none for some seconds: the site that is kept here opens.
 // No question to the AI and no answer goes through here (/api/ and other addresses), and nothing that a student writes is kept here.
 const scope = self.registration.scope, NAME = `crambook ${scope} `, CACHE = NAME + BUILD, WAIT = 3500, mine = { ...FILES, ...LATER };
-const newer = new Set();                                             // the tabs that show another version than this one. '*': a browser that doesn't say which tab it is
+// The tabs that show another version than this one. '*': a browser that doesn't say which tab it is. Also kept in the storage, because a browser stops this worker whenever nothing is asked for some seconds
+const newer = new Set(), LIST = scope + '?newer'; let read = null;
+const remembered = () => read ||= caches.open(CACHE).then(c => c.match(LIST)).then(r => (r ? r.json() : [])).then(all => all.forEach(id => newer.add(id)), () => {});
+async function is(tab, other) { await remembered(); if (newer.has(tab) === other) return; other ? newer.add(tab) : newer.delete(tab); await (await caches.open(CACHE)).put(LIST, new Response(JSON.stringify([...newer].slice(-60)))).catch(() => {}); }
 const versionOf = page => page.match(/<meta name="build" content="(\w+)">/)?.[1] || '';
 /** Loads a file and keeps it, but only when it is exactly the one that was built. A host can answer with a page that says "not found", or already have the next version. The page itself may be changed by a host, so there the number of the build counts. */
 async function get(cache, file) {
@@ -40,15 +43,17 @@ self.addEventListener('fetch', e => {
   const file = at.slice(scope.length);
   if (request.mode === 'navigate') { if (file === '' || file === 'index.html') e.respondWith(open(e)); return; }
   if (!Object.hasOwn(mine, file) || request.cache === 'reload') return;
-  if (newer.has(e.clientId) || newer.has('*')) return e.respondWith(fetch(new Request(request, { cache: 'no-cache' })));
-  e.respondWith(caches.open(CACHE).then(c => c.match(scope + file)).then(hit => hit || fetch(request)));
+  e.respondWith((async () => {
+    await remembered(); if (newer.has(e.clientId) || newer.has('*')) return fetch(new Request(request, { cache: 'no-cache' }));
+    return await (await caches.open(CACHE)).match(scope + file) || fetch(request);
+  })());
 });
 async function open(e) {
   const kept = await (await caches.open(CACHE)).match(scope), tab = e.resultingClientId || '*';
   const asked = fetch(e.request).then(async r => ({ r, page: await r.clone().text() })); asked.catch(() => {});
   let timer; const got = await Promise.race([asked.catch(() => null), ...(kept ? [new Promise(done => { timer = setTimeout(done, WAIT); })] : [])]); clearTimeout(timer);
-  if (kept && (!got || got.r.status >= 500)) { newer.delete(tab); return kept; }
+  if (kept && (!got || got.r.status >= 500)) { await is(tab, false); return kept; }
   if (!got) return Response.error();
-  if (versionOf(got.page) === BUILD) newer.delete(tab); else { newer.add(tab); e.waitUntil(self.registration.update().catch(() => {})); }
+  const other = versionOf(got.page) !== BUILD; await is(tab, other); if (other) e.waitUntil(self.registration.update().catch(() => {}));
   return got.r;
 }

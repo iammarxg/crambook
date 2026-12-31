@@ -408,7 +408,10 @@ async def main():
             for x, y in renamed: changed = changed.replace(x.encode(), y.encode())
             door.change = {'/': [(build, new)], '/sw.js': [(build, new), (print_of(file), print_of(changed))], '/course/course.js': renamed}
             await p.goto(at + '#/'); await p.reload(); await stand_in.until(p, full); test('NEW-1' in (await p.evaluate(code) or ''), 'a new version of the site is not shown at the first visit', f'{name}: {await p.evaluate(code)}')
-            await nap(p, 2500); test(await p.evaluate('caches.keys().then(k => k.length)') == 2, 'the files of the version before are gone while a tab still shows it', name); await old.close(); await p.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+            await nap(p, 2500); test(await p.evaluate('caches.keys().then(k => k.length)') == 2, 'the files of the version before are gone while a tab still shows it', name)
+            if name == 'chromium':                                         # a browser stops the worker after some seconds, and it must still know which tab is the new one
+                s = await c.new_cdp_session(p); await s.send('ServiceWorker.enable'); await s.send('ServiceWorker.stopAllWorkers'); await nap(p, 500); test(await p.evaluate("import('./course/course.js?again').then(m => m.default.code)") == 'NEW-1', 'a page of the new version gets a file of the old one', name)
+            await old.close(); await p.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
             try: await stand_in.until(p, f"window.__k === 1 || (caches.keys().then(k => {{ window.__k = k.length === 1 && k[0].endsWith('{new}') ? 1 : 0; }}), false)", 15000)
             except TimeoutError: test(False, 'the new version is not the one that is kept', f"{name}: {await p.evaluate('caches.keys()')}")
             await door.shut(); await p.reload(); await stand_in.until(p, full); test('NEW-1' in (await p.evaluate(code) or ''), 'without internet the version before the last one is shown', name)

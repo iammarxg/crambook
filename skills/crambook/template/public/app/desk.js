@@ -10,6 +10,7 @@ import { course, originals, questionOf, topicOf, record } from './data.js';
 import { ai, setupAI, askAbout, toggleAI, closeAI, gradeAnswer } from './ai.js';
 import { solution } from './question.js';
 import { closePad } from './notepad.js';
+import { merged } from './merge.js';
 import { notes } from './kept.js';
 import { enter, grow } from './motion.js';
 import { seenFrom } from './keyboard.js';
@@ -104,7 +105,8 @@ export function desk(root, paper) {
     for (const it of [...sheet.items]) if (!names.has(it.i)) drop(sheet, it);
     for (const it of items) if (!have.has(it.i)) try { const x = thick(it); put(sheet, x); sheet.items.push(x); } catch { /* from a newer version */ }
     if (typing?.sheet === sheet && typing.old && !names.has(typing.old.i)) {                  // the text that is open here was moved there: go on with that one
-      const next = sheet.items.find(it => it.from === typing.old.i); if (next) { typing.old = next; typing.item = { ...typing.item, x: next.x, y: next.y }; sheet.els.get(next).hidden = true; typing.el.style.setProperty('--x', next.x); typing.el.style.setProperty('--y', next.y / sheet.tall * 100 + '%'); }
+      const next = sheet.items.find(it => it.from === typing.old.i); if (next) { if (next.text !== typing.start && written(typing.el) === typing.start) { typing.el.textContent = next.text; typing.start = next.text; }          // nothing was typed here yet: show the new words
+        typing.old = next; typing.item = { ...typing.item, x: next.x, y: next.y }; sheet.els.get(next).hidden = true; typing.el.style.setProperty('--x', next.x); typing.el.style.setProperty('--y', next.y / sheet.tall * 100 + '%'); }
     }
   }
   const heard = e => { const s = sheets.find(s => s.key === e.data?.key); if (s) read(s); };
@@ -283,13 +285,15 @@ export function desk(root, paper) {
     stop(); settle(); if (old) sheet.els.get(old).hidden = true;
     const el = h('div.typed-text.open', { contenteditable: 'plaintext-only', role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Your text', dir: 'auto', spellcheck: 'false', style: `--x:${item.x};--y:${item.y / sheet.tall * 100}%;--s:${item.s};color:${COLORS.text[item.c]}` }, item.text);
     if (el.contentEditable !== 'plaintext-only') { el.contentEditable = 'true'; el.addEventListener('paste', e => { e.preventDefault(); document.execCommand('insertText', false, e.clipboardData.getData('text/plain')); }); }
-    sheet.typed.append(el); typing = { sheet, old, item, el }; el.focus({ preventScroll: true }); getSelection().selectAllChildren(el); getSelection().collapseToEnd();
+    sheet.typed.append(el); typing = { sheet, old, item, el, start: item.text };          // start: the words when it was opened. Another tab may change them meanwhile
+    el.focus({ preventScroll: true }); getSelection().selectAllChildren(el); getSelection().collapseToEnd();
     el.addEventListener('blur', () => endTyping()); el.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); endTyping(); scroll.focus({ preventScroll: true }); } });
     const small = 15 / (item.s * w / 1000); if (touch() && small > 1.05) { const a = scroll.getBoundingClientRect(), b = el.getBoundingClientRect(); zoomTo(b.left - a.left, b.top - a.top, w * small); }       // large enough to read while the keyboard is up
     mind(1600); for (const ms of [420, 800, 1300]) setTimeout(() => { if (typing?.el === el) inSight(ms === 420 && !touch()); }, ms); el.addEventListener('input', () => { mind(500); inSight(); });
   }
+  const written = el => el.innerText.replace(/\u00a0/g, ' ').replace(/\s+$/, '');
   function endTyping() {
-    const t = typing; if (!t) return; typing = null; const text = t.el.innerText.replace(/\u00a0/g, ' ').replace(/\s+$/, ''); t.el.remove(); const was = t.old && t.sheet.els.get(t.old); if (was) was.hidden = false;          // it may have been taken away in another tab
+    const t = typing; if (!t) return; typing = null; let text = written(t.el); if (t.old && t.old.text !== t.start) text = text === t.start ? t.old.text : merged(t.start, text, t.old.text); t.el.remove(); const was = t.old && t.sheet.els.get(t.old); if (was) was.hidden = false;          // it may have been taken away in another tab
     if (t.old ? text === t.old.text : !text) return; change(t.sheet, t.old ? [t.old] : [], text ? [{ ...t.item, text }] : []);
   }
 

@@ -95,7 +95,7 @@ function sit(root, e) {
 
 function sitting(e) {
   const clock = h('b.clock', { role: 'timer' }), count = h('span'), stage = h('div'), head = h('div.result', { tabindex: '-1' });
-  let started = 0, timer = 0, runs = [], paper = [], known = {}, shots = {}, over = false, used = 0, written = [], marking = '', told = '';
+  let started = 0, timer = 0, runs = [], paper = [], known = {}, shots = {}, pics = {}, coming = [], over = false, used = 0, written = [], marking = '', told = '';          // pics: which photo each answer has, by a name of its own, so that other tabs hear of a new one. coming: photos of another tab that are being loaded
   const unload = ev => ev.preventDefault();
 
   function tick() {
@@ -108,12 +108,24 @@ function sitting(e) {
       const same = was?.started === started && !was.over, answers = same ? { ...was.answers } : now;
       if (same) for (const { q } of mine) answers[q.id] = now[q.id];
       if (!same) for (const id of Object.keys(answers)) if (answers[id] === null) delete answers[id];          // else null stays: it tells the other tabs that the answer was cleared, and not that it never arrived
-      if (keep(e, { started, answers })) for (const { q } of mine) known[q.id] = JSON.stringify(now[q.id]);          // only what is really saved: else the old answer would come back over the new one
+      if (keep(e, { started, answers, ...(same && was.pics ? { pics: was.pics } : {}) })) for (const { q } of mine) known[q.id] = JSON.stringify(now[q.id]);          // only what is really saved: else the old answer would come back over the new one
     }
-    for (const r of runs) { const p = r.photo?.get() || ''; if (r.photo && p !== (shots[r.q.id] || '')) { shots[r.q.id] = p; notes.set(photoKey(e, r.q), p && `${started}|${p}`).then(ok => { if (p && !ok) toast('This browser can’t keep the photo. Don’t reload the page before you hand the paper in.'); }); } }
+    for (const r of runs) {
+      const id = r.q.id, p = r.photo?.get() || ''; if (!r.photo || p === (shots[id] || '')) continue; const rev = p ? Math.random().toString(36).slice(2, 10) : ''; shots[id] = p; pics[id] = rev;
+      notes.set(photoKey(e, r.q), p && `${started}|${p}`).then(ok => {
+        if (p && !ok) return toast('This browser can’t keep the photo. Don’t reload the page before you hand the paper in.');
+        const was = there(); if (was?.started === started && !was.over) keep(e, { ...was, pics: { ...was.pics, [id]: rev } });          // only now, when the other tabs can read it
+      });
+    }
   }
   const there = () => store.get('sitting', {})[e.id];
   const photoOf = r => notes.get(photoKey(e, r.q)).then(p => { if (r.photo.get() || !p?.startsWith?.(started + '|')) return; const data = p.slice(p.indexOf('|') + 1); shots[r.q.id] = data; r.photo.set(data); if (r.save() === null) known[r.q.id] = '""'; if (!over) tick(); });
+  /** Another photo was put to this answer in another tab, or it was taken away there. */
+  function swap(r, rev) {
+    const id = r.q.id; pics[id] = rev; if ((r.photo.get() || '') !== (shots[id] || '')) return;                        // changed here too, and not saved yet: mine is newer
+    const show = data => { shots[id] = data; if (r.save() === null) known[id] = data ? '""' : 'null'; return r.photo.set(data); };
+    if (!rev) return show(''); coming.push(notes.get(photoKey(e, r.q)).then(p => (p?.startsWith?.(started + '|') && pics[id] === rev ? show(p.slice(p.indexOf('|') + 1)) : null)).catch(() => {}));
+  }
   /** Takes over what was marked in another tab. */
   function catchUp() {
     const s = there(); let any = false; if (s?.started !== started) return false;
@@ -132,6 +144,7 @@ function sitting(e) {
   function merge(sure) {
     const other = there(); if (!over && other?.started > started) return newer(other); if (other?.started !== started || over) return;
     if (other.over) { toast('This paper was handed in, in another tab.'); return finished(other); }
+    for (const r of runs) if (r.photo) { const rev = other.pics?.[r.q.id]; if (rev !== undefined && rev !== (pics[r.q.id] ?? '')) swap(r, rev); }
     const empty = { short: '', fill: [], calc: [], multi: [] };                         // an answer that was cleared in the other tab
     for (const r of runs) { const theirs = other.answers[r.q.id], v = theirs === null ? empty[r.q.type] : theirs, at = document.activeElement;
       if (theirs === undefined && known[r.q.id] !== undefined && known[r.q.id] !== 'null') known[r.q.id] = undefined;               // two tabs wrote in the same moment and mine got lost: it is written once more
@@ -158,7 +171,7 @@ function sitting(e) {
     run();
   }
   function build(old) {
-      known = {}; shots = {}; runs = [];
+      known = {}; shots = {}; pics = { ...old?.pics }; coming = []; runs = [];
       const parts = sections(e, (q, n) => {
         const r = mount(q, { n, mode: 'exam' }), answer = old?.answers[q.id] ?? undefined; runs.push(r);
         if (answer !== undefined) try { r.load(answer); } catch { /* the question has changed since */ }
@@ -169,13 +182,13 @@ function sitting(e) {
   }
 
   async function hand() {
-    merge(true); if (over || !runs.length) return;                                      // what was typed or cleared in another tab counts, too
+    merge(true); await Promise.all(coming); if (over || !runs.length) return;                                      // what was typed or cleared in another tab counts, too, and so do its photos
     const at = started, empty = runs.filter(r => !r.answered()).length;
     if (empty && !await confirmBox('Hand it in now?', `${plural(empty, 'question is', 'questions are')} still empty.`, 'Hand it in')) return;
-    merge(true); if (over || started !== at) return; tick(); if (over || started !== at) return;               // while the question was open, another tab may have handed it in
+    merge(true); await Promise.all(coming); if (over || started !== at) return; tick(); if (over || started !== at) return;               // while the question was open, another tab may have handed it in
     used = Math.round(since(started) / 60000);
     const answers = {}; for (const r of runs) { const v = r.save() ?? (r.photo?.get() ? '' : null); if (v !== null) answers[r.q.id] = v; }
-    keep(e, { started, answers }); close();                                             // what this tab shows is what was handed in
+    keep(e, { started, answers, pics: { ...pics } }); close();                                             // what this tab shows is what was handed in
   }
   /** Shows the paper marked. old: it was handed in before a reload, or in another tab, and nothing is counted a second time. */
   function finished(old) { stop(); started = old.started; build(old); used = old.used || 0; close(old); }

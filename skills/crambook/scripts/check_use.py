@@ -10,7 +10,7 @@ It also fills in every answer the site shows and types it back: each one must be
 Works with any course and any settings.json. The AI is a stand-in. Exits with 1 when something fails.
 --course: only what depends on the course: the answers, the marks and the direction of the text. The rest is about the engine, which is tested before each release.
 """
-import asyncio, hashlib, re, sys
+import asyncio, base64, hashlib, re, sys
 from pathlib import Path
 from playwright.async_api import async_playwright
 import stand_in
@@ -357,6 +357,30 @@ async def main():
                     if await again.count(): await again.click(); await nap(p, 400); test(await p.evaluate("document.documentElement.dataset.ai === 'on' && !document.querySelector('.ai textarea').disabled"), 'the AI stays off after a bad connection', name)
             await c.close()
 
+        async def same_place(name, engine):
+            """The same answer, and the same text on a real paper, changed in two tabs: what was done last counts, and nothing that was only opened comes back."""
+            c = await context(engine, name); p = await c.new_page()
+            if papers:
+                await go(p, papers[0] + '/timed')
+                if await p.locator('.btn.big').count(): await p.click('.btn.big')
+                photo = p.locator('.q input[type=file]').first
+                if await p.locator('.exam-bar').count() and await photo.count():
+                    dot = {'name': 'a.png', 'mimeType': 'image/png', 'buffer': base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==')}
+                    box = p.locator('.q:has(input[type=file]) textarea').first; await box.fill('beside a photo'); await photo.set_input_files(dot); await p.wait_for_selector('.shot img'); await nap(p, 1500)
+                    q = await c.new_page(); await go(q, papers[0] + '/timed'); await q.wait_for_selector('.shot img'); await q.click('.shot .link'); await nap(q, 1700); test(await p.locator('.shot img').count() == 0, 'a photo that was removed in another tab is still there', name)
+                    await q.locator('.q input[type=file]').first.set_input_files(dot); await q.wait_for_selector('.shot img'); await nap(q, 1700); test(await p.locator('.shot img').count() == 1, 'a photo that was added in another tab is missing', name); await q.close()
+            real = await p.evaluate("import(document.querySelector('script[type=importmap]') ? 'app/data.js' : './app/data.js').then(d => d.originals[0]?.id)")
+            if real:
+                await go(p, 'papers/originals/' + real); q = await c.new_page(); await go(q, 'papers/originals/' + real); await nap(q, 500)
+                for t in (p, q): await t.click('.desk-tools [data-value=text]')
+                await p.locator('.leaf').first.click(position={'x': 140, 'y': 150}); await p.locator('.typed-text.open').fill('first'); await p.keyboard.press('Escape')
+                try:
+                    await q.wait_for_selector('.typed-text')
+                    for t in (p, q): await t.bring_to_front(); await t.locator('.typed-text').first.click(); await t.wait_for_selector('.typed-text.open')
+                    await q.locator('.typed-text.open').fill('corrected'); await q.keyboard.press('Escape'); await nap(q, 700); await p.bring_to_front(); await p.keyboard.press('Escape'); await nap(p, 700); said = await q.locator('.typed-text').all_text_contents(); test(said == ['corrected'], 'a text on a paper that was only opened undoes the correction of another tab', f'{name}: {said}')
+                except Exception as e: test(False, 'a text on a paper does not reach another tab', f'{name}: {str(e)[:80]}')
+            await c.close()
+
         async def full_up(name, engine):
             """The storage of the browser is full: what is typed afterwards must stay on the screen and count."""
             c = await context(engine, name); p = await c.new_page(); await go(p, topics[0]); area = p.locator('.pad textarea')
@@ -428,7 +452,7 @@ async def main():
         if COURSE: jobs.append(marks('chromium', engines[0][1]))
         for name, e in [] if COURSE else engines:
             jobs.append(marks(name, e)); jobs.append(noting(name, e))
-            jobs += [moving(name, e), damaged(name, e), focused(name, e), changing(name, e), filtering(name, e), twice(name, e), two_tabs(name, e), slow_start(name, e), bad_line(name, e), offline(name, e), full_up(name, e)] + ([practice(name, e), ticking(name, e)] if 'questions' in tabs else []) + [paper(name, e, r) for r in papers[:2]] + [together(name, e, r) for r in papers[:1]] + ([helper(name, e)] if has_ai else [])
+            jobs += [moving(name, e), damaged(name, e), focused(name, e), changing(name, e), filtering(name, e), twice(name, e), two_tabs(name, e), slow_start(name, e), bad_line(name, e), offline(name, e), full_up(name, e), same_place(name, e)] + ([practice(name, e), ticking(name, e)] if 'questions' in tabs else []) + [paper(name, e, r) for r in papers[:2]] + [together(name, e, r) for r in papers[:1]] + ([helper(name, e)] if has_ai else [])
         jobs.append(sides('chromium', engines[0][1])); part = -(-len(topics) // 4); jobs += [answers('chromium', engines[0][1], topics[i:i + part]) for i in range(0, len(topics), part)]
         gate = asyncio.Semaphore(6)
         async def run(j):

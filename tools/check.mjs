@@ -15,14 +15,13 @@ import { gist } from './bot.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), args = process.argv.slice(2), flag = n => (args.includes(n) ? args[args.indexOf(n) + 1] : '');
 const git = (...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8', maxBuffer: 1e8 }), all = args.includes('--all');
-const base = flag('--base') || (() => { try { return git('merge-base', 'HEAD', 'origin/main').trim(); } catch { return 'HEAD~1'; } })();
+const since = () => { for (const main of ['origin/main', 'main']) try { return execFileSync('git', ['merge-base', 'HEAD', main], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { /* not here */ } return 'HEAD~1'; }, base = flag('--base') || since();
 
 /* ---------- what a file can break ---------- */
 export const BROWSER = ['use', 'phone', 'desk', 'scroll', 'motion'];
 const APP = 'skills/crambook/template/public/', RULES = [                                             // the first rule that fits counts
-  [/^(demo|site\/public)\//, []],
+  [/^(demo|site\/public)\/|^skills\/crambook\/(version|template\/engine)\.json$/, []],                           // made by the build. standards.mjs sees if they are old
   [/\.md$|^LICENSE|^\.github\/(ISSUE_TEMPLATE|PULL_REQUEST)|^\.(gitignore|gitattributes|editorconfig|coderabbit\.yaml)$|references\/pictures\//, []],         // words and pictures
-  [/template\/public\/app\/(desk|ink|kept)\.js$/, ['test', 'use', 'desk']],
   [/template\/public\/app\/motion\.js$/, ['test', 'use', 'motion']],
   [/template\/public\/app\/(check|draw)\.js$/, ['test', 'use']],
   [/template\/public\/|references\/example\/course\//, ['test', ...BROWSER]],
@@ -71,4 +70,5 @@ if (pages.length) {
     if (pages.includes('motion')) await one('motion');                                                                  // it measures single frames, so it runs alone
   } finally { server.kill(); }
 }
+const old = git('status', '--porcelain', '--', 'skills/crambook/version.json', 'skills/crambook/template/engine.json').trim(); if (old) console.log('\nNot committed yet: engine.json and version.json. They belong to your change.');
 console.log(bad.length ? `\nTo fix: ${bad.join(', ')}` : '\nAll of it passed.'); process.exit(bad.length ? 1 : 0);

@@ -12,9 +12,9 @@ Crambook is free, and students with an exam in two days depend on it. Whatever y
 
 ```
 git clone https://github.com/iammarxg/crambook && cd crambook
-npm run build            # nothing to install
+npm run build            # nothing to install. Commit engine.json and version.json with your change
 npm run example          # the example site, on http://127.0.0.1:8799
-npm run check            # runs what your change can break
+npm run check            # runs what your change can break. For the pages it needs, once: pip install playwright pymupdf && playwright install chromium webkit firefox
 ```
 
 With an agent, begin like this: "Read AGENTS.md to the end, then …"

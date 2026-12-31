@@ -83,10 +83,9 @@ jobs:
         run: |
           set -o pipefail
           npm test 2>&1 | tee said.txt
-          git diff --exit-code -- skills/crambook/template/engine.json skills/crambook/version.json > /dev/null || { echo 'The fingerprints are old. Run "npm run build" and commit engine.json and version.json too.' | tee -a said.txt; exit 1; }
-      - if: failure() && matrix.os == 'ubuntu-latest'
+      - if: failure()
         uses: actions/upload-artifact@v7
-        with: { name: said-test, path: said.txt, retention-days: 14 }
+        with: { name: 'said-test-${{ matrix.os }}', path: said.txt, retention-days: 14 }
 
   browser:
     needs: plan

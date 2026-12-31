@@ -70,8 +70,8 @@ The build writes `dist/<course>.html`, about half a megabyte. Send it by e-mail,
 
 ## After every deploy
 
-Open the site on your phone, and one topic. With the Crambook skill at hand, `python <skill>/scripts/check_live.py https://your-address/` in this folder opens every page online, checks that the newest version is there, that the AI answers,
-and that nobody can download the course material.
+Open the site on your phone, and one topic. With the Crambook skill at hand, `python <skill>/scripts/check_live.py https://your-address/` in this folder opens every page online, checks that the newest version is there, that the AI is switched on
+(it asks nothing, so it costs nothing: ask it one question yourself), and that nobody can download the course material.
 
 ## The API key
 
@@ -88,7 +88,8 @@ In `settings.json`: `"providers": ["deepseek"]`. One for `shared`, one or more f
 | Name | Needs |
 |---|---|
 | `deepseek`, `openai`, `anthropic`, `gemini` | nothing more, they have a default model |
-| `xai`, `mistral`, `moonshot` (Kimi), `zai` (GLM), `qwen`, `minimax`, `cohere` | a model: `"models": { "mistral": "model-name" }` |
+| `xai`, `mistral`, `moonshot` (Kimi), `qwen`, `minimax`, `cohere` | a model: `"models": { "mistral": "model-name" }` |
+| `zai` (GLM) | a model, and `"ai": "shared"`: it refuses calls from a web page |
 | `openrouter`, `vercel`, `huggingface`, `together`, `fireworks`, `deepinfra`, `groq`, `cerebras` | a model. One key opens many models, so names look like `maker/model-name` |
 | `opencode` (pay as you go), `opencode-go` (the monthly plan) | a model, and `"ai": "shared"`. OpenCode's terms only allow your own use: fine for a site that only you open, not for one that classmates use |
 | `custom` | any address in the OpenAI format: `"baseUrl": "https://…/v1"` and `"models": { "custom": "model-name" }`. For `own`, it must allow requests from web pages (CORS) |

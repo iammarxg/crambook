@@ -9,7 +9,7 @@ How to fill the fields well, with examples: [writing.md](writing.md).
 
 Files in `public/course/` are public. Files in `knowledge/` are only read by the AI on the server, except when each student uses their own key (`"ai": "own"`): then they are public too.
 
-All text fields (`q`, `options`, `why`, `steps`, `sum`, `body`, `keys`, `hook`, `terms`, `label` and so on) are HTML strings: write `&lt;p&gt;` to show a tag, and `&amp;` for `&`. **Plain text**, shown exactly as you write it: every `title`, `label` of a paper and `blurb`, `ask`, `credit`, the choices of a `match`,
+All text fields (`q`, `options`, `why`, `steps`, `sum`, `body`, `keys`, `hook`, `terms`, `label` and so on) are HTML strings: write `&lt;p&gt;` to show a tag, and `&amp;` for `&`. **Plain text**, shown exactly as you write it: every `title`, `label` of a paper and `blurb`, the `src` of a topic, `ask`, `credit`, everything in `named`, the choices of a `match`,
 the answers in a blank, `pre` and `unit`. Write `<` there, not `&lt;`, and no tags.
 
 **Powers** are `10<sup>8</sup>` and small letters below `x<sub>1</sub>`, never `10^8`. In plain text use the signs themselves: `10⁸`, `m/s²`. In a past paper that came as a text file, set the signs right too

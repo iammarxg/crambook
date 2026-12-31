@@ -29,6 +29,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   }
   const p = PRESETS[id], list = await models(id);
   if (p.note) console.log(`Tell the user before they choose ${p.name}: ${p.note}\n`);
+  if (id === 'custom') { console.log('"custom" is any other service in the OpenAI format. Look up two things in its documentation, never from memory: the address of its API, for "baseUrl" in settings.json, and the name of the model.'); process.exit(0); }
   if (!list?.length) { console.log(`${list ? `${p.name} is not in the public list.` : 'The public list of models could not be reached.'} Look at the model page of ${p.name} for the names of today. Don't write one from memory.`); process.exit(list ? 0 : 1); }
   const hits = list.filter(m => words.every(w => `${m.id} ${m.name}`.toLowerCase().includes(w.toLowerCase()))), shown = hits.slice(0, 40);
   const wide = Math.min(56, Math.max(5, ...shown.map(m => m.id.length)));

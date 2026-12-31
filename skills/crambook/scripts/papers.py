@@ -172,7 +172,7 @@ def make(source, site, name, *rest):
         lines.append(f"    {{ file: '{name}/{file.name}', size: [{pic.width}, {pic.height}], items: [] }}")
     folder.mkdir(parents=True, exist_ok=True); [f.unlink() for f in folder.glob('*.webp')]; [f.rename(folder / f.name) for f in fresh.glob('*.webp')]; fresh.rmdir()
     print(f'{len(lines)} pages, {total / 1e6:.1f} MB, in {folder}. Open each one and read it.\n\nFor public/course/originals.js. items: the ids of the questions on that page, in their order:\n')
-    print(f"  {{ id: '{name}', title: '…', note: '…', pages: [\n" + ',\n'.join(lines) + '\n  ] }')
+    print(f"  {{ id: '{name}', paper: '<its id in course.papers, or leave this out>', title: '…', note: '…', pages: [\n" + ',\n'.join(lines) + '\n  ] }')
 
 if __name__ == '__main__':
     todo = {'look': (look, 2), 'make': (make, 3)}.get(sys.argv[1] if len(sys.argv) > 1 else '')

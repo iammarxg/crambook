@@ -57,6 +57,7 @@ if (action === 'new') {
   const blind = sees.filter(([, can]) => can === false).map(([n]) => n), open = providers.some(p => PRESETS[p].vision === undefined);                 // for the others the engine knows it
   if (blind.length) { photos = 'off'; notes.push(`${blind.join(', ')} can't read photos, so students can't send any ("photos": "off" in settings.json). Tell the user, and which model of theirs could.`); }
   else if (open && sees.length && sees.every(([, can]) => can)) { photos = 'on'; notes.push('Every model you chose reads photos, so students can send some ("photos": "on" in settings.json).'); }
+  if (providers.includes('custom')) notes.push('"custom" still needs its address: put "baseUrl": "https://…/v1" into settings.json. It is in the documentation of the service.');
   for (const p of providers) if (PRESETS[p].note) notes.push(`Tell the user now: ${PRESETS[p].note}`);
   await writeFile(set, JSON.stringify({ ...settings, host, ai, providers, models, photos }, null, 2) + '\n');
   console.log(`Created ${to} (name: ${name}, host: ${host}, AI: ${ai}${providers.length ? ' with ' + providers.map(p => `${p} ${[models[p] || PRESETS[p].model].flat().join(' or ')}`).join(', ') : ''}). These choices are in settings.json.\n${notes.map(n => n + '\n').join('')}Next: replace public/course/ and knowledge/, then run: node build.mjs`);

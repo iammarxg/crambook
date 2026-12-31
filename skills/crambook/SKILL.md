@@ -116,7 +116,7 @@ and ask **one** question with real choices: "Which AI should answer? *Any other 
 - **"You choose":** the usual model, `--model default`. A service without one (the script says so): the newest cheap model that reads photos. Tell them its name and price, and that it can be changed.
 - The script prints a line for the user, such as OpenCode's terms: tell them before they decide.
 
-**The only thing an AI service ever needs from a person is its API key.** Never ask for anything else, such as a session, a header or an address of the API: Crambook fills that in. And never ask for the key in chat, never use one you find in their files, and never write one into a file yourself. If they paste one in the chat, don't use it and
+**The only thing an AI service ever needs from a person is its API key.** Never ask for anything else, such as a session, a header or an address of the API: Crambook fills that in. (Only `custom`, a service that is not in the list, needs its address in `settings.json`: look it up in the service's documentation.) And never ask for the key in chat, never use one you find in their files, and never write one into a file yourself. If they paste one in the chat, don't use it and
 don't write it again, not even a part of it. Say only: "Please delete the key you pasted at the provider and make a new one, because a key in a chat is no longer secret." With `shared` the user types the key in, not you, where DEPLOY.md
 says: into the host's secret store, or into `.env` for a server of their own. With `own` there is nothing to set up: each student types theirs into the site.
 
@@ -314,14 +314,15 @@ automatic checks were not run.
 
 ## 7. Hand over
 
-`DEPLOY.md` in the site folder has the steps for each host: follow only the part for theirs. Deploy only if the user asks. After every deploy, run this in the site folder: a page can work on your computer and be broken online.
+`DEPLOY.md` in the site folder has the steps for each host: follow only the part for theirs. Deploy only if the user asks.
 
-```
-python <skill>/scripts/check_live.py https://the-address/
-```
+1. **With `shared`, the key.** On Cloudflare right after the first deploy, elsewhere before it, as DEPLOY.md says. If your tool has a **private field for secrets** (not the chat), you may open it and pass what it gives straight to the host's secret store (piped into `npx wrangler@4 secret put AI_API_KEY`), without printing it. Otherwise the user types it in.
+2. **After every deploy**, run this in the site folder: a page can work on your computer and be broken online. It sees that the AI is switched on, but it asks it nothing.
 
-With `shared`, the key comes last. If your tool has a **private field for secrets** (not the chat), you may open it and pass what it gives straight to the host's secret store (piped into `npx wrangler@4 secret put AI_API_KEY`), without printing it. Otherwise the user types it in.
-Then ask the real AI one question on the site, and let it mark one written answer.
+   ```
+   python <skill>/scripts/check_live.py https://the-address/
+   ```
+3. **With `shared`**, ask the real AI one question on the site, and let it mark one written answer. Only that shows that the key and the name of the model are right.
 
 Tell the user, briefly: how long it took (the clock says it), how to put it online or where the file is, that the site also works without internet after the first visit (on an iPhone: put it on the home screen before learning, because the app keeps its progress apart from Safari), what the papers showed (what repeats),
 which equations you left out, every place where you corrected something, and what you left out because it could not be proven, so they can ask the instructor.
@@ -359,7 +360,8 @@ Nothing? Don't mention it. Something? Run `node <skill>/scripts/share.mjs`. It s
 
 Options: **Yes, help other students** · **Show me first what is sent** · **No, thanks**
 
-- **Yes:** `node <skill>/scripts/share.mjs yes`. Write the tip (a title, what it is good for, how it works, how you tested it), run `look`, show the user what it prints, and then `send` it, or open the pull request the script describes. Follow AGENTS.md of the repository there: it says what a change has to look like.
+- **Show me first:** write the tip (a title, what it is good for, how it works, how you tested it), run `share.mjs look <tip.md> <files>`, show the user all of it, and ask again: **Send it** · **No, thanks**. `look` works without a yes and sends nothing.
+- **Yes:** `node <skill>/scripts/share.mjs yes`. Write the tip, run `look`, show the user what it prints, **and wait for their yes to exactly that**. Only then `send` it, or open the pull request the script describes. Follow AGENTS.md of the repository there: it says what a change has to look like, and its form has to be filled in.
 - **No, or no answer:** `node <skill>/scripts/share.mjs no`, one friendly word, and it is over. Don't ask why, and don't ask again.
 - Never while a site is being made, never more than once in a session, and never send anything the user has not seen.
 

@@ -104,7 +104,7 @@ for (const t of topics) {
   if (!/^[a-z0-9-]+$/.test(t.id)) bad(at, 'the id may only have a-z, 0-9 and -');
   if (!chapters.has(t.ch)) bad(at, `unknown chapter "${t.ch}"`);
   if (!['must', 'likely', 'extra'].includes(t.level)) bad(at, 'level must be must, likely or extra');
-  if (!t.title) bad(at, 'has no title'); plainText(at + ' title', t.title);
+  if (!t.title) bad(at, 'has no title'); plainText(at + ' title', t.title); if (t.src) plainText(at + ' src', t.src);
   html(at + ' sum', t.sum); html(at + ' body', t.body); html(at + ' hook', t.hook);
   if (!Array.isArray(t.keys) || !t.keys.length) bad(at, 'needs keys'); else t.keys.forEach((k, i) => html(`${at} key ${i + 1}`, k));
   if (t.eqs !== undefined && (!Array.isArray(t.eqs) || !t.eqs.length)) bad(at, 'eqs must be a list of equations');

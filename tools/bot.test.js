@@ -1,7 +1,7 @@
 // What the bot of a pull request says. It shows text that strangers wrote, so nothing in it may work as a mention, a link or HTML.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gist, answer, plain } from './bot.mjs';
+import { results, gist, answer, plain } from './bot.mjs';
 
 const body = '## What is new, in one sentence\n\nStudents can write notes.\n\n## Pictures\n\n![a](https://github.com/user-attachments/1)', run = 'https://github.com/x/y/actions/runs/1', good = { rules: 'success', test: 'success', phone: 'success', motion: 'skipped' };
 test('all is well', () => { const a = answer({ jobs: good, body, run }); assert.deepEqual(a.open, []); assert.match(a.text, /Everything passes/); assert.doesNotMatch(a.text, /Movement/); assert.equal(a.news, ''); });
@@ -24,4 +24,10 @@ test('of a long output it shows what is wrong, not what passed', () => {
   const tap = gist(`TAP version 13\n${fine}\nnot ok 91 - marks add up\n  ---\n  duration_ms: 3\n  error: '7 is not 8'\n  ...\n${fine}\n# pass 180\n# fail 1`); assert.match(tap, /marks add up/); assert.match(tap, /7 is not 8/); assert.doesNotMatch(tap, /fine/);
   const spec = gist(`${'✔ fine (1ms)\n'.repeat(90)}ℹ fail 1\n\n✖ failing tests:\n\ntest at a.js:1:1\n✖ marks add up (3ms)\n  7 is not 8`); assert.match(spec, /marks add up/); assert.doesNotMatch(spec, /fine/);
   assert.match(gist(`${'line\n'.repeat(500)}JUMPS  menu: vanished at once\n9 of 10 movements are smooth.`), /JUMPS/); assert.equal(gist(''), '');
+});
+test('one green job never hides a red one, and a run that broke off is not called fine', () => {
+  const job = (name, conclusion) => ({ name, conclusion }), say = list => answer({ jobs: results(list), body, run });
+  const half = say([job('plan', 'success'), job('rules', 'success'), job('test (windows-latest)', 'timed_out'), job('test (ubuntu-latest)', 'success'), job('done', 'failure')]); assert.deepEqual(half.open, ['test']);
+  const none = say([job('plan', 'failure'), job('rules', 'skipped'), job('done', 'failure')]); assert.deepEqual(none.open, ['run']); assert.doesNotMatch(none.text, /Everything passes/); assert.match(none.text, /did not get to the end/);
+  assert.deepEqual(say([job('rules', 'success')]).open, ['run']); assert.deepEqual(say([job('plan', 'success'), job('rules', 'success'), job('done', 'success')]).open, []);
 });

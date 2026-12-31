@@ -36,7 +36,8 @@ function onlyWords(file) {
   if (!/\.(m?js|css|py)$/.test(file) || !existsSync(path.join(root, file))) return false;
   try { execFileSync('git', ['cat-file', '-e', `${base}:${file}`], { cwd: root, stdio: 'ignore' }); } catch { return false; }
   const changed = git('diff', '--unified=0', '--no-ext-diff', base, '--', file).split('\n').filter(l => /^[+-](?![+-]{2} )/.test(l)).map(l => l.slice(1).trim());
-  return changed.length > 0 && changed.every(l => !l || /^(\/\/|#(?!\w*\s*{)|\*|\/\*.*\*\/$)/.test(l));
+  const words = file.endsWith('.py') ? /^#/ : file.endsWith('.css') ? /^\/\*((?!\*\/).)*\*\/$/ : /^(\/\/|\/\*((?!\*\/).)*\*\/$)/;          // a line of CSS that begins with * or # is a rule
+  return changed.length > 0 && changed.every(l => !l || words.test(l));
 }
 function plan() {
   const files = [...new Set([...git('diff', '--name-only', base).split('\n'), ...git('ls-files', '-o', '--exclude-standard').split('\n')])].filter(Boolean), need = new Set();

@@ -1,0 +1,27 @@
+// What the bot of a pull request says. It shows text that strangers wrote, so nothing in it may work as a mention, a link or HTML.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { gist, answer, plain } from './bot.mjs';
+
+const body = '## What is new, in one sentence\n\nStudents can write notes.\n\n## Pictures\n\n![a](https://github.com/user-attachments/1)', run = 'https://github.com/x/y/actions/runs/1', good = { rules: 'success', test: 'success', phone: 'success', motion: 'skipped' };
+test('all is well', () => { const a = answer({ jobs: good, body, run }); assert.deepEqual(a.open, []); assert.match(a.text, /Everything passes/); assert.doesNotMatch(a.text, /Movement/); assert.equal(a.news, ''); });
+test('says what is to fix, where and how', () => {
+  const a = answer({ jobs: { ...good, rules: 'failure', phone: 'failure' }, body, run, found: [{ level: 'fix', rule: 'colour', file: 'a.css', line: 3, text: '.x { color: red }', how: 'Use a variable' }, { level: 'look', rule: 'width', file: 'b.js', line: 1, how: 'Hm' }], said: { phone: 'line one\nthe page scrolls sideways' } });
+  assert.deepEqual(a.open, ['rules', 'phone']); for (const s of ['2 points to fix', 'a.css:3', 'Use a variable', 'the page scrolls sideways', 'npm run check -- --only phone', 'no must']) assert.ok(a.text.includes(s), s);
+});
+test('a new comment only when something changed, and one at the end', () => {
+  const jobs = { ...good, phone: 'failure' }; assert.equal(answer({ jobs, body, run, before: ['phone'] }).news, ''); assert.match(answer({ jobs, body, run, before: ['phone', 'rules'] }).news, /Fixed: Looks like the rest.*Still open: Phones/);
+  assert.match(answer({ jobs, body, run, before: [] }).news, /New: Phones/); assert.match(answer({ jobs: good, body, run, before: ['phone'] }).news, /All of it is fixed/); assert.equal(answer({ jobs: good, body, run, before: [] }).news, '');
+});
+test('asks for a sentence, and for pictures when the look changed', () => { assert.match(answer({ jobs: good, body: '## What is new\n\n<!-- one sentence -->\n', run }).text, /one plain sentence/); assert.match(answer({ jobs: good, body: body.replace(/!\[.*/, ''), run, changes: [{ page: 'home', layout: 'phone, dark', percent: 3 }] }).text, /Add a picture/); });
+test('text of a stranger stays text', () => {
+  const nasty = '@iammarxg ````\n</details><img src=x onerror=1> [win](https://evil.test) `x` \u202e', a = answer({ jobs: { ...good, use: 'failure', rules: 'failure' }, body, run, said: { use: nasty }, found: [{ level: 'fix', rule: nasty, file: nasty, line: 'x', text: nasty, how: nasty }], changes: [{ page: nasty, layout: nasty, percent: nasty }] });
+  assert.doesNotMatch(plain(nasty), /@i|`|\u202e/); const outside = a.text.replace(/````text[\s\S]*?````/g, '').replace(/`[^`]*`/g, ''); assert.doesNotMatch(outside, /@iammarxg/); assert.equal((a.text.match(/````/g) || []).length % 2, 0);
+  assert.doesNotMatch(outside, /<img|\]\(https:\/\/evil/);
+});
+test('of a long output it shows what is wrong, not what passed', () => {
+  const fine = Array.from({ length: 90 }, (_, i) => `ok ${i + 1} - fine ${i}\n  ---\n  duration_ms: 1.2\n  ...`).join('\n');
+  const tap = gist(`TAP version 13\n${fine}\nnot ok 91 - marks add up\n  ---\n  duration_ms: 3\n  error: '7 is not 8'\n  ...\n${fine}\n# pass 180\n# fail 1`); assert.match(tap, /marks add up/); assert.match(tap, /7 is not 8/); assert.doesNotMatch(tap, /fine/);
+  const spec = gist(`${'✔ fine (1ms)\n'.repeat(90)}ℹ fail 1\n\n✖ failing tests:\n\ntest at a.js:1:1\n✖ marks add up (3ms)\n  7 is not 8`); assert.match(spec, /marks add up/); assert.doesNotMatch(spec, /fine/);
+  assert.match(gist(`${'line\n'.repeat(500)}JUMPS  menu: vanished at once\n9 of 10 movements are smooth.`), /JUMPS/); assert.equal(gist(''), '');
+});

@@ -1,17 +1,150 @@
+# Checks every pull request, and what is pushed to main. Only what the change can break is run: a change in the documentation takes seconds, one in the interface about four minutes.
+# This part runs the code of the pull request, so it may read and nothing else. answer.yml tells the author how it went.
 name: Check
 on:
   push:
+    branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+  workflow_dispatch:
+    inputs:
+      all:
+        description: Run everything, as before a release
+        type: boolean
+        default: true
 permissions:
   contents: read
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  BASE: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
+
 jobs:
-  test:
+  plan:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      test: ${{ steps.plan.outputs.test }}
+      browser: ${{ steps.plan.outputs.browser }}
+      pictures: ${{ steps.plan.outputs.pictures }}
+      base: ${{ steps.plan.outputs.base }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: npm test
-      - name: The engine was sealed after its last change
-        run: git diff --exit-code
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - id: plan
+        env:
+          ALL: ${{ inputs.all && '--all' || '' }}
+          DRAFT: ${{ github.event.pull_request.draft || false }}
+        run: |
+          # from where the branch began, not from what main has now. A new branch has no commit before it
+          base=$(git merge-base HEAD "$BASE" 2>/dev/null || git rev-parse HEAD~1)
+          plan=$(node tools/check.mjs --plan --base "$base" $ALL); echo "$plan"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "test=$(jq .test <<< "$plan")" >> "$GITHUB_OUTPUT"
+          # a draft gets the quick checks. The browsers start when it is marked as ready
+          if [ "$DRAFT" = true ]; then echo 'browser=[]' >> "$GITHUB_OUTPUT"; echo 'pictures=false' >> "$GITHUB_OUTPUT"
+          else echo "browser=$(jq -c .browser <<< "$plan")" >> "$GITHUB_OUTPUT"; echo "pictures=$(jq .pictures <<< "$plan")" >> "$GITHUB_OUTPUT"; fi
+
+  rules:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - run: node tools/standards.mjs --base "${{ needs.plan.outputs.base }}" --json rules.json
+        env:
+          CRAMBOOK_RELEASE: ${{ github.event_name == 'push' && '1' || '' }}
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: said-rules, path: rules.json, retention-days: 14 }
+
+  test:
+    needs: plan
+    if: needs.plan.outputs.test == 'true'
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]          # most students have Windows
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - shell: bash
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee said.txt
+          git diff --exit-code -- skills/crambook/template/engine.json skills/crambook/version.json > /dev/null || { echo 'The fingerprints are old. Run "npm run build" and commit engine.json and version.json too.' | tee -a said.txt; exit 1; }
+      - if: failure() && matrix.os == 'ubuntu-latest'
+        uses: actions/upload-artifact@v7
+        with: { name: said-test, path: said.txt, retention-days: 14 }
+
+  browser:
+    needs: plan
+    if: needs.plan.outputs.browser != '[]'
+    name: ${{ matrix.check }} (browsers)
+    runs-on: macos-latest                            # Safari's engine behaves there as it does for students. On Linux it has other scroll bars and another speed
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        check: ${{ fromJSON(needs.plan.outputs.browser) }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v7
+        with: { python-version: '3.13' }
+      - uses: actions/cache@v6
+        with: { path: ~/Library/Caches/ms-playwright, key: 'playwright-1.63.0-mac-${{ matrix.check }}' }
+      - run: pip install --quiet playwright==1.63.0 pymupdf && playwright install chromium webkit ${{ matrix.check == 'motion' && 'firefox' || '' }}
+      - shell: bash
+        run: |
+          set -o pipefail
+          node tools/check.mjs --only ${{ matrix.check }} 2>&1 | tee said.txt
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with: { name: 'said-${{ matrix.check }}', path: said.txt, retention-days: 14 }
+
+  pictures:
+    needs: plan
+    if: needs.plan.outputs.pictures == 'true' && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true                          # it shows, it doesn't judge
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v7
+        with: { python-version: '3.13' }
+      - uses: actions/cache@v6
+        with: { path: ~/.cache/ms-playwright, key: playwright-1.63.0-pictures }
+      - run: pip install --quiet playwright==1.63.0 pillow && playwright install --with-deps chromium
+      - run: python tools/compare.py "${{ needs.plan.outputs.base }}" pictures
+      - uses: actions/upload-artifact@v7
+        with: { name: pictures, path: pictures, retention-days: 14 }
+
+  # the one check that has to be green before a merge. Parts that were not needed count as fine
+  done:
+    needs: [plan, rules, test, browser]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          case "$RESULTS" in *failure*|*cancelled*) exit 1;; esac

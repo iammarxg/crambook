@@ -1,0 +1,39 @@
+# Tells the author of a pull request what is still to fix, after every push, until everything passes (tools/bot.mjs).
+# It may write comments, so it takes its own code from main and never runs anything of the pull request. What the checks wrote is only read as text.
+name: Answer
+on:
+  workflow_run:
+    workflows: [Check]
+    types: [completed]
+permissions:
+  contents: read
+  actions: read
+  pull-requests: write
+  issues: write                                      # comments and labels of a pull request belong to its issue
+concurrency:
+  group: answer-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
+jobs:
+  answer:
+    if: github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: '${{ github.event.repository.default_branch }}', persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - name: What the checks wrote
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/said" && gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/said" || echo 'Nothing was written down.'
+          # a single artifact is unpacked without a folder of its own
+          if [ -f "$RUNNER_TEMP/said/rules.json" ]; then mkdir -p "$RUNNER_TEMP/said/said-rules" && mv "$RUNNER_TEMP/said/rules.json" "$RUNNER_TEMP/said/said-rules/"; fi
+      - run: node tools/bot.mjs "$RUNNER_TEMP/said"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_OWNER: ${{ github.event.workflow_run.head_repository.owner.login }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}

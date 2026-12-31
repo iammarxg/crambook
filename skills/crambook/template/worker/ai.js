@@ -99,7 +99,9 @@ async function request(env, options, signal) {
       const refused = ['temperature', 'response_format', 'enable_thinking', 'thinking', 'reasoning'].find(k => k in body && detail.includes(k));
       if (refused) { delete body[refused]; continue; }
     }
-    const refusedKey = res.status === 401 || (res.status === 400 && /api.?key/i.test(detail));
+    // only what the service itself says about it: some send the question back, and that can be about API keys
+    const about = [said.code, said.type, said.status, said.message || (said.error && String(said.error)) || (Object.keys(said).length ? '' : detail)].join(' ').slice(0, 300);
+    const refusedKey = res.status === 401 || (res.status === 400 && /api.?key[^.]{0,40}(invalid|incorrect|wrong|expired|not (valid|found|correct))|(invalid|incorrect|wrong|expired|unknown)[^.]{0,20}api.?key/i.test(about));
     const OWNER = 'Please tell the owner of this site.', others = env.OWN_KEY && (p.many || modelsOf(p.id).length > 1);          // a student can change their own key and model, and nothing else
     throw new AIError(
       refusedKey ? (env.OWN_KEY ? `${p.name} refused your key. Check it, or put in a new one.` : `${p.name} refused the key of this site. ${OWNER}`)

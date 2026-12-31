@@ -127,6 +127,11 @@ test('an error of the AI says what the reader can do about it', async t => {
   status = 404; assert.match(await said({ ...own, AI_PROVIDER: 'openrouter', AI_MODEL: 'a/b' }), /choose another one/); assert.match(await said({ ...own, AI_MODEL: 'x' }), /tell the owner/); status = 500; assert.match(await said(own), /Try again/);
   assert.notEqual(PRESETS.custom.name, 'AI');
 });
+test('only a refused key counts as a refused key', async t => {
+  let body = ''; provide(t, () => new Response(JSON.stringify(body), { status: 400 })); t.mock.method(console, 'log', () => {}); const status = () => streamAnswer({ AI_PROVIDER: 'gemini', AI_API_KEY: KEY, OWN_KEY: true }, { system: ['s'], messages: [{ role: 'user', content: 'What is an API key?' }], max: 50 }, () => {}).then(() => 0, e => e.status);
+  for (body of [[{ error: { code: 400, message: 'API key not valid. Please pass a valid API key.', status: 'INVALID_ARGUMENT' } }], { error: { message: 'Incorrect API key provided: sk***' } }, { error: { code: 'invalid_api_key', message: 'No.' } }]) assert.equal(await status(), 401, JSON.stringify(body));
+  for (body of [{ error: { code: 'context_length_exceeded', message: 'Input too long', input: 'What is an API key?' } }, { error: { message: 'Too long. You asked: What is an API key?' } }]) assert.equal(await status(), 502, JSON.stringify(body));
+});
 test('a refused optional setting is dropped and tried again', async t => {
   const seen = provide(t, b => (b.thinking ? Response.json({ error: { message: 'Unknown parameter: thinking' } }, { status: 400 }) : stream('ok')));
   assert.match(await (await call(setup(), 'chat', ask)).text(), /"t":"ok"/); assert.equal(seen.length, 2);

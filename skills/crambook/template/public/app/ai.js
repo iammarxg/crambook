@@ -17,7 +17,7 @@ async function ask() {
   if (ai.mode === 'off') return;
   waiting = true; lost = false; if ($('.ai-empty:not(.key-form)', log)) empty();
   if (ai.mode === 'own') {
-    try { const [{ SETTINGS }, { PRESETS, provider, modelsOf }] = await Promise.all([import('../ai/settings.js'), import('../ai/ai.js')]); own = { list: SETTINGS.providers.map(id => ({ id, ...PRESETS[id], models: modelsOf(id) })), provider, ...readKey(SETTINGS.providers) }; ai.on = true; ai.vision = !!provider(ownEnv()).vision; }
+    try { const [{ SETTINGS }, { PRESETS, provider, modelsOf }] = await Promise.all([import('../ai/settings.js'), import('../ai/ai.js')]); own = { list: SETTINGS.providers.map(id => ({ id, ...PRESETS[id], models: modelsOf(id), at: provider({ AI_PROVIDER: id }).url })), provider }; Object.assign(own, readKey()); ai.on = true; ai.vision = !!provider(ownEnv()).vision; }
     catch { ai.problem = 'The AI could not be loaded. Load the page again.'; }
   } else {
     try { const r = await fetch('api/config'); if (r.ok) { const c = await r.json(); Object.assign(ai, { on: !!c.ai, vision: !!c.vision, rooms: !!c.rooms, problem: c.problem }); } else { ai.problem = 'Ask AI doesn’t work here. Open the site at its web address to use it.'; lost = r.status >= 500; } }
@@ -33,12 +33,14 @@ async function ask() {
    AI provider, never to the site, a chat, a link or a log. The page's security policy (build.mjs) lets it connect to nobody else. */
 let own = null;                                    // { list, provider, id, key, model }: model is empty for the usual one
 const KEY = course.id + '.ai-key', places = () => [sessionStorage, localStorage];
-function readKey(known) {
-  for (const place of [0, 1]) try { const k = JSON.parse(places()[place].getItem(KEY)); if (k?.key && known.includes(k.id)) return { ...k, kept: !!place }; } catch { /* storage is off */ }
+/** A key only goes to the service it was made for: the address of "custom" can change with a new version of the site. */
+function readKey() {
+  const known = own.list.map(p => p.id), fits = k => k?.key && known.includes(k.id) && (k.id !== 'custom' || k.at === own.list.find(p => p.id === 'custom').at);
+  for (const place of [0, 1]) try { const k = JSON.parse(places()[place].getItem(KEY)); if (fits(k)) return { id: k.id, key: k.key, model: k.model || '', kept: !!place }; } catch { /* storage is off */ }
   return { id: known[0], key: '', model: '' };
 }
 function forgetKey() { for (const place of [0, 1]) try { places()[place].removeItem(KEY); } catch { /* storage is off */ } own.key = ''; }
-function saveKey(id, key, keep, model) { forgetKey(); Object.assign(own, { id, key, model, kept: !!keep }); ai.vision = !!own.provider(ownEnv()).vision; try { places()[keep ? 1 : 0].setItem(KEY, JSON.stringify({ id, key, model })); } catch { /* it still works until the page closes */ } }
+function saveKey(id, key, keep, model) { forgetKey(); Object.assign(own, { id, key, model, kept: !!keep }); ai.vision = !!own.provider(ownEnv()).vision; try { places()[keep ? 1 : 0].setItem(KEY, JSON.stringify({ id, key, model, at: own.list.find(p => p.id === id).at })); } catch { /* it still works until the page closes */ } }
 const ownEnv = () => ({ AI_PROVIDER: own.id, AI_API_KEY: own.key, AI_MODEL: own.model || '', OWN_KEY: true });
 const OFFLINE = 'No connection. Check your internet and try again.';
 async function ownTask(name, ...args) {
@@ -65,7 +67,7 @@ function keyForm(then) {
     if (!/^[\x21-\x7e]{12,400}$/.test(key)) { problem.textContent = 'That does not look like a key. Copy the whole key and paste it again.'; show(problem, true); return; }
     if (free && !model) { problem.textContent = `Type the name of the model as ${at().name} writes it, or choose one from the list.`; show(problem, true); typed.focus(); return; }
     box.value = ''; saveKey(id, key, keep, model); back(); then?.();
-  } }, h('p', h('b', 'Use your own AI key')), about, own.list.length > 1 ? field('AI', select({ label: 'AI', options: own.list.map(p => ({ value: p.id, label: p.name })), value: id, onchange: v => { id = v; model = ''; paint(); pickModel(); } })) : null,
+  } }, h('p', h('b', 'Use your own AI key')), about, own.list.length > 1 ? field('AI', select({ label: 'AI', options: own.list.map(p => ({ value: p.id, label: p.name })), value: id, onchange: v => { id = v; model = ''; box.value = ''; paint(); pickModel(); } })) : null,
     which, field('API key', box), problem, get, location.protocol === 'file:' ? null : toggle('Remember it on this device', keep, v => { keep = v; }),
     h('div.row', h('button.btn', { type: 'submit' }, 'Save key'), own.key ? h('button.btn.ghost', { onclick: back }, 'Cancel') : null), h('p.muted', `Make a key just for this, with a low spending limit if you can. On a shared computer, ${location.protocol === 'file:' ? 'close the tab when you finish' : 'leave “Remember it on this device” off'}.`)));
 }
@@ -97,7 +99,7 @@ let chats = store.get('chats', []); const saved = () => (chats = store.get('chat
 
 const history = menuButton(h('button.icon-btn', { 'aria-label': 'Your chats' }, icon('history')), () => [...rooms().map(r => ({ label: `Shared chat ${r.code}`, hint: r.owner ? 'You started it' : 'You joined it', on: room?.code === r.code, icon: 'share', run: () => backTo(r.code), remove: () => { forgetRoom(r.code); if (room?.code === r.code) newChat(); } })), ...saved().map(c => ({
   label: c.title, hint: new Date(c.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), on: c.id === talk.id, run: () => openChat(c),
-  remove: () => { chats = saved().filter(x => x.id !== c.id); store.set('chats', chats); if (c.id === talk.id) { talk.gone = true; newChat(); } }
+  remove: () => { chats = saved().filter(x => x.id !== c.id); store.set('chats', chats); store.set('chats-gone', [c.id, ...store.get('chats-gone', [])].slice(0, 60)); if (c.id === talk.id) { talk.gone = true; newChat(); } }
 }))], 'Your chats will be listed here.');
 const backTo = async code => { if (room?.code === code) return; const error = await join(code); if (error) { toast(error); if (/No chat has that code/.test(error)) forgetRoom(code); } };
 // the shared chats of this browser, so that nobody needs the code again after a reload
@@ -183,6 +185,7 @@ async function submit(textArg) {
   if (!ai.on || (!content && !photos.length)) return;
   if (content.length > LONGEST) return toast(`That is ${number(content.length)} characters. The AI reads ${number(LONGEST)} at most, so send it in parts.`);
   if (own && !own.key) { openAI(false); return keyForm(() => submit(textArg)); }
+  if (removed(talk)) talk.id = talk.title = undefined;             // it goes on, so it is a new chat
   const at = page(), sel = picked;
   const body = { page: at.page, context: at.context, ...(sel ? { selection: sel.text, around: sel.around } : {}) };
   if (room) { if (!say({ t: 'ask', content, ...body })) return; room.sent = content; room.same = timesAsked(room, talk.items); room.check(); }
@@ -227,10 +230,12 @@ export function startAsk(text, around) { openAI(); setPicked({ text, around, lab
 export function askPlain(question) { openAI(false); submit(question); }
 
 /* ---------- saved chats (in this browser) ---------- */
+/** Deleted, perhaps in another tab, while an answer was still coming. */
+const removed = t => !!t.id && store.get('chats-gone', []).includes(t.id);
 /** Chats from before the names: the place is the name. */
 const numbered = items => items.map((m, i) => (m.n ? m : { ...m, n: 'o' + i }));
 function save(t) {
-  if (t.gone) return;
+  if (t.gone || removed(t)) return;
   // the same chat may go on in another tab: what was added there stays
   for (const m of t.items) m.n ||= Math.random().toString(36).slice(2, 9);
   const there = t.id && saved().find(c => c.id === t.id); if (there) t.items = joined(numbered(there.items), t.items, t.out);

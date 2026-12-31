@@ -145,7 +145,10 @@ async def main():
                 else: notes.add('No question here is answered by typing, so that was not checked'); await p.context.close(); return
             await box.last.focus(); await up()
             r = await p.evaluate("(() => { const r = document.activeElement.getBoundingClientRect(); return [r.top, r.bottom]; })()"); test(r[0] >= down and r[1] <= down + seen, 'the answer box is covered while typing', f'{at}: {[round(x) for x in r]}')
-            bar = await p.evaluate("(() => { const e = document.querySelector('.tabbar'), r = e.getBoundingClientRect(); return r.height ? r.top : 1e6; })()"); test(bar >= down + seen - 1, 'the tab bar takes up room above the keyboard', at); await shut()
+            bar = await p.evaluate("(() => { const e = document.querySelector('.tabbar'), r = e.getBoundingClientRect(); return r.height ? r.top : 1e6; })()"); test(bar >= down + seen - 1, 'the tab bar takes up room above the keyboard', at)
+            # a finger scrolls on to the end, and Safari changes its sizes a little more: the page must stay where the finger left it, or "Next" is gone before it can be tapped
+            r = await p.evaluate("""async ([seen, down]) => { document.querySelector('main').dispatchEvent(new TouchEvent('touchmove', { bubbles: true })); const wait = ms => new Promise(r => setTimeout(r, ms)); scrollTo(0, 1e6); await wait(150);
+                const was = scrollY, box = document.activeElement.getBoundingClientRect(); __keyboard({ height: seen - 14, offsetTop: down }); await wait(300); __keyboard({ height: seen, offsetTop: down }); await wait(300); return [was, scrollY, box.bottom < down]; }""", [seen, down]); test(r[1] >= r[0] - 20, 'the page is thrown back while a finger scrolls it with the keyboard open', f'{at}: from {r[0]} to {r[1]}'); await shut()
             test(await p.evaluate("document.querySelector('.tabbar').getBoundingClientRect().bottom === innerHeight && document.querySelector('.tabbar').offsetHeight > 0"), 'the tab bar is not at the bottom after the keyboard closes', at); await p.context.close()
 
         first = await engines[0][1].new_page(); await first.goto(BASE); await stand_in.until(first, "document.querySelector('#main')?.childElementCount")

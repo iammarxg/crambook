@@ -2,7 +2,12 @@
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
+import { crc32 } from 'node:zlib';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { results, gist, answer, plain, faults, which, latest } from './bot.mjs';
+import { choose, clean, put } from './shown.mjs';
 
 const body = '## What is new, in one sentence\n\nStudents can write notes.\n\n## Pictures\n\n![a](https://github.com/user-attachments/1)', run = 'https://github.com/x/y/actions/runs/1', good = { rules: 'success', test: 'success', phone: 'success', motion: 'skipped' };
 test('all is well', () => { const a = answer({ jobs: good, body, run }); assert.deepEqual(a.open, []); assert.match(a.text, /Everything passes/); assert.doesNotMatch(a.text, /Movement/); assert.equal(a.news, ''); });
@@ -68,4 +73,27 @@ test('editing the description uses only the newest completed check of this pull 
   assert.equal(latest([...runs, check(85)], 11), undefined);
   assert.equal(latest([...runs, check(85)], 11, true), 85);          // from a fork: GitHub gives no number
   assert.equal(latest([...runs, check(85, 11, 12)], 11), undefined);
+});
+
+const part = (name, data = Buffer.alloc(0)) => { const n = Buffer.from(name, 'latin1'), size = Buffer.alloc(4), sum = Buffer.alloc(4); size.writeUInt32BE(data.length); sum.writeUInt32BE(crc32(Buffer.concat([n, data]))); return Buffer.concat([size, n, data, sum]); };
+const png = (w = 20, ...more) => { const head = Buffer.alloc(13); head.writeUInt32BE(w, 0); head.writeUInt32BE(10, 4); head[8] = 8; return Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), part('IHDR', head), ...more, part('IDAT', Buffer.from('x')), part('IEND')]); };
+const looks = [['home', 'phone, dark'], ['home', 'computer, dark'], ['home', 'computer, light'], ['papers', 'phone, light']].map(([page, layout], i) => ({ page, layout, percent: 9 - i, file: `${page}-${layout.replace(', ', '-')}.png` }));
+
+test('for each page one picture from a computer and one from a phone', () => {
+  assert.deepEqual(choose(looks).map(c => c.file), ['home-computer-light.png', 'home-phone-dark.png', 'papers-phone-light.png']);
+  assert.deepEqual(choose([{ page: 'home', layout: 'phone, light', file: '../../secret.png' }, { page: '"><script>', layout: 'phone, light', file: 'a.png' }, { page: 'home', layout: 'phone, light" onload="', file: 'a.png' }, null]), []); assert.deepEqual(choose('no list'), []);
+  assert.equal(new Set(choose(Array.from({ length: 30 }, (_, i) => ({ page: 'page ' + i, layout: 'phone, light', file: 'a.png' }))).map(c => c.page)).size, 6);
+});
+test('only what is a picture is shown, and nothing that hides in one', () => {
+  assert.deepEqual(clean(png()), png()); assert.deepEqual(clean(Buffer.concat([png(20, part('tEXt', Buffer.from('a secret'))), Buffer.from('<script>')])), png());
+  for (const bad of [Buffer.from('<svg onload=x>'), Buffer.alloc(0), png().subarray(0, 40), png(0), png(90_000), Buffer.concat([png(), Buffer.alloc(3e6)])]) assert.equal(clean(bad), null);
+});
+test('the pictures go beside the branches, and the answer shows them', async t => {
+  const folder = await mkdtemp(path.join(os.tmpdir(), 'shown-')); t.after(() => rm(folder, { recursive: true, force: true })); for (const c of looks.slice(0, 3)) await writeFile(path.join(folder, c.file), png());
+  const asked = [], hub = known => async (method, where, data) => { asked.push([method, where, data]); return where.startsWith('git/refs/') ? (known ? { ref: 'refs/' + where.slice(9) } : { message: 'Reference does not exist' }) : where === 'git/refs' ? { ref: data.ref } : { sha: where.slice(4) + '1' }; };
+  const shown = await put({ api: hub(false), repo: 'x/y', number: 7, folder, changes: looks }); assert.deepEqual(shown.map(s => s.url), ['home-computer', 'home-phone'].map(n => `https://raw.githubusercontent.com/x/y/commits1/${n}.png`));
+  assert.ok(asked.some(([m, w, d]) => m === 'POST' && w === 'git/refs' && d.ref === 'refs/pictures/7')); assert.ok(!asked.some(([, , d]) => /refs\/heads/.test(d?.ref))); assert.deepEqual(asked.find(([, w]) => w === 'git/commits')[2].parents, []);
+  asked.length = 0; await put({ api: hub(true), repo: 'x/y', number: 7, folder, changes: looks }); assert.ok(!asked.some(([, w]) => w === 'git/refs'));
+  await assert.rejects(put({ api: async () => ({ message: 'Resource not accessible' }), repo: 'x/y', number: 7, folder, changes: looks }), /not accessible/); assert.deepEqual(await put({ api: hub(true), repo: 'x/y', number: 7, folder, changes: [] }), []);
+  const a = answer({ jobs: good, body: body.replace(/!\[.*/, ''), run, changes: looks, shown }); assert.deepEqual(a.open, []); assert.match(a.text, /<img src="https:\/\/raw[^"]*home-phone\.png" width="420" alt="home, phone, dark, before and after">/); assert.match(a.text, /papers, phone, light: 6 %/);
 });

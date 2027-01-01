@@ -40,7 +40,8 @@ async def main():
         def check(where): return lambda name, ok, why='': results.append((bool(ok), f'{where}: {name}', why))
         async def open_desk(context, where, id=None):
             await stand_in.ai(context); p = await context.new_page(); p.on('pageerror', lambda e: results.append((False, f'{where}: no error on the page', str(e)[:200])))
-            await p.goto(f'{BASE}#/papers/originals/{id or paper["id"]}'); await stand_in.until(p, "document.querySelector('.desk .leaf img')?.complete && document.documentElement.dataset.ai"); await p.evaluate(HELP); await p.wait_for_timeout(350); return p
+            await p.goto(f'{BASE}#/papers/originals/{id or paper["id"]}'); await stand_in.until(p, "document.querySelector('.desk .leaf img')?.complete && document.documentElement.dataset.ai"); await p.evaluate(HELP); await p.wait_for_timeout(350); await p.evaluate("(async () => { await document.fonts.ready; for (let same = 0, was = ''; same < 8;) { await new Promise(requestAnimationFrame); const r = document.querySelector('.leaf')?.getBoundingClientRect(), now = r ? [r.x, r.y, r.width].join() : ''; same = now && now === was ? same + 1 : 0; was = now; } })()")          # a slow computer is still laying it out
+            return p
         tool = lambda p, name: p.evaluate("n => document.querySelector(`.desk-tools [data-value=${n}]`).click()", name)
         stroke = lambda p, *a: p.evaluate(STROKE, list(a)); lines = lambda p: p.evaluate('lines()'); view = lambda p: p.evaluate('view()')
 

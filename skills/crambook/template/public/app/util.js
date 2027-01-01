@@ -136,6 +136,9 @@ export function md(source) {
 
 /* ---------- moving around ---------- */
 export const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Did the mouse really move? A list that scrolls under a mouse that rests gets a "movement" too, above all in Safari, and the keys would lose the row they are on. */
+let spot = '', went = false; globalThis.addEventListener?.('pointermove', e => { const now = `${e.screenX},${e.screenY}`; went = !!spot && now !== spot; spot = now; }, { capture: true, passive: true });
+export const moved = () => went;
 export const touch = () => matchMedia('(pointer: coarse)').matches;
 /** Is there room for the AI panel beside the page? The same width as in style.css. */
 export const roomy = () => matchMedia('(min-width: 73.75em)').matches;

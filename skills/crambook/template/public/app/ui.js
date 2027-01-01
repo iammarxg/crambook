@@ -1,5 +1,5 @@
 // Controls: dropdown, dropdown with tick boxes, menu, disclosure, segmented control, switch, dialog, toast.
-import { h, icon, plural, rtl, way, reduced, backCloses, $, $$ } from './util.js';
+import { h, icon, plural, rtl, way, reduced, backCloses, $, $$, moved } from './util.js';
 import { grow, light } from './motion.js';
 import { floor } from './keyboard.js';
 
@@ -41,7 +41,7 @@ function listbox({ label, rows, many, compact, start, pick }) {
   const away = outside(root, () => hide(), many);
   let group = null;
   rows.forEach(({ el, group: g }, i) => {
-    el.id = `${id}-${i}`; el.addEventListener('pointermove', () => { if (active !== i) mark(i, false); }); el.addEventListener('click', () => choose(i));
+    el.id = `${id}-${i}`; el.addEventListener('pointermove', () => { if (active !== i && moved()) mark(i, false); }); el.addEventListener('click', () => choose(i));
     if (g && g !== group) { group = g; menu.append(h('li.group', { role: 'presentation' }, h('bdi', g))); } menu.append(el);
   });
   function mark(i, scroll = true) {

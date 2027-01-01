@@ -14,7 +14,7 @@ reviews:
     enabled: true
     drafts: false
     auto_pause_after_reviewed_commits: 0
-  path_filters: ['!**/engine.json', '!**/version.json', '!**/references/pictures/**', '!**/*.woff2']
+  path_filters: ['!**/engine.json', '!**/version.json', '!**/*.webp', '!**/*.jpg', '!**/*.png', '!**/*.woff2']
   path_instructions:
     - path: 'skills/crambook/template/public/app/**'
       instructions: >-

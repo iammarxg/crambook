@@ -88,6 +88,8 @@ const saved = (key, now) => { const all = store.get(key, now); for (const [id, v
 const read = () => { learned = saved('learned', learned); answers = saved('answers', answers); mistakes = saved('mistakes', mistakes); boxes = saved('cards', boxes); };
 read();
 addEventListener('storage', e => { if (['learned', 'answers', 'mistakes', 'cards'].some(k => e.key === `${course.id}.${k}`)) { read(); changed(); } });
+/** What is true on the screen now, also when the storage had no room for it (move.js). */
+export const now = () => { read(); return { learned, answers, mistakes, cards: boxes }; };
 export const isLearned = id => !!learned[id];
 export function setLearned(id, on) { read(); if (on) learned[id] = Date.now(); else delete learned[id]; keep('learned', learned, id); changed(); }
 export const learnedCount = () => topics.filter(t => learned[t.id]).length;

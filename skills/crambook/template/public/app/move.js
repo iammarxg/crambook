@@ -3,21 +3,23 @@
 import { h, esc, plain, fill, icon, store, plural, touch, $ } from './util.js';
 import { dialog } from './ui.js';
 import { grow } from './motion.js';
-import { course, topicOf, questionOf, TYPE_NAMES } from './data.js';
+import { course, topicOf, questionOf, now } from './data.js';
 import { notes } from './kept.js';
 import { settled, UNIT } from './notepad.js';
-import { united, unitedText, unitedList, within } from './merge.js';
-import { withNames } from './ink.js';
-import { ai } from './ai.js';
+import { united, unitedList, onePad, merged } from './merge.js';
+import { withNames, applied } from './ink.js';
+import { ai, chatsNow } from './ai.js';
 
-const LISTS = ['learned', 'answers', 'mistakes', 'cards', 'papers'], MARK = 'progress of Crambook', TITLE = `${course.code} ${course.exam}`;
+const LISTS = ['learned', 'answers', 'mistakes', 'cards', 'papers'], DAY = 864e5, MARK = 'progress of Crambook', TITLE = `${course.code} ${course.exam}`;
 const padKeys = () => { try { const start = `${course.id}.pad.`; return Object.keys(localStorage).filter(k => k.startsWith(start)).map(k => k.slice(start.length)); } catch { return []; } };
 const object = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {}), list = v => (Array.isArray(v) ? v : []);
 
+/** All of it as it is on the screen now: also what the storage or the database had no room for, and what was written on a paper a moment before its tab was closed. */
 async function gather() {
-  const full = await settled(), saved = Object.fromEntries(LISTS.map(k => [k, store.get(k, {})])), pads = {};
-  for (const k of new Set([...padKeys(), ...Object.keys(full)])) { const e = object(store.get('pad.' + k, null)); pads[k] = { text: full[k] ?? e.text ?? '', wrap: e.wrap || 0 }; }
-  return { is: MARK, course: course.id, name: TITLE, at: Date.now(), saved, chats: store.get('chats', []), pads, drawn: Object.fromEntries(await notes.drawn()) };
+  const full = await settled(), pads = {}, drawn = new Map(await notes.drawn());
+  for (const k of new Set([...padKeys(), ...[...store.spare.keys()].filter(k => k.startsWith('pad.')).map(k => k.slice(4)), ...Object.keys(full)])) { const e = object(store.get('pad.' + k, null)); pads[k] = { text: full[k] ?? e.text ?? '', wrap: e.wrap || 0 }; }
+  for (const c of store.get('desk-changes', [])) if (c?.key && Array.isArray(c.gone) && Array.isArray(c.come)) { const items = applied(withNames(drawn.get(c.key) || []), [c]); items.length ? drawn.set(c.key, items) : drawn.delete(c.key); }
+  return { is: MARK, course: course.id, name: TITLE, at: Date.now(), saved: { ...now(), papers: store.get('papers', {}) }, chats: chatsNow().map(chat), pads, drawn: Object.fromEntries(drawn) };
 }
 
 /* ---------- a file that somebody opens ---------- */
@@ -25,17 +27,28 @@ async function gather() {
 const tame = v => (typeof v === 'string' ? esc(plain(v)) : Array.isArray(v) ? v.map(tame) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, tame(x)])) : v);
 const only = (o, good) => Object.fromEntries(Object.entries(object(o)).filter(([k, v]) => k !== '__proto__' && good(v, k)));
 const points = l => Array.isArray(l?.pts) && l.pts.length >= 3 && l.pts.every(Number.isFinite), named = (x, name) => typeof x?.[name] === 'string' && x[name].length < 40;
-const said = m => typeof m?.content === 'string' && ['user', 'assistant'].includes(m.role), message = m => ({ ...Object.fromEntries(['n', 'role', 'content', 'selection', 'label'].filter(k => typeof m[k] === 'string').map(k => [k, m[k]])), ...(m.cut ? { cut: true } : {}) });
+const id = v => (typeof v === 'string' && v.length < 60) || (Number.isSafeInteger(v) && v > 0), said = m => typeof m?.content === 'string' && ['user', 'assistant'].includes(m.role);
+const message = m => ({ ...Object.fromEntries(['role', 'content', 'selection', 'label'].filter(k => typeof m[k] === 'string').map(k => [k, m[k]])), ...(id(m.n) ? { n: m.n } : {}), ...(m.cut ? { cut: true } : {}) });
+const chat = c => ({ id: c.id, title: String(c.title ?? ''), at: Number(c.at) || 1, items: c.items.filter(said).map(message) });
+/* A question that the AI wrote stands whole in the list of mistakes. It is only taken when everything is there that this kind needs, or the page could not show it. */
+const text = v => typeof v === 'string' && v.trim(), texts = (v, least) => Array.isArray(v) && v.length >= least && v.every(text), place = (v, list) => Number.isInteger(v) && v >= 0 && v < list.length;
+const KINDS = {
+  tf: q => typeof q.answer === 'boolean', mcq: q => texts(q.options, 2) && place(q.answer, q.options), multi: q => texts(q.options, 2) && Array.isArray(q.answer) && q.answer.length > 0 && q.answer.every(a => place(a, q.options)),
+  fill: q => text(q.text) && /\[\[[^[\]]+\]\]/.test(q.text), match: q => texts(q.choices, 1) && Array.isArray(q.rows) && q.rows.length > 0 && q.rows.every(r => texts(r, 2) && q.choices.includes(r[1])),
+  calc: q => text(q.steps) && Array.isArray(q.parts) && q.parts.length > 0 && q.parts.every(p => text(p?.label) && Number.isFinite(p.answer)), short: q => text(q.model) && texts(q.points, 1)
+};
+const FIELDS = ['q', 'why', 'options', 'answer', 'text', 'code', 'capitals', 'rows', 'choices', 'parts', 'steps', 'model', 'points', 'marks'];
+const whole = q => q && Object.hasOwn(KINDS, q.type) && text(q.id) && topicOf.has(q.topic) && text(q.q) && KINDS[q.type](q), question = q => ({ id: q.id, type: q.type, topic: q.topic, ...tame(Object.fromEntries(FIELDS.filter(k => q[k] !== undefined).map(k => [k, q[k]]))) });
 /** What can be used of it, or the sentence that says why not. */
 function open(text) {
   let f; try { f = JSON.parse(text); } catch { /* something else */ } if (f?.is !== MARK || !f.saved) return 'This is not a file with progress, or not all of it arrived. Save a new one on the other device.';
   if (f.course !== course.id) return `This file belongs to another course: ${String(f.name || f.course).slice(0, 60)}.`;
-  const time = v => Number.isFinite(v) && v > 0, s = f.saved, known = q => q && Object.hasOwn(TYPE_NAMES, q.type) && topicOf.has(q.topic) && typeof q.id === 'string';
+  const time = v => Number.isFinite(v) && v > 0 && v < Date.now() + DAY, count = v => Number.isSafeInteger(v) && v > 0 && v < 1e6, s = f.saved;
   const ink = Object.entries(object(f.drawn)).map(([k, all]) => [k, k.startsWith('note:') ? list(all).filter(l => named(l, 'n') && points(l) && typeof l.c === 'string') : withNames(list(all).filter(it => (it?.k === 'text' ? typeof it.text === 'string' && Number.isFinite(it.x) && Number.isFinite(it.y) : points(it)) && typeof it.c === 'string' && Number.isFinite(it.s)))]);
   return { at: time(f.at) ? f.at : 0, drawn: new Map(ink.filter(([k, all]) => all.length && !/^(copy|sitting):/.test(k))),
-    saved: { learned: only(s.learned, time), answers: only(s.answers, v => typeof v?.ok === 'boolean' && time(v.n)), cards: only(s.cards, v => [0, 1, 2, 3].includes(v?.box) && time(v.at)), papers: only(s.papers, v => time(v?.total) && Number.isFinite(v.score)),
-      mistakes: Object.fromEntries(Object.entries(only(s.mistakes, (v, k) => questionOf.has(k) || known(v))).map(([k, v]) => [k, questionOf.has(k) ? 1 : { ...tame(v), id: v.id, type: v.type, topic: v.topic }])) },
-    chats: list(f.chats).filter(c => typeof c?.id === 'string' && Array.isArray(c.items)).map(c => ({ id: c.id, title: String(c.title ?? ''), at: time(c.at) ? c.at : 1, items: c.items.filter(said).map(message) })),
+    saved: { learned: only(s.learned, time), answers: only(s.answers, v => typeof v?.ok === 'boolean' && count(v.n)), cards: only(s.cards, v => [0, 1, 2, 3].includes(v?.box) && time(v.at)), papers: only(s.papers, v => Number.isFinite(v?.total) && v.total > 0 && Number.isFinite(v.score) && time(v.at)),
+      mistakes: Object.fromEntries(Object.entries(only(s.mistakes, (v, k) => questionOf.has(k) || whole(v))).map(([k, v]) => [k, questionOf.has(k) ? 1 : question(v)])) },
+    chats: list(f.chats).filter(c => id(c?.id) && Array.isArray(c.items)).map(c => ({ ...chat(c), at: time(c.at) ? c.at : 1 })),
     pads: only(f.pads, v => typeof v?.text === 'string') };
 }
 const size = (n, one, many) => (n ? [plural(n, one, many)] : []);
@@ -47,31 +60,36 @@ function inside({ saved, pads, drawn, chats }) {
 }
 
 /* ---------- putting both together ---------- */
-/** How many lines a note has on the sheet, so that another one can go below it. */
-function rows(text, wide) { const box = h('div.pad-mirror.noted', { dir: 'auto', style: `width:${wide}px` }, text + '\u200b'), stage = h('div.noted-stage', { 'aria-hidden': 'true' }, box); document.body.append(stage); const line = parseFloat(getComputedStyle(box).lineHeight), n = Math.round((box.offsetHeight - 24) / line); stage.remove(); return { n, line }; }
-/** One note from two devices: its text, and its lines. Whose text stays, his lines stay where they are. Two different notes with drawings stand below each other, or a circle would be around another word. */
-function onePad(mine, theirs, lines, others) {
-  const a = mine.text, b = theirs.text; if (!b.trim() && !others.length) return { text: a, lines }; if (!a.trim() && !lines.length) return { text: b, lines: others, wrap: theirs.wrap };
-  const both = (first, second) => { const has = new Set(first.map(l => l.n)); return [...first, ...second.filter(l => !has.has(l.n))]; };
-  if (within(b, a)) return { text: a, lines: both(lines, others) }; if (within(a, b)) return { text: b, lines: both(others, lines), wrap: theirs.wrap }; if (!lines.length && !others.length) return { text: unitedText(a, b), lines };
-  const wide = mine.wrap || theirs.wrap || 390, { n, line } = rows(a, wide), low = Math.max(0, ...lines.flatMap(l => l.pts.filter((_, i) => i % 3 === 1))) / 10 * UNIT, above = Math.max(n, Math.ceil((low - 12) / line)) + 1;
-  return { text: a + '\n'.repeat(above - n + 1) + b, wrap: wide, lines: both(lines, others.map(l => ({ ...l, pts: l.pts.map((v, i) => (i % 3 === 1 ? Math.round(v + above * line / UNIT * 10) : v)) }))) };
+/** How many rows a text has on the sheet, and how high one is. */
+function measure(text, wide) { const box = h('div.pad-mirror.noted', { dir: 'auto', style: `width:${wide}px` }, text + '\u200b'), stage = h('div.noted-stage', { 'aria-hidden': 'true' }, box); document.body.append(stage); const high = parseFloat(getComputedStyle(box).lineHeight), rows = Math.round((box.offsetHeight - 24) / high); stage.remove(); return { rows, high }; }
+/** A note: its words are in the storage and its lines in the database, and another tab may write in between. So the lines are only changed when they are still those that were read, and when one of the two has no room, the other one is not changed either. */
+async function putNote(k, theirs, others) {
+  const pad = () => ({ text: '', wrap: 0, drawn: 0, ...object(store.get('pad.' + k, null)) }), names = l => l.map(x => x.n).join();
+  for (let tries = 0; tries < 6; tries++) {
+    const mine = await notes.get('note:' + k) || [], was = pad(), one = onePad(was, theirs, mine, others, measure, UNIT), same = String(one.lines.map(l => [l.n, l.pts])) === String(mine.map(l => [l.n, l.pts]));
+    if (same && one.text === was.text) return true;
+    const back = () => { const here = pad(); store.set('pad.' + k, here.text || was.text || was.drawn ? { ...was, text: merged(one.text, here.text, was.text), at: Date.now() } : null); };
+    if (!store.set('pad.' + k, { ...was, text: one.text, wrap: one.lines.length ? one.wrap || was.wrap || 390 : 0, drawn: one.lines.length, at: Date.now() })) { store.set('pad.' + k, was.text || was.drawn ? was : null); return false; }
+    if (same) return true;
+    let still = true; const r = await notes.alter('note:' + k, now => ((still = names(now) === names(mine)) ? one.lines : now));
+    if (r.ok && still) return true; back(); if (!r.ok) { await notes.alter('note:' + k, () => mine); return false; }
+  }
+  return false;
 }
 /** Returns false when there was no room for all of it. */
 async function put(f) {
-  await settled(); let ok = true; const tell = k => dispatchEvent(new StorageEvent('storage', { key: `${course.id}.${k}`, newValue: '1' })), set = (k, v) => { if (!store.set(k, v)) ok = false; };
-  for (const k of LISTS) { const now = united(k, store.get(k, {}), f.saved[k]); if (k === 'mistakes') { const answers = store.get('answers', {}); for (const id of Object.keys(now)) if (answers[id]?.ok) delete now[id]; } set(k, now); }          // what was answered right later, on either device, is no mistake any more
-  if (f.chats.length) set('chats', united('chats', store.get('chats', []), f.chats, store.get('chats-gone', [])));
-  for (const k of new Set([...Object.keys(f.pads), ...[...f.drawn.keys()].filter(k => k.startsWith('note:')).map(k => k.slice(5))])) {
-    const was = { text: '', wrap: 0, ...object(store.get('pad.' + k, null)) }, theirs = { text: '', wrap: 0, ...f.pads[k] }, mine = await notes.get('note:' + k) || [], now = onePad(was, theirs, mine, f.drawn.get('note:' + k) || []);
-    const r = now.lines.length || mine.length ? await notes.alter('note:' + k, () => now.lines) : { ok: true }; if (!r.ok) ok = false; if (now.text || now.lines.length) set('pad.' + k, { ...was, text: now.text, wrap: now.lines.length ? now.wrap || was.wrap || theirs.wrap || 390 : 0, drawn: now.lines.length, at: Date.now() });
-  }
+  await settled(); let ok = true; const tell = k => dispatchEvent(new StorageEvent('storage', { key: `${course.id}.${k}`, newValue: '1' })), set = (k, v) => { if (!store.set(k, v)) ok = false; }, here = { ...now(), papers: store.get('papers', {}) };
+  const sum = Object.fromEntries(LISTS.map(k => [k, united(k, here[k], f.saved[k])])); for (const k of Object.keys(sum.mistakes)) if (sum.answers[k]?.ok) delete sum.mistakes[k];          // what was answered right later, on either device, is no mistake any more
+  for (const k of LISTS) set(k, sum[k]);
+  if (f.chats.length) set('chats', united('chats', chatsNow(), f.chats, store.get('chats-gone', [])));
+  const pads = new Set([...Object.keys(f.pads), ...[...f.drawn.keys()].filter(k => k.startsWith('note:')).map(k => k.slice(5))]);
+  for (const k of pads) if (!await putNote(k, { text: '', wrap: 0, ...f.pads[k] }, f.drawn.get('note:' + k) || [])) ok = false;
   let channel = null; try { channel = new BroadcastChannel(course.id + '.papers'); } catch { /* old browser */ }
   for (const [k, theirs] of f.drawn) if (!k.startsWith('note:')) {
-    const at = k.indexOf('/'), paper = k.slice(0, at), file = k.slice(at + 1), r = await notes.alter(k, now => unitedList(withNames(now), theirs, 'i')); if (!r.ok) ok = false;
+    const at = k.indexOf('/'), paper = k.slice(0, at), file = k.slice(at + 1), late = store.get('desk-changes', []).filter(c => c?.key === k), r = await notes.alter(k, list => unitedList(applied(withNames(list), late), theirs)); if (!r.ok) ok = false;
     const inked = store.get('inked', {}); set('inked', { ...inked, [paper]: { ...inked[paper], [file]: r.items.length } }); channel?.postMessage({ key: k });
   }
-  channel?.close(); for (const k of [...LISTS, 'chats', ...Object.keys(f.pads).map(k => 'pad.' + k)]) tell(k);                                     // everything on this page hears of it in the same way as from another tab
+  channel?.close(); for (const k of [...LISTS, 'chats', ...[...pads].map(k => 'pad.' + k)]) tell(k);                                     // everything on this page hears of it in the same way as from another tab
   return ok;
 }
 

@@ -213,8 +213,11 @@ export function desk(root, paper) {
   }
   function finish(keepIt = true) {
     const s = now; now = null; if (!s) return; clearTimeout(s.timer);
-    if (s.kind === 'erase') { const after = new Set(s.sheet.items), gone = [...s.before].filter(x => !after.has(x)), come = s.sheet.items.filter(x => !s.before.has(x)); if (gone.length) { done.push({ sheet: s.sheet, gone, come }); undone.length = 0; note(s.sheet, gone, come); paintSteps(); } }
-    else if (keepIt && s.raw.length) change(s.sheet, [], [{ k: s.k, c: s.c, s: s.s, pts: s.line ? s.raw : simplify(smooth(s.raw, s.steady)) }]);
+    if (s.kind === 'erase') {
+      const after = new Set(s.sheet.items), gone = [...s.before].filter(x => !after.has(x)), come = s.sheet.items.filter(x => !s.before.has(x));
+      if (!keepIt) { come.forEach(it => drop(s.sheet, it)); gone.forEach(it => put(s.sheet, it)); s.sheet.items = [...s.before]; }          // a second finger came: they wanted to zoom, not to rub out
+      else if (gone.length) { done.push({ sheet: s.sheet, gone, come }); undone.length = 0; note(s.sheet, gone, come); paintSteps(); }
+    } else if (keepIt && s.raw.length) change(s.sheet, [], [{ k: s.k, c: s.c, s: s.s, pts: s.line ? s.raw : simplify(smooth(s.raw, s.steady)) }]);
     if (s.sheet.stale) { s.sheet.stale = false; read(s.sheet); }
     soon();
   }
@@ -242,7 +245,7 @@ export function desk(root, paper) {
       if (tool !== 'text') { e.preventDefault(); catchIt(e); endTyping(); start(e, e.buttons & 34 || e.button === 5 ? 'eraser' : tool); return; }
     } else if (kind === 'touch') {
       if (now?.by === 'pen' || performance.now() - penAt < 500 || (set.pens && Math.max(e.width, e.height) > 60)) return;       // a hand that rests on the glass
-      if (now?.by === 'touch') { if (performance.now() - now.since > 350 && now.raw?.length > 12) return; const first = now; finish(false); fingers.set(first.id, { x: first.x, y: first.y, x0: first.x, y0: first.y }); }       // a second finger: they want to zoom
+      if (now?.by === 'touch') { if (performance.now() - now.since > 350 && (now.kind === 'erase' || now.raw.length > 12)) return; const first = now; finish(false); fingers.set(first.id, { x: first.x, y: first.y, x0: first.x, y0: first.y }); }       // a second finger: they want to zoom
       else if (!fingers.size && writes() && (!set.pens || set.finger)) { catchIt(e); endTyping(); if (start(e, tool)) { tap = { n: 1, at: e.timeStamp, x: e.clientX, y: e.clientY, far: false }; return; } }
       if (tap && e.timeStamp - tap.at < 250) tap.n = Math.max(tap.n, fingers.size + 1); else tap = { n: 1, at: e.timeStamp, x: e.clientX, y: e.clientY, far: false };
     } else {

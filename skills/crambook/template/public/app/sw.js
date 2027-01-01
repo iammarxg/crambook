@@ -59,7 +59,7 @@ self.addEventListener('activate', e => e.waitUntil((async () => {
   if (await alone()) await self.clients.claim();
 })()));
 self.addEventListener('message', e => {
-  if (e.data === BUILD) e.waitUntil(alone().then(yes => yes && self.skipWaiting()));          // a page of this version is open: this worker takes over, unless there is still an older tab
+  if (e.data === BUILD) e.waitUntil((async () => { for (let i = 0; i < 5; i++) { if (await alone()) return self.skipWaiting(); await new Promise(done => setTimeout(done, 800)); } })());          // a page of this version is open: this worker takes over, unless there is still an older tab. One that is just being closed needs a moment
   if (e.data?.slides) e.waitUntil((e.data.slides === BUILD ? more() : Promise.resolve(-1)).catch(() => -1).then(n => e.ports[0].postMessage(n)));          // a page of the next version waits until its own worker is there
   if (e.data === 'whole?') e.waitUntil(whole().catch(() => {}).then(newest).then(it => e.ports[0].postMessage(it.build || '')));          // which version opens without internet
 });

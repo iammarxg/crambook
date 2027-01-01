@@ -16,7 +16,7 @@ Making a study site for a course is something else: that is in [skills/crambook/
 | `tools/` | tools for this repository only | yes |
 | `demo/`, `site/public/`, `engine.json`, `version.json` | made by `npm run build` | **never** |
 
-No packages, no framework, no build step for the browser: plain JavaScript modules, one CSS file, Node.js 20.12 or newer, Python only for reading files and driving browsers.
+No packages, no framework, no build step for the browser: plain JavaScript modules, one CSS file, Node.js 20.12 or newer for a site and 22 for the tools of this repository, Python only for reading files and driving browsers.
 
 ## The five rules that matter most
 
@@ -55,7 +55,7 @@ Read the file you change and the one beside it first. Then write like them:
 4. `npm run build`, and commit `engine.json` and `version.json` with it.
 5. `npm run check`. It finds out what your change can break and runs only that. `npm run check -- --all` runs everything.
 6. Look at it yourself: `npm run example`, then a phone width and a computer, light and dark, keyboard only, and a very long word.
-7. Open the pull request and fill in the form. Its first sentence tells students what is new. **Something looks different? Then for each such place two pictures, one from a computer and one from a phone**, before and after when it was there before. `python tools/compare.py main <folder>` takes them.
+7. Open the pull request and fill in the form. Its first sentence tells students what is new. **Something looks different? Then for each such place two pictures, one from a computer and one from a phone**, before and after when it was there before. The bot takes them of the main pages and shows them in its answer. What only opens with a click, such as a menu, it does not see: add those two yourself.
 
 The browser checks need once: `pip install playwright pymupdf` and `playwright install chromium webkit firefox`.
 
@@ -78,7 +78,7 @@ The checks run by themselves: a change in the documentation takes seconds, one i
 | Used like a hurried student | reloads, two tabs, bad connection, keyboard only | `npm run check -- --only use` |
 | Phones | nine screen sizes, the keyboard, the notch, large letters | `… --only phone` |
 | Writing on a real paper, Scroll bars, Movement | | `… --only desk`, `scroll`, `motion` |
-| What looks different | pictures before and after. Did you mean to change all of them? | `python tools/compare.py main <folder>` |
+| What looks different | pictures before and after, from a computer and a phone. Did you mean to change all of them? | `python tools/compare.py main <folder>` |
 
 ## Releases (for the owner)
 

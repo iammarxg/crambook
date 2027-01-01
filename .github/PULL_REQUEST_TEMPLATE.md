@@ -10,7 +10,7 @@
 
 ## Pictures
 
-<!-- For each place that looks different: one from a computer and one from a phone, before and after. `python tools/compare.py main <folder>` takes them. Nothing looks different? Write that. -->
+<!-- The bot shows the main pages before and after, on a computer and a phone. What it can't see, such as an open menu: add one picture from a computer and one from a phone here. Nothing looks different? Write that. -->
 
 ## Tried
 

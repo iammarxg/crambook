@@ -121,10 +121,9 @@ def grows(a, b):
     if not set(a['kept']) <= set(b['kept']) or not (a['draw'] and b['draw']): return False
     one, two = (p['draw']().convert('RGB') for p in (a, b))
     if one.size != two.size: return False
-    small = (400, max(1, round(400 * one.height / one.width))); one, two = one.resize(small, Image.BOX), two.resize(small, Image.BOX)
-    empty = max(one.getcolors(small[0] * small[1]))[1]; far = lambda x, y: ImageChops.difference(x, y).convert('L').point(lambda v: 255 if v > 20 else 0)
-    gone = ImageChops.darker(far(one, Image.new('RGB', small, empty)), far(one, two))          # where something was drawn, and something else is now
-    return gone.histogram()[255] <= small[0] * small[1] * .002
+    def other(x, y): r, g, b = ImageChops.difference(x, y).split(); return ImageChops.lighter(ImageChops.lighter(r, g), b).point(lambda v: 255 if v else 0)
+    empty = max(one.getcolors(one.width * one.height))[1]; gone = ImageChops.darker(other(one, Image.new('RGB', one.size, empty)), other(one, two))          # where something was drawn, and something else is now
+    return not gone.getbbox()
 
 def main(source, site, look, *rest):
     source, site, look = Path(source).resolve(), Path(site).resolve(), Path(look).resolve()

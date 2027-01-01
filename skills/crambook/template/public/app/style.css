@@ -491,7 +491,7 @@ dialog.viewer { width: 100%; height: 100%; max-width: none; max-height: none; bo
   body { padding-bottom: var(--tabs); }
   .top { background: var(--bg); backdrop-filter: none; } /* solid, so Safari joins it to the clock area instead of blurring the page there */
   .bar { padding-right: max(8px, env(safe-area-inset-right)); } .nav, .ask-btn { display: none; }
-  main { padding-top: 26px; padding-bottom: 76px; }
+  main { padding-top: 26px; padding-bottom: 76px; } main.view-learn { padding-right: calc(24px + env(safe-area-inset-right)); }          /* two tabs at the edge: neither lies on the text */
   .pad-btn { top: auto; bottom: calc(var(--tabs) + 22px); }
   .tabbar { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; height: var(--tabs); display: flex; padding: 0 max(4px, env(safe-area-inset-right)) var(--low) max(4px, env(safe-area-inset-left)); background: var(--sheet); border-top: 1px solid var(--line); } .tabbar .nav-mark { top: -1px; bottom: auto; border-radius: 0 0 3px 3px; } .tabbar > :not(.nav-mark) { flex: 1; min-width: 0; display: grid; justify-items: center; align-content: center; gap: 3px; color: var(--muted); text-decoration: none; font-size: min(.8125rem, 4.1vw); font-weight: 600; line-height: 1.2; transition: color .15s; } .tabbar [aria-current] { color: var(--pen); }
   .progress { gap: 12px; }

@@ -201,13 +201,14 @@ async def main():
             topic = await p.goto(BASE) and await p.evaluate("import('./app/data.js').then(d => d.ordered.find(t => d.slidesOf?.get(t.id)?.length > 1)?.id)")
             if not topic: skipped.append('the real slides (this course shows none)'); return
             await go('learn/' + topic); wide = p.viewport_size['width'] > 760
-            await check('the slides open', '.slides-btn', ('enter', '.slides'), ('turn', '.slides-btn .i-chev'), *([('glide', '.topic h1'), ('leave', '.side'), ('stay', '.top')] if wide else [('glide', '.prose'), ('stay', '.topic h1')])); await p.wait_for_timeout(500)
-            await check('the next slide', '.slides [aria-label="Next slide"]', ('glide', '.slide:nth-child(2)'), ('same', '.slides'), ('stay', '.slide-bar'), ms=900)
-            await check('a slide gets large', '.slides [aria-label="Make it large"]', ('glide', '.viewer-page:nth-child(2) .slide-pic'), ('enter', '.viewer-top')); await p.wait_for_timeout(300)
+            await check('the slides open', '.deck-btn', ('glide', '.deck'), *([('glide', '.topic')] if wide else [('enter', '#scrim')]), ('stay', '.top')); await p.wait_for_timeout(500)
+            await check('a slide gets large', '.slide:nth-child(2)', ('glide', '.viewer-page:nth-child(2) .slide-pic'), ('enter', '.viewer-top')); await p.wait_for_timeout(300)
             await check('closer', '.viewer [aria-label="Zoom in"]', ('glide', '.viewer-page:nth-child(2) .slide-pic'), ('stay', '.viewer-foot')); await check('and back', '.viewer .pad-level', ('glide', '.viewer-page:nth-child(2) .slide-pic'))
             await check('the next slide, large', '.viewer [aria-label="Previous slide"]', ('glide', '.viewer-page:nth-child(1)'), ('same', '.viewer-foot'), ms=900)
-            await check('the large slide goes back', '.viewer [aria-label="Close"]', ('leave', 'dialog.viewer'), ('glide', '.viewer-page:nth-child(1) .slide-pic'))
-            await check('the slides close', '.slides-btn', ('leave', '.slides'), ('turn', '.slides-btn .i-chev'), *([('glide', '.topic h1'), ('enter', '.side'), ('stay', '.top')] if wide else [('glide', '.prose'), ('stay', '.topic h1')]))
+            await check('the large slide goes back', '.viewer [aria-label="Close"]', ('leave', 'dialog.viewer'), ('glide', '.viewer-page:nth-child(1) .slide-pic')); await p.wait_for_timeout(300)
+            await check('the slides close', '.deck [aria-label="Close the slides"]', ('glide', '.deck'), *([('glide', '.topic')] if wide else []), ('stay', '.top')); await p.wait_for_timeout(400)
+            none = await p.evaluate("import('./app/data.js').then(d => d.ordered.find(t => !d.slidesOf.has(t.id))?.id)")
+            if none: await check('the tab goes at a topic without slides', lambda: p.evaluate("t => { location.hash = '#/learn/' + t; }", none), ('glide', '.deck-btn'))
         async def ai(p, go, check):
             await go('learn')
             if await p.evaluate("document.documentElement.dataset.ai") != 'on': skipped.append('the AI (this site has none)'); return

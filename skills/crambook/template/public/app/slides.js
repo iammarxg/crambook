@@ -1,10 +1,10 @@
-// The real slides of a topic, one at a time: beside the text where there is room, else in it. Closed at first, and then as the student left it. A press makes them large (viewer.js).
+// The real slides of a topic, in a panel that comes in from a tab at the edge, like the notes, and is put away again after a look. A press makes one large (viewer.js).
 // The words of each slide are always there, for a screen reader, and instead of a picture that can't be loaded.
-import { h, icon, store, plural, rtl, reduced, $ } from './util.js';
+import { h, icon, store, plural, rtl, turn, reduced, $ } from './util.js';
 import { slidesOf } from './data.js';
-import { appear, enter, glide, show, roll } from './motion.js';
+import { appear, roll } from './motion.js';
 import { viewer } from './viewer.js';
-import { floor } from './keyboard.js';
+import { sidePanel, beside } from './side.js';
 
 /** In a site that is one file the pictures are in the page itself (pack.mjs). */
 const source = file => { const inside = document.getElementById('slide:' + file); return inside ? 'data:image/webp;base64,' + inside.textContent : 'course/slides/' + file; };
@@ -40,38 +40,44 @@ export function steps(n, go) {
   } };
 }
 
-/** The button for the line under the title, and the slides themselves. Nothing when the topic has none. */
-export function slideBox(t) {
-  const all = slidesOf.get(t.id); if (!all) return null;
-  let open = store.get('slides-open', false) === true, loading = false;
-  const pics = all.map(picture), items = all.map((s, i) => h('button.slide', { 'aria-label': `${s.name}, make it large`, onclick: e => large(i, e.currentTarget) }, pics[i].el));
-  const row = h('div.slide-row', { style: `--r:${Math.min(...all.map(s => s.size[0] / s.size[1]))}` }, items), name = h('span.slide-name', { 'aria-live': 'polite' }), count = steps(all.length, by => line.go(line.at + by));
-  const line = track(row, items, at => { paint(at); pics[at].load(); });
-  const paint = at => { if (name.textContent !== all[at].name) { name.textContent = all[at].name; enter(name, { y: 4 }); } count.paint(at); if (items.includes(document.activeElement) && document.activeElement !== items[at]) items[at].focus({ preventScroll: true }); items.forEach((el, i) => { el.tabIndex = i === at ? 0 : -1; i === at ? el.removeAttribute('aria-hidden') : el.setAttribute('aria-hidden', 'true'); }); };
-  const el = h('section.slides', { id: 'slides', 'aria-label': 'Slides', hidden: !open }, row, h('div.slide-bar', name, count.el, h('button.icon-btn', { 'aria-label': 'Make it large', title: 'Make it large', onclick: e => large(line.at, e.currentTarget) }, icon('larger'))));
-  const named = (t.src || '').split(/\s*[;؛]\s*/), ours = named.filter(x => all.some(s => x.startsWith(s.name.slice(0, s.name.lastIndexOf(','))))), src = ours.join('; ') || t.src || plural(all.length, 'slide'), rest = ours.length ? named.filter(x => !ours.includes(x)).join('; ') : '';
-  const button = h('button.slides-btn', { 'aria-expanded': String(open), 'aria-controls': 'slides', onclick: () => set(!open) }, icon('slides', 18), h('span', { dir: rtl(src) }, src), icon('chev', 16));
-  /** The one that is seen first, then the others, so that they are there when the student goes on, or prints. */
-  async function load() { if (loading) return; loading = true; const first = line.at; await pics[first].load(); if (!navigator.connection?.saveData) for (const p of pics) if (open) await p.load(); loading = false; }
-  const large = (i, by) => $('dialog.viewer[open]') || viewer(all, i, pics[i].img, now => { if (now !== line.at) line.go(now, true); return pics[now].img; }).addEventListener('close', () => (by.tabIndex < 0 ? items[line.at] : by).focus({ preventScroll: true }));          // Safari gives the focus to nobody
-  /** On a small phone it would open below what can be seen. */
-  const sight = ({ top, bottom }) => { const by = Math.min(bottom + 10 - floor(), top - $('#top').offsetHeight - 10); if (by > 0) scrollTo({ top: scrollY + by, behavior: reduced() ? 'instant' : 'smooth' }); };
-  function set(to) {
-    if (to === open) return; open = to; store.set('slides-open', open); dispatchEvent(new Event('slides')); button.setAttribute('aria-expanded', String(open));
-    const reader = el.closest('.reader'), beside = () => getComputedStyle(el).position === 'sticky';
-    // beside the text the columns make room, as for the notes. In the text it opens to its height
-    if (open) { el.hidden = false; reader.classList.add('with-slides'); const side = beside(), end = el.getBoundingClientRect(); reader.classList.remove('with-slides'); el.hidden = true; if (side) { glide([...reader.children, ...el.parentNode.children], () => { el.hidden = false; reader.classList.add('with-slides'); }); } else { reader.classList.add('with-slides'); show(el, true); sight(end); } load(); }
-    else if (beside()) glide([...reader.children, ...el.parentNode.children], () => { el.hidden = true; reader.classList.remove('with-slides'); });
-    else { show(el, false); reader.classList.remove('with-slides'); }
-  }
-  el.addEventListener('keydown', e => { const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key] * (el.closest('[dir]')?.dir === 'rtl' ? -1 : 1); if (!by || e.ctrlKey || e.metaKey || e.altKey) return; e.preventDefault(); e.stopPropagation(); line.go(line.at + by); items[line.at].focus({ preventScroll: true }); });
-  addEventListener('online', function again() { if (!el.isConnected) return removeEventListener('online', again); if (open) load(); });
-  paint(0);
-  return {
-    button: [button, rest ? h('span', { dir: rtl(rest) }, rest) : null], el, get open() { return open; }, load,
-    /** For the AI: what the student is looking at. */
-    words: () => (open ? `\nOpen beside it: ${all[line.at].name}. ${all[line.at].words}` : ''),
-    /** file: as in an address, lecture-1/02. */
-    find(file) { const i = all.findIndex(s => s.file.replace(/\.\w+$/, '') === file); if (i < 0) return false; line.go(i, true); set(true); load(); return true; }
-  };
+/* ---------- the panel: a tab at the edge brings it, like the notes. All slides of the topic stand in it, one below the other, so one look is enough ----------
+   It is for a short look: closed at first, closed again at the next topic and after a reload, and nothing is loaded before it is opened. */
+let topic = null, laid = null, all = [], pics = [], items = [], last = null;          // topic: of the page. laid: the one whose slides are in the panel. last: what was looked at when Ask AI took the place
+const list = h('div.deck-list', { tabindex: '-1' }), el = h('aside.deck', { id: 'slides', 'aria-label': 'Slides' }, h('div.deck-head', h('h2', 'Slides'), h('button.icon-btn', { 'aria-label': 'Close the slides', title: 'Close', onclick: () => panel.hide() }, icon('x'))), list);
+document.body.insertBefore(el, $('#scrim'));
+const here = () => { const { top, height } = list.getBoundingClientRect(); return all[Math.max(0, items.findIndex(x => x.getBoundingClientRect().bottom > top + height / 4))]; };
+const panel = sidePanel(el, 'slides', { fits: beside, closed: next => { last = next ? here() : null; } });
+const near = new IntersectionObserver(seen => { for (const { isIntersecting, target } of seen) if (isIntersecting) pics[items.indexOf(target)]?.load(); }, { root: list, rootMargin: '200px' });
+
+function lay() {
+  laid = topic; all = slidesOf.get(topic.id); pics = all.map(picture); near.disconnect();
+  items = all.map((s, i) => h('button.slide', { 'aria-label': `${s.name}, make it large`, onclick: () => large(i) }, pics[i].el, h('span.slide-name', { dir: rtl(s.name) }, s.name)));
+  list.replaceChildren(...items); turn(list, topic.title, topic.sum); list.scrollTop = 0; for (const x of items) near.observe(x);
+}
+/** Those that can be seen come first (near), then the others, so that they are there when the student goes on, or prints. */
+async function load() { const mine = laid; if (!navigator.connection?.saveData) for (const p of pics) { if (laid !== mine || !panel.open) return; await p.load(); } }
+function large(i) {
+  if ($('dialog.viewer[open]')) return; let now = i;
+  viewer(all, i, pics[i].img, to => { now = to; items[to].scrollIntoView({ block: 'nearest', behavior: 'instant' }); return pics[to].img; }).addEventListener('close', () => items[now]?.focus({ preventScroll: true }));          // Safari gives the focus to nobody
+}
+/** file: as in an address, lecture-1/02. */
+function openSlides(file) {
+  if (!slidesOf.has(topic?.id)) return; if (laid !== topic) lay(); const at = file ? all.findIndex(s => s.file.replace(/\.\w+$/, '') === file) : -1; if (file && at < 0) return;
+  panel.show(); store.set('slides-used', true); dispatchEvent(new Event('slides')); if (at >= 0) list.scrollTop = items[at].offsetTop - 12; (items[at] || list).focus({ preventScroll: true }); load();
+}
+export const toggleSlides = () => (panel.open ? panel.hide() : openSlides());
+/** Another page is on the screen: main.js tells which topic it is, if any, and whether its address names a slide. */
+export function turnSlides({ topic: to = null, slide } = {}) {
+  if (to !== topic) { if (panel.open) panel.hide(); topic = to; last = null; }
+  const tab = $('.deck-btn'); if (tab) tab.hidden = !slidesOf.has(to?.id); if (slide) openSlides(slide);
+}
+addEventListener('online', () => { if (panel.open) { for (const p of pics) if (p.el.classList.contains('lost')) p.load(); } });
+/** For the AI: what the student is looking at, or looked at a moment ago. */
+export const slideWords = t => { const s = t === topic && (panel.open ? here() : last); return s ? `\n${panel.open ? 'Open beside it' : 'The slide looked at last'}: ${s.name}. ${s.words}` : ''; };
+
+/** The line under the title that says where the topic comes from. It opens the panel, too. Nothing when the topic has no slides. */
+export function slideLine(t) {
+  const mine = slidesOf.get(t.id); if (!mine) return null;
+  const named = (t.src || '').split(/\s*[;؛]\s*/), ours = named.filter(x => mine.some(s => x.startsWith(s.name.slice(0, s.name.lastIndexOf(','))))), src = ours.join('; ') || t.src || plural(mine.length, 'slide'), rest = ours.length ? named.filter(x => !ours.includes(x)).join('; ') : '';
+  return [h('button.slides-btn', { 'data-slides-toggle': '', 'aria-expanded': 'false', 'aria-controls': 'slides', onclick: toggleSlides }, icon('slides', 18), h('span', { dir: rtl(src) }, src)), rest ? h('span', { dir: rtl(rest) }, rest) : null];
 }

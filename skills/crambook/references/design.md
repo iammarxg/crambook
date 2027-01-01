@@ -81,7 +81,7 @@ Three curves: `--ease: cubic-bezier(.2,.7,.2,1)` for everything that moves, `--f
 | Dark mode | the whole page fades at once .24s while the sun turns into the moon .35s |
 | Zoom on a real paper | follows the fingers; a button or a double tap takes .26s. The spot under the fingers never moves |
 | Answers beside a paper | slide in .28s, and the paper makes room |
-| The real slides of a topic | come in from the right while the text makes room, .28s. On a phone they open to their height, .2s. The next slide follows the finger, or glides over |
+| The real slides of a topic | their panel comes in from the right while the text makes room, .28s, like the notes. On a phone it lies over the page. A slide flies to its place when it gets large |
 | A slide that gets as large as the screen | grows out of its place, .28s, and goes back into it, .22s |
 | Progress on the home page | grows from the left .7s |
 | Pointer over the rows of a list (dropdown, menu, topic list, search, home page) | one light for the whole list glides to the row, .24s, and turns back when the pointer does. The words brighten in .2s, `--follow` |
@@ -142,7 +142,7 @@ A real paper to write on (`desk.js`, with the drawing itself in `ink.js`). It co
 
 ## The notes
 
-A panel beside the page to type and draw on while reading (`notepad.js`; the place it slides into, shared with Ask AI, is `side.js`: only one of the two is open). Each topic has its own note, all other pages share one (“General notes”).
+A panel beside the page to type and draw on while reading (`notepad.js`; the place it slides into, shared with Ask AI and the slides, is `side.js`: only one of them is open, and the line that is being read stays where it is). Each topic has its own note, all other pages share one (“General notes”).
 
 - **Its button is a tab at the right edge**, where the panel comes from: 22px with only the pen, 35px with the word from 80em on, where there is room beside the page. What can be pressed is 36px wide. A dot says that this page has a note. It never lies on text.
 - **The page makes room** from 47.5em on, earlier than for Ask AI, because notes are written while reading. Below that the panel covers the page, which is `inert` then. Its left edge can be dragged, also with the arrow keys.
@@ -156,12 +156,12 @@ A panel beside the page to type and draw on while reading (`notepad.js`; the pla
 
 Only when the person who made the site allowed them (`slides.js` in the course). `slides.js` in `app/` shows them, `viewer.js` makes one as large as the screen.
 
-- **Quiet at first:** the source line under the title (“Lecture 2, slides 1–3”) is then a button in the colour of the pen, and nothing is loaded before it is pressed. It stays open, or closed, as the student left it: at the next topic and after a reload.
-- **Beside the text** from 56em of room on: the topic list goes, the slide stands on the right and stays in sight while the text moves. With less room, also beside the notes or Ask AI, it lies in the text, under the sentence that sums the topic up. It never covers anything.
-- **One slide at a time**, with its name and “2 of 3” below it. A swipe, the two arrows, or the arrow keys while it has the focus. A press makes it as large as the screen. There: two fingers, a double tap, Ctrl and the wheel, `+`, `-` and `0`.
+- **For a short look, like the notes:** a tab at the edge, under the one of the notes, is always in reach, however far the student has scrolled. It is only there on a topic that has slides. The source line under the title (“Lecture 2, slides 1–3”) is a button for it, too. Nothing is loaded before it is pressed.
+- **Only as long as somebody looks:** the X, Esc, the page beside it on a small screen, or Back on Android put it away, and it is closed again at the next topic and after a reload.
+- **All slides of the topic, one below the other**, each with its name, so one look is enough. A press makes one as large as the screen. There: a swipe or the arrows for the next one, two fingers, a double tap, Ctrl and the wheel, `+`, `-` and `0`.
 - The slide keeps its own colours, also in dark mode: it is paper.
 - Its words (`words`) are its description for a screen reader. They also stand there, as text, as long as the picture can't be loaded, and the search finds them: a word that is only on a slide leads to that slide (`#/learn/topic/lecture-2/03`).
-- On paper every open slide is printed, two in a row, and a closed one is not.
+- On paper the slides are printed after the text, two in a row, when the panel is open.
 
 ## The filter
 

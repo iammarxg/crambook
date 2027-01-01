@@ -73,7 +73,8 @@ function adopt(items) {
   const mine = onWay.filter(x => x.key === key), going = new Set(mine.flatMap(x => x.gone)), coming = new Set(mine.flatMap(x => x.add.map(l => l.n))), have = new Map(lines.map(l => [l.n, l])), there = new Set(items.map(l => l.n));
   const next = [...items.filter(l => !going.has(l.n) && COLORS[l.c] && l.pts?.length >= 3).map(l => { const old = have.get(l.n); return old && String(pack(old.pts)) === String(l.pts) ? old : line(l.c, unpack(l.pts), l.n); }), ...lines.filter(l => !there.has(l.n) && (coming.has(l.n) || !sent.has(l.n)))];
   sent = new Set([...items.map(l => l.n).filter(n => !going.has(n)), ...coming]);
-  const as = Number(entry(key).wrap) || 0; if (next.length === lines.length && next.every(l => have.get(l.n) === l) && (!as || as === wrap)) return; lines = next; wrap = lines.length ? as || wrap || 390 : 0;          // a note from another device can have moved them paintLines(); fit();
+  const as = Number(entry(key).wrap) || 0;                                           // a note from another device can have moved the lines (move.js)
+  if (next.length === lines.length && next.every(l => have.get(l.n) === l) && (!as || as === wrap)) return; lines = next; wrap = lines.length ? as || wrap || 390 : 0; paintLines(); fit();
 }
 const look = () => { const mine = key; saved.then(() => notes.get('note:' + mine)).then(items => { if (key !== mine) return; loading = false; adopt(items || []); }); };
 

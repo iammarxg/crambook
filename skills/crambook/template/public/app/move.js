@@ -109,7 +109,7 @@ export function moveBox() {
   gather().then(all => {
     const name = `${TITLE}, my progress.txt`.replace(/[\\/:*?"<>|]+/g, '-'), file = new File([JSON.stringify(all)], name, { type: 'text/plain' }), url = URL.createObjectURL(file); box.addEventListener('close', () => setTimeout(() => URL.revokeObjectURL(url), 60e3));
     row.append(touch() && navigator.canShare?.({ files: [file] }) ? h('button.btn', { onclick: () => navigator.share({ files: [file] }).catch(() => {}) }, 'Save or send') : h('a.btn.save', { href: url, download: name }, 'Save a file')); $('.btn:not(.ghost)', row).focus();
-  });
+  }).catch(e => { console.warn(e); if (box.open) show('The file could not be made', 'Close this box and open it once more. Nothing on this device was changed.', close()); });
 }
 /** One quiet line for the end of the home page. */
 export const moveLine = () => h('div.offline.move', icon('devices', 18), h('button.link', { onclick: moveBox }, 'Use your progress on another device'));

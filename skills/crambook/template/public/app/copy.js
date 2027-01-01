@@ -1,54 +1,50 @@
-// A second copy of the progress. Android ends the browser in the background when it needs the memory, and what localStorage took is not on the disk at once:
-// a Chrome for Android had lost everything of the last minute, while the database (kept.js) had it. So each change also goes there. `saved-at` in localStorage
-// has the time of the last change of every entry. A copy that is newer was lost there, and comes back at the next start. Never copied: the student's AI key.
+// Android can lose the last minute of localStorage when it ends the browser. Keep a second copy, and bring it back before anything reads the progress.
 import course from '../course/course.js';
 import { store } from './util.js';
 import { notes } from './kept.js';
-import { merged } from './merge.js';
+import { combined } from './merge.js';
 
-const name = `${course.id}.`, TIMES = 'saved-at', own = k => k !== TIMES && k !== 'ai-key', raw = k => localStorage.getItem(name + k), plain = v => !!v && typeof v === 'object' && !Array.isArray(v);
-const read = text => { try { return JSON.parse(text); } catch { return null; } }, times = () => { const t = read(raw(TIMES)); return plain(t) ? t : {}; };
-const waiting = new Set(), lost = new Set(), before = new Map();              // lost: could not be brought back, the storage is full. before: what the student changed while the database was not there yet, and what it was
-let ready = false, busy = false, away = false, tries = 0, sent = [];
-const list = (keys = waiting) => [...new Set(keys)].map(key => ({ key, raw: raw(key), at: times()[key] || 1 })).filter(c => c.raw !== null);
+const name = course.id + '.', TIMES = 'saved-at', own = k => k !== TIMES && !k.endsWith('ai-key') && (/^[\w-]+$/.test(k) || k.startsWith('pad.'));
+const raw = k => localStorage.getItem(name + k), read = text => { try { if (typeof text === 'string') return JSON.parse(text); } catch { /* damaged */ } };
+const times = () => store.get(TIMES, {}), time = t => Number.isFinite(t) ? t : 0;
+const waiting = new Set(); let ready = false, busy = false, away = false, tries = 0, sent = [];
+const list = keys => { const t = times(); return [...new Set(keys)].map(key => ({ key, raw: raw(key), at: time(t[key]) || 1 })).filter(c => t[c.key]?.base === undefined && read(c.raw) !== undefined); };
 async function put() {
-  if (!ready || busy || away || !waiting.size) return;
-  busy = true; const now = sent = list(); waiting.clear(); let ok = true;
+  if (busy || away || !waiting.size) return;
+  busy = true; const now = sent = list(waiting); waiting.clear(); let ok = true;
   try { await notes.copy(now); } catch { ok = false; now.forEach(c => waiting.add(c.key)); }
-  busy = false; sent = []; if (ok) { tries = 0; put(); } else if (tries < 9) setTimeout(put, 250 * 2 ** tries++);            // a full disk, or a database that is busy
+  busy = false; sent = []; if (ok) { tries = 0; put(); } else if (tries < 9) setTimeout(put, 250 * 2 ** tries++);
 }
 store.changed = (key, old) => {
   if (!own(key)) return;
-  try { const t = times(); t[key] = Math.max(Date.now(), (t[key] || 0) + 1); localStorage.setItem(name + TIMES, JSON.stringify(t)); } catch { /* full */ }
-  lost.delete(key); waiting.add(key); if (!ready && !before.has(key)) before.set(key, old); put();
+  const t = times(), was = store.spare.get(key)?.at ?? t[key], at = Math.max(Date.now(), time(was?.at ?? was) + 1);
+  const unsure = !ready || was?.base !== undefined;
+  t[key] = unsure ? { at, base: was?.base !== undefined ? was.base : old } : at;
+  store.set(TIMES, t); if (!unsure) { waiting.add(key); put(); }
 };
-/** The page closes. The last words are sent off now, and not after the next answer of the database: nobody would be here for it. */
-function leave() { const last = list([...sent.map(c => c.key), ...waiting]); if (ready && last.length) notes.copy(last, true).catch(() => {}); notes.shut(); }
-addEventListener('pagehide', () => { away = true; }, true);                       // first of all: what the others save now waits for leave()
+function leave() { const last = list([...sent.map(c => c.key), ...waiting]); if (last.length) notes.copy(last, true).catch(() => {}); notes.shut(); }
+addEventListener('pagehide', () => { away = true; }, true);
+addEventListener('pageshow', e => { if (e.persisted) { away = false; put(); } });
 // Chrome calls the window listeners in the order they came, even with capture.
 export function onClose(save) { addEventListener('pagehide', save, true); removeEventListener('pagehide', leave); addEventListener('pagehide', leave); }
-addEventListener('pageshow', e => { if (e.persisted) { away = false; put(); } });
 
-/** The student already wrote something before the old state came: both stay. */
-function both(key, was, mine, old) {
-  if (key.startsWith('pad.') && plain(old)) return { ...old, ...mine, text: merged(was?.text || '', mine?.text || '', old.text || '') };
-  return plain(mine) && plain(old) ? { ...old, ...mine } : mine;
-}
-/** Brings back what is newer in the database. late: the page is running already. */
-function restore(copies, from, late) {
-  const now = times(), shown = [], missing = copies.filter(c => { const here = before.has(c.key); return own(c.key) && typeof c.raw === 'string' && c.at > ((here ? from : now)[c.key] || 0) && (here ? before.get(c.key) : raw(c.key)) !== c.raw; });          // now: another tab may have gone on since this one started
-  for (const c of [...missing, ...missing]) if (!before.has(c.key) && raw(c.key) !== c.raw) try { localStorage.setItem(name + c.key, c.raw); shown.push(c.key); } catch { /* full: again when the others are in place */ }
-  for (const c of copies) if (own(c.key) && raw(c.key) === c.raw) now[c.key] = Math.max(c.at, now[c.key] || 0); else if (missing.includes(c) && !before.has(c.key)) lost.add(c.key);
-  try { localStorage.setItem(name + TIMES, JSON.stringify(now)); } catch { /* full */ }
-  const has = new Map(copies.map(c => [c.key, c.raw])); for (const k of Object.keys(localStorage)) { const key = k.slice(name.length); if (k.startsWith(name) && own(key) && !lost.has(key) && has.get(key) !== raw(key)) waiting.add(key); }
-  ready = true;
-  for (const c of missing) if (before.has(c.key)) { store.set(c.key, both(c.key, read(before.get(c.key)), read(raw(c.key)), read(c.raw))); shown.push(c.key); }
-  before.clear(); put(); if (!late || !shown.length) return;
-  // as if another tab had changed it: every page listens to that already
-  for (const key of new Set(shown)) dispatchEvent(new StorageEvent('storage', { key: name + key, newValue: raw(key) })); dispatchEvent(new Event('restored'));
-}
-/** At most a second: a database that hangs must not keep the site from opening. Then it is put together when it comes. */
-export async function bring() {
-  const from = times(); let late = false; const done = notes.copies().then(copies => restore(copies, from, late), () => {});
-  await Promise.race([done, new Promise(r => setTimeout(r, 1000))]); late = true;
+/** Another tab may have written while we waited. Read what is here only now. */
+export function restore(copies) {
+  const t = times(), saved = new Map(copies.map(c => [c.key, c])), keys = Object.keys(localStorage).filter(k => k.startsWith(name)).map(k => k.slice(name.length));
+  for (const key of new Set(['chats-gone', ...saved.keys(), ...keys])) {
+    const c = saved.get(key);
+    if (!own(key)) { if (c) notes.drop(key); continue; }
+    const here = raw(key), mine = read(here), theirs = read(c?.raw), was = t[key], at = time(was?.at ?? was) || Number(mine !== undefined), there = time(c?.at);
+    let text = here;
+    if (was?.base !== undefined && mine !== undefined) {
+      if (theirs !== undefined) text = JSON.stringify(combined(key, read(was.base), mine, theirs, key === 'chats' && store.get('chats-gone', [])));
+      t[key] = Math.max(at, there) + 1;
+    } else if (theirs !== undefined && (mine === undefined || there > at)) { text = c.raw; t[key] = Math.max(at, there); }
+    else if (mine === undefined) continue;
+    if (text !== here) try { localStorage.setItem(name + key, text); } catch { store.spare.set(key, { raw: text, at: t[key] }); t[key] = was; continue; }
+    // A tab with an engine from before the copies saves without a time. What it saved is the newer one
+    if (c && text === here && (theirs === undefined || (at === there && here !== c.raw))) t[key] = Math.max(at, there) + 1;
+    if (!c || time(t[key]) > there) waiting.add(key);
+  }
+  store.set(TIMES, t); ready = true; put();
 }

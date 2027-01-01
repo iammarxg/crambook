@@ -64,7 +64,7 @@ Measured in the simulators of Xcode (iOS 18.3) in December 2026. No test browser
 
 Seen in the emulator with Android 17 in January 2027:
 
-- **It ends the browser in the background** when it needs the memory, and what `localStorage` took can be gone, even after a minute. The database has it at once: `copy.js` keeps a second copy there. To try it: change something, go to the home screen, `adb shell am kill com.android.chrome`, open the site again.
+- **It ends the browser in the background** when it needs the memory, and what `localStorage` took can be gone, even after a minute. The database has it at once: `copy.js` keeps a second copy there. Tabs take turns reading it at startup. If it takes longer than eight seconds, the page opens and the next visit picks up the changes. To try it: change something, go to the home screen, `adb shell am kill com.android.chrome`, open the site again.
 - **A phone with a pen has a fine pointer** (`any-pointer: fine`), but its main pointer is the finger. Ask for `(pointer: fine)`, or it gets the scroll bars of a computer.
 - **Sizes have fractions.** `clientHeight` is rounded up, and a sheet that is a quarter of a pixel too tall gets a scroll bar.
 - **Only the middle two thirds of an icon are shown**, in a circle. `icon-maskable.png` has more room around the word.

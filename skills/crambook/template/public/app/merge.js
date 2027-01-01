@@ -37,3 +37,38 @@ export function merged(was, mine, theirs, split = words) {
   }
   return out + text(at, base.length);
 }
+
+/** A visit that had no second copy. Only what changed since the first edit wins over what was there, even when it was deleted. */
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+function changesOf(base, mine, theirs, conflict) {
+  const out = { ...theirs };
+  for (const id of Object.keys({ ...base, ...mine })) {
+    const was = base?.[id], a = mine?.[id], b = theirs?.[id];
+    if (same(a, was)) continue;
+    if (a === undefined) delete out[id];
+    else out[id] = conflict && b !== undefined && !same(b, was) ? conflict(was, a, b) : a;
+  }
+  return out;
+}
+function sitting(was, a, b) {
+  if (a.started !== b.started) return a.started > b.started ? a : b;
+  const paper = { ...b, ...a };
+  for (const k of ['answers', 'pics', 'marks']) if (a[k] || b[k]) paper[k] = changesOf(was?.started === a.started && was[k], a[k], b[k]);
+  return paper;
+}
+const named = (list, key) => Object.fromEntries((list || []).map((x, i) => ['#' + (x[key] ?? i), x]));
+function chat(was, a, b) {
+  const items = changesOf(named(was?.items, 'n'), named(a.items, 'n'), named(b.items, 'n'));
+  return { ...a, items: Object.values(items) };
+}
+export function combined(key, was, mine, theirs, gone) {
+  if (key === 'chats-gone') return [...new Set([...mine, ...theirs])];
+  if (key === 'chats') return Object.values(changesOf(named(was, 'id'), named(mine, 'id'), named(theirs, 'id'), chat)).filter(c => !gone.includes(c.id)).sort((a, b) => b.at - a.at);
+  if (same(mine, was)) return theirs;
+  if (same(theirs, was) || same(mine, theirs)) return mine;
+  if (key.startsWith('pad.')) return { ...theirs, ...mine, text: merged(was?.text || '', mine?.text || '', theirs?.text || '') };
+  if (key === 'sitting') return changesOf(was, mine, theirs, sitting);
+  if (key === 'answers') return changesOf(was, mine, theirs, (_, a, b) => b.n > a.n ? b : a);
+  if (['learned', 'mistakes', 'cards'].includes(key)) return changesOf(was, mine, theirs);
+  return mine;
+}

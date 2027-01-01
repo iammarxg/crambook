@@ -60,14 +60,15 @@ export function latin(el) {
 
 /* ---------- saved in this browser, per course ---------- */
 export const store = {
+  spare: new Map(),          // the second copy had no room in localStorage
   /** What was saved, or the fallback when there is nothing, or something of another kind: a damaged entry must not keep the page from opening. */
   get(key, fallback) {
     try {
-      const raw = localStorage.getItem(`${course.id}.${key}`), v = raw === null ? null : JSON.parse(raw), kind = x => (Array.isArray(x) ? 'list' : x === null ? 'nothing' : typeof x);
+      const raw = this.spare.get(key)?.raw ?? localStorage.getItem(`${course.id}.${key}`), v = raw === null ? null : JSON.parse(raw), kind = x => (Array.isArray(x) ? 'list' : x === null ? 'nothing' : typeof x);
       return v === null || (fallback && typeof fallback === 'object' && kind(v) !== kind(fallback)) ? fallback : v;
     } catch { return fallback; }
   },
-  set(key, value) { const at = `${course.id}.${key}`; let old; try { old = localStorage.getItem(at); localStorage.setItem(at, JSON.stringify(value)); } catch { return false; } this.changed?.(key, old); return true; },
+  set(key, value) { const at = `${course.id}.${key}`; let old; try { old = localStorage.getItem(at); localStorage.setItem(at, JSON.stringify(value)); } catch { return false; } this.changed?.(key, old); this.spare.delete(key); return true; },
   changed: null                                                                       // copy.js makes a second copy of what changed
 };
 

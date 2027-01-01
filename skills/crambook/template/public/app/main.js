@@ -72,6 +72,7 @@ function route(first) {
   if (!first) uncover();                                                   // before the new page is built: a paper switches the rest of the site off itself
   current?.leave?.();
   $$('[data-view]').forEach(a => (a.dataset.view === view ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'))); moveMark();
+  if (!current && main.firstChild) enter(main);          // the page takes the place of “Loading your progress”
   main.className = 'view-' + view; document.documentElement.dataset.page = view; main.replaceChildren();
   current = Object.assign(VIEWS[view][1](main, parts) || {}, { name: view }); current.title ||= VIEWS[view][0];
   document.title = `${current.title}, ${course.code} ${course.exam}`; turnNote();
@@ -148,5 +149,3 @@ Promise.race([known, new Promise(done => setTimeout(done, 1200))]).then(() => {
   const late = !document.documentElement.dataset.ai; route(true);
   if (late) known.then(() => { if (ai.on && !used && !current.leave) { place = scrollY; route(true); } });          // leave: a paper is running
 });
-// The old progress came after the page was drawn. Pages that listen show it already. The others are drawn again, unless the student is busy
-addEventListener('restored', () => { if (!used && !current?.leave) route(true); });

@@ -128,8 +128,10 @@ async def main():
                 await button.click(); await rows.nth(n - 1).click(); one = await total(); await rows.nth(n - 2).click(); two = await total()
                 test(await p.evaluate(is_open), 'a dropdown with tick boxes closes after the first tick', name); test(0 < one < two <= whole, 'two ticked topics do not add up', f'{name}: {one}, then {two} of {whole}'); marks = await p.evaluate(ticked)
                 await p.reload(); await stand_in.until(p, READY); await nap(p); test(marks == await p.evaluate(ticked) and await total() == two, 'ticked topics are gone after a reload', name)
+                # Use the real position. Chrome also sends pointerover when Home scrolls another row under the mouse.
+                await p.evaluate("addEventListener('pointerdown', e => { window.spot = { screenX: e.screenX, screenY: e.screenY }; }, true)")
                 await button.click(); await rows.nth(n - 1).click(); await rows.nth(n - 2).click(); test(await rows.first.get_attribute('aria-checked') == 'true' and await total() == whole, 'when the last box is unticked, "All" is not ticked', name)
-                await p.keyboard.press('End'); await p.keyboard.press('Space'); test(await turns(lambda: rows.nth(n - 1).get_attribute('aria-checked'), 'true') and await p.evaluate(is_open), 'the space bar does not tick a box', name); rests = "[...document.querySelectorAll('.select.open [role=option]')].at(-2).dispatchEvent(new PointerEvent('pointermove', { bubbles: true, screenX: 7, screenY: 7 }))"; await p.evaluate(rests); await p.evaluate(rests)          # the list scrolls under a mouse that rests: Safari reports that as a movement
+                await p.keyboard.press('End'); await p.keyboard.press('Space'); test(await turns(lambda: rows.nth(n - 1).get_attribute('aria-checked'), 'true') and await p.evaluate(is_open), 'the space bar does not tick a box', name); rests = "[...document.querySelectorAll('.select.open [role=option]')].at(-2).dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', ...window.spot }))"; await p.evaluate(rests); await p.evaluate(rests)          # the list scrolls under a mouse that rests: Safari reports that as a movement
                 await p.keyboard.press('Home'); await p.evaluate(rests); await p.keyboard.press('Enter'); test(await turns(total, whole), 'Enter on "All" does not clear the boxes', name)
                 # a press on what lies behind the open menu: it closes, and nothing else happens
                 before = await p.evaluate(SAVED, 'answers'); spot = await p.evaluate("() => { const m = document.querySelector('.select.open .menu').getBoundingClientRect(); for (const e of document.querySelectorAll('.stage .option, .stage-foot button')) { const r = e.getBoundingClientRect(), x = r.right - 12, y = r.top + r.height / 2; if (r.width && y > 90 && y < innerHeight - 90 && document.elementFromPoint(x, y)?.closest('button') === e && !(x > m.left && x < m.right && y > m.top && y < m.bottom)) return [x, y]; } return null; }")
@@ -470,6 +472,9 @@ async def main():
             await p.keyboard.press('t'); await p.locator('.desk .leaf').first.click(position={'x': 120, 'y': 140}); await p.locator('.typed-text.open').fill('last words')
             await p.goto(BASE + 'icon-180.png')
             test(await p.evaluate("sessionStorage.last?.includes('last words')"), 'the page sends its last copy before it saves the open text on the paper', name)
+            if name == 'chromium':
+                copies = await other.evaluate("import('./app/kept.js').then(m => m.notes.copies())")
+                test(any(x['key'] == 'desk-changes' and 'last words' in x['raw'] for x in copies), 'the last words on the paper never reach the database', name)
             await other.bring_to_front(); await nap(other, 4800)
             test('last words' in await other.locator('.typed-text').all_text_contents(), 'a paper in another tab misses what was typed when the first tab closed', name)
             await c.close()
@@ -501,22 +506,84 @@ async def main():
             await bare(); await p.evaluate(f"localStorage.setItem({times}, '{{}}')"); await go(p, ''); await nap(p, 500); test(await p.evaluate(f"JSON.parse(localStorage.getItem({times})).learned > 1"), 'a lost time stays behind its copies, so the next change would look old', name)
             await bare(); await p.evaluate(f"(() => {{ for (const k of Object.keys(localStorage)) if (k.endsWith('.learned')) localStorage.setItem(k, '{{}}'); const t = JSON.parse(localStorage.getItem({times})); t.learned += 1e6; localStorage.setItem({times}, JSON.stringify(t)); }})()"); await go(p, ''); await nap(p, 700)
             test(await p.evaluate(learned) == 'false,false', 'an old copy comes back over newer progress', name); test(await copied(0), 'the second copy stays older than the progress', name)
+            # a tab from before the update is still open: it saves without a time, or there never was one
+            await tick(one); await copied(1); await bare(); await p.evaluate("for (const k of Object.keys(localStorage)) if (k.endsWith('.learned')) localStorage.setItem(k, '{}')"); await go(p, '')
+            test(await p.evaluate(learned) == 'false,false' and await copied(0), 'what an older tab saved without a time is not in the second copy', name)
+            await p.evaluate(f"import('./app/kept.js').then(m => m.notes.copy([{{ key: 'learned', raw: JSON.stringify({{ {one!r}: 1 }}), at: 1 }}], true))"); await bare(); await p.evaluate(f"(() => {{ const t = JSON.parse(localStorage.getItem({times})); delete t.learned; localStorage.setItem({times}, JSON.stringify(t)); }})()"); await go(p, '')
+            test(await p.evaluate(learned) == 'false,false' and await copied(0), 'the first copy comes back over what an older tab saved after it', name)
             # the last words of a note, written the moment before the page closes
             note = lambda: p.evaluate("document.querySelector('.pad textarea').value"); opened = lambda: p.evaluate("document.querySelector('.pad-btn').click()"); clear = lambda: p.evaluate('localStorage.clear()')
             await go(p, ''); await opened(); await nap(p, 500); await p.fill('.pad textarea', 'first'); await nap(p, 700); await p.fill('.pad textarea', 'first and last'); await bare(); await nap(p, 300); await clear(); await go(p, ''); await opened(); await nap(p, 500)
             kept = await note(); test(kept.startswith('first') and (kept == 'first and last' or name != 'chromium'), 'the last words of a note are not in the second copy', f'{name}: {kept!r}')          # Safari sends nothing to its database while a page closes. There localStorage has them
-            # the storage is full when it should come back: it waits in the database until there is room
-            await bare(); await clear(); await p.evaluate("(() => { for (let part = 'x'.repeat(4e5), i = 0; part.length > 20;) try { localStorage.setItem('space' + i++, part); } catch { part = part.slice(part.length / 2); } })()"); await go(p, ''); await nap(p, 500)
-            await bare(); await p.evaluate("Object.keys(localStorage).filter(k => k.startsWith('space')).forEach(k => localStorage.removeItem(k))"); await go(p, ''); await opened(); await nap(p, 500); test(await note() == kept, 'a full storage deletes the copy of what it has no room for', f'{name}: {await note()!r}')
-            # the database fails once, and another time it is busy while the student already writes
-            await bare(); await clear(); await p.evaluate("sessionStorage.setItem('fail', 1)"); await p.add_init_script("if (sessionStorage.getItem('fail')) { sessionStorage.removeItem('fail'); const open = indexedDB.open.bind(indexedDB); indexedDB.open = (...a) => { indexedDB.open = open; throw new DOMException('busy', 'UnknownError'); }; }"); await go(p, ''); await opened(); await nap(p, 500)
-            test(await note() == kept, 'a database that fails once keeps the progress away', f'{name}: {await note()!r}')
-            await bare(); await clear(); other = await c.new_page(); await other.goto(BASE + 'icon-180.png')
-            await other.evaluate("async () => { const { name } = (await indexedDB.databases())[0]; await new Promise(go => { indexedDB.open(name).onsuccess = e => { const s = e.target.result.transaction('pages', 'readwrite').objectStore('pages'); window.hold = true; (function next() { s.get('x').onsuccess = () => { go(); if (window.hold) next(); else e.target.result.close(); }; })(); }; }); }")
-            await go(p, ''); await opened(); await nap(p, 500); await p.fill('.pad textarea', 'written meanwhile'); await nap(p, 600)
-            await other.evaluate(f"(() => {{ const key = {times}.replace('saved-at', 'learned'), t = JSON.parse(localStorage.getItem({times})); t.learned = Date.now() + 1e9; localStorage.setItem({times}, JSON.stringify(t)); localStorage.setItem(key, '{{\"from\":1,\"another\":2,\"tab\":3}}'); window.hold = false; }})()"); await nap(p, 1500)
-            test('another' in (await p.evaluate(SAVED, 'learned') or ''), 'a tab that starts slowly brings an old copy over what another tab has done since', f"{name}: {await p.evaluate(SAVED, 'learned')}")
-            test('written meanwhile' in await note() and kept in await note(), 'what comes late from the database and what was written meanwhile are not both there', f'{name}: {await note()!r}'); await c.close()
+            # An old version copied entries of another course with a longer name, even its key.
+            prefix = await p.evaluate(f"{data}.then(d => d.course.id + '.')")
+            await p.evaluate("""import('./app/kept.js').then(m => m.notes.copy([{ key: 'spring.ai-key', raw: '"secret"', at: Date.now() }]))""")
+            await bare(); await p.evaluate("k => localStorage.setItem(k + 'spring.learned', '{}')", prefix); await go(p, '')
+            test(not await p.evaluate("k => localStorage.getItem(k + 'spring.ai-key')", prefix) and not any(x['key'].startswith('spring.') for x in await p.evaluate(copies)), 'another course has its key brought back or its progress copied', name)
+            for damage in ("s.setItem(k, '{')", 's.removeItem(k)'):
+                await bare(); await p.evaluate(f"k => {{ const s = localStorage; {damage}; }}", prefix + 'pad.general'); await go(p, ''); await opened(); await nap(p)
+                test(await note() == kept and any(x['key'] == 'pad.general' and kept in x['raw'] for x in await p.evaluate(copies)), 'a damaged or missing note with its time still there stays lost', f'{name}: {damage}')
+            # A full storage has no room for the original. The student must still see it before adding anything.
+            await bare(); await clear(); await p.evaluate("(() => { for (let part = 'x'.repeat(4e5), i = 0; part.length;) try { localStorage.setItem('space' + i++, part); } catch { part = part.slice(0, Math.floor(part.length / 2)); } })()"); await go(p, ''); await opened(); await nap(p)
+            test(await note() == kept and any(x['key'] == 'pad.general' and kept in x['raw'] for x in await p.evaluate(copies)), 'a full storage hides a note that the database has', name)
+            await p.evaluate("Object.keys(localStorage).filter(k => k.startsWith('space')).forEach(k => localStorage.removeItem(k))"); await p.locator('.pad textarea').press('End'); await p.keyboard.insert_text(' more'); await nap(p, 500)
+            await bare(); await clear(); await go(p, ''); await opened(); await nap(p); test(await note() == kept + ' more', 'adding to a note when space comes back loses the original', name)
+            # Both opening the database and the first read can fail just once.
+            await bare(); await clear(); await p.evaluate("sessionStorage.setItem('fail', 1)")
+            await p.add_init_script("""if (sessionStorage.getItem('fail')) {
+              sessionStorage.removeItem('fail'); const open = indexedDB.open.bind(indexedDB), get = IDBObjectStore.prototype.getAll;
+              indexedDB.open = (...a) => { indexedDB.open = open; throw new DOMException('busy', 'UnknownError'); };
+              IDBObjectStore.prototype.getAll = function(...a) { IDBObjectStore.prototype.getAll = get; const r = get.apply(this, a); this.transaction.abort(); return r; };
+            }""")
+            await go(p, ''); await opened(); await nap(p)
+            test(await note() == kept + ' more', 'one failed read keeps the progress away', name)
+            await c.close()
+            # Some browsers never allow a database. The site opens there too, and soon.
+            c = await context(engine, name); p = await c.new_page(); await p.add_init_script("indexedDB.open = () => { throw new DOMException('no', 'SecurityError'); }"); await p.goto(BASE)
+            await nap(p, 3000); test(await p.evaluate("!!document.querySelector('#main h1') && !document.querySelector('#main [role=status]')"), 'without a database the site takes long to open', name); await c.close()
+
+            # Three tabs start together. The database is busy for longer than the first second.
+            c = await context(engine, name); p, q, r, other = [await c.new_page() for _ in range(4)]; await go(p, ''); await opened(); await nap(p); await p.fill('.pad textarea', 'first '); await nap(p, 500)
+            await p.evaluate("import('./app/util.js').then(m => m.store.set('cards', { old: 1 }))")
+            await tick(one); await tick(two); await p.evaluate(f"{data}.then(d => d.record({{ id: 'test' }}, false))"); await nap(p); await bare(); await clear()
+            await other.goto(BASE + 'icon-180.png')
+            async def hold():
+                await other.evaluate("""id => new Promise(go => { indexedDB.open(id + 'papers').onsuccess = e => { const s = e.target.result.transaction('pages', 'readwrite').objectStore('pages'); window.hold = true;
+                  (function next() { s.get('x').onsuccess = () => { go(); if (window.hold) next(); else e.target.result.close(); }; })(); }; })""", prefix)
+            await hold(); await asyncio.gather(*(t.goto(BASE) for t in (p, q, r))); await nap(p, 1500)
+            test(await p.inner_text('#main') == 'Loading your progress' and not await p.locator('.pad-btn').count(), 'the page starts before the old progress arrives', name)
+            await other.evaluate("""k => { localStorage.setItem(k + 'cards', '{"another":1}'); localStorage.setItem(k + 'saved-at', JSON.stringify({ cards: Date.now() + 1e9 })); window.hold = false; }""", prefix)
+            for t, word in zip((p, q, r), ('second ', 'third ', 'fourth ')):
+                await stand_in.until(t, READY); await t.click('.pad-btn'); await t.locator('.pad textarea').press('End'); await t.keyboard.insert_text(word); await nap(t, 450)
+            words = await note(); test(all(words.count(w) == 1 for w in ('first', 'second', 'third', 'fourth')), 'three tabs lose or repeat part of a note', f'{name}: {words!r}')
+            test('another' in (await p.evaluate(SAVED, 'cards') or ''), 'a tab that starts slowly brings an old copy over what another tab has done since', name)
+            await p.evaluate(f"{data}.then(d => {{ d.setLearned({one!r}, false); d.record({{ id: 'test' }}, true); }})")
+            test(await p.evaluate(learned) == 'false,true', 'a topic that was unticked comes back', name)
+            test(not json.loads(await p.evaluate(SAVED, 'mistakes')) and json.loads(await p.evaluate(SAVED, 'answers'))['test']['n'] == 2, 'a right answer stays wrong or loses an attempt', name)
+            await q.close(); await r.close()
+            # Another visit gets no answer in eight seconds. It closes with the clock set back and with an older state on the disk.
+            write = "values => import('./app/util.js').then(({ store }) => { for (const [k, v] of Object.entries(values)) store.set(k, v); })"
+            chat = lambda i, *words: {'id': i, 'items': [{'n': w, 'content': w} for w in words]}
+            paper = lambda a, b: {'test': {'started': 1, 'answers': a, 'pics': b, 'marks': b}}
+            await p.evaluate(write, {'learned': {one: 1, two: 2}, 'pad.general': {'text': 'middle'}, 'sitting': paper({}, {}), 'chats': [chat(1, 'first'), chat(2, 'gone')]})
+            before = await p.evaluate('({ ...localStorage })')
+            await p.evaluate(write, {'learned': {'third': 3, two: 2}, 'pad.general': {'text': 'begin middle'}, 'sitting': paper({'a': 1}, {'a': 1}), 'chats': [chat(1, 'first', 'there'), chat(2, 'gone'), chat(3, 'old')], 'answers': {'test': {'n': 5}}})
+            await nap(p, 500); old = await p.evaluate(copies); await bare(); await p.evaluate('v => { localStorage.clear(); Object.assign(localStorage, v); }', before)
+            await hold(); await p.add_init_script("const now = Date.now(); Date.now = () => now - 86400000"); await p.goto(BASE); await stand_in.until(p, READY, 13000)
+            await p.evaluate(write, {'learned': {one: 1}, 'pad.general': {'text': 'middle end'}, 'sitting': paper({'b': 2}, {'b': 2}), 'chats': [chat(1, 'first', 'here'), chat(4, 'new')], 'chats-gone': [2], 'answers': {'test': {'n': 3}}})
+            await p.evaluate(write, {'learned': {one: 1, 'fourth': 4}}); await bare(); await other.evaluate('window.hold = false'); await nap(p, 400)
+            test(await p.evaluate(copies) == old, 'a visit without the old progress replaces its only copy', name)
+            await go(p, ''); await nap(p, 500)
+            read = lambda k: p.evaluate(SAVED, k)
+            test(json.loads(await read('learned')) == {'third': 3, 'fourth': 4}, 'a change in one visit undoes an untick in the other', name)
+            test(json.loads(await read('pad.general'))['text'] == 'begin middle end', 'a note loses one of two edits or repeats the words both started with', name)
+            test(json.loads(await read('answers'))['test']['n'] == 5, 'the smaller count of attempts wins', name)
+            test(json.loads(await read('sitting')) == paper({'a': 1, 'b': 2}, {'a': 1, 'b': 2}), 'another answer, photo or mark on the same paper disappears', name)
+            chats = {t['id']: [m['n'] for m in t['items']] for t in json.loads(await read('chats'))}
+            test(set(chats) == {1, 3, 4} and sorted(chats[1]) == ['first', 'here', 'there'], 'a chat or message disappears or a deleted chat comes back', name)
+            newer = {x['key']: x for x in await p.evaluate(copies)}
+            test(newer['learned']['at'] > next(x['at'] for x in old if x['key'] == 'learned') and newer['learned']['raw'] == await read('learned'), 'the clock going back leaves the copy older than the progress', name)
+            await c.close()
 
         async def first_look(name, engine):
             """Opening a page is no change: everything is in its place from the first frame."""

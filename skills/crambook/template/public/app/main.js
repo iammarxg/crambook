@@ -121,7 +121,7 @@ function finder() {
   let at = 0, rows = [];
   const paint = () => {
     const q = input.value.trim(), must = ordered.filter(t => (narrowed() ? within(t.id) : t.level === 'must')), hits = q ? find(q) : (must.length ? must : ordered).slice(0, 7).map(t => ({ t }));
-    rows = hits.map(({ t, slide }) => ({ run: () => go('learn/' + t.id + (slide ? '/' + slide.file.replace(/\.\w+$/, '') : '')), el: turn(h('li', { role: 'option' }, h('span', t.title, h('small', slide ? slide.name : chapterOf(t).title)), h('em', within(t.id) ? LEVELS[t.level] : `Not in “${narrowed().label}”`)), t.title) }));
+    rows = hits.map(({ t, slide }) => ({ run: () => { const to = 'learn/' + t.id + (slide ? '/' + slide.file.replace(/\.\w+$/, '') : ''); location.hash === '#/' + to ? route() : go(to); }, el: turn(h('li', { role: 'option' }, h('span', t.title, h('small', slide ? slide.name : chapterOf(t).title)), h('em', within(t.id) ? LEVELS[t.level] : `Not in “${narrowed().label}”`)), t.title) }));
     if (q && ai.on) rows.push({ run: () => askPlain(q), el: h('li.ask', { role: 'option' }, icon('spark', 18), h('span', 'Ask AI: ', h('bdi', q))) });
     rows.forEach((r, i) => { r.el.id = `found-${i}`; r.el.addEventListener('click', () => pick(i)); for (const type of ['pointerover', 'pointermove']) r.el.addEventListener(type, e => { if (at !== i && moved(e)) mark(i); }); });
     list.replaceChildren(...(rows.length ? rows.map(r => r.el) : [h('li.none', 'Nothing matches. Try another word.')])); mark(0);

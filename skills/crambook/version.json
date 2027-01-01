@@ -1,5 +1,5 @@
 {
- "version": 10,
+ "version": 11,
  "files": {
   "SKILL.md": "02599717f04ec177",
   "references/content-format.md": "784f94c11146f5db",
@@ -39,9 +39,9 @@
   "references/example/knowledge/sample-final.md": "c7dac9d259921aa7",
   "references/motion.md": "76f84d8edbc6cfb3",
   "references/phones.md": "68be26a85cb89c6e",
-  "references/pictures/desktop.jpg": "0a5d9a8dda7319bf",
-  "references/pictures/phone.jpg": "dea37086982415e2",
-  "references/pictures/topics.jpg": "8168259417bdccb9",
+  "references/pictures/desktop.jpg": "802804adca0e6297",
+  "references/pictures/phone.jpg": "f77cda85fb2445fe",
+  "references/pictures/topics.jpg": "f97efb125a935cce",
   "references/writing.md": "0446114e1a92c931",
   "scripts/check_desk.py": "f592f49cfe9bed25",
   "scripts/check_live.py": "81338beea4fa11ce",

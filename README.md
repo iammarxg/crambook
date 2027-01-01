@@ -21,6 +21,8 @@ Install the skill from https://crambook.com/install.txt
 
 Or, with Node.js: `npx skills add iammarxg/crambook -g`
 
+Or by hand: download [crambook.zip](https://github.com/iammarxg/crambook/releases/latest/download/crambook.zip), the whole skill, and unpack it into the skills folder of your agent: `~/.claude/skills` for Claude Code, `~/.agents/skills` for the others.
+
 Then start a new session and say:
 
 ```

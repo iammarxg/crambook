@@ -1,0 +1,40 @@
+# Makes the release on GitHub when a new version reaches main: what is new, from CHANGELOG.md, and crambook.zip, which is the whole skill. A version that is out already is left as it is.
+# It does not put the website online. That needs the keys of the owner: npm run deploy.
+name: Release
+on:
+  push:
+    branches: [main]
+    paths: [CHANGELOG.md]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - name: Which version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          number=$(node -p "require('./skills/crambook/version.json').version")
+          out=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName --jq '.[].tagName')
+          if grep -qx "v$number" <<< "$out"; then echo "Version $number is out already."; else echo "number=$number" >> "$GITHUB_OUTPUT"; fi
+      - name: Build and test it
+        if: steps.version.outputs.number
+        run: npm test && node tools/build.mjs --notes > "$RUNNER_TEMP/notes.md"
+      - name: Release it
+        if: steps.version.outputs.number
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ steps.version.outputs.number }}
+        run: gh release create "v$NUMBER" site/public/crambook.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Version $NUMBER" --notes-file "$RUNNER_TEMP/notes.md"

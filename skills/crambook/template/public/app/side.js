@@ -27,7 +27,7 @@ function hold(change) {
 function dock(from, to, fits) {
   const list = document.body.classList, change = () => { if (from) list.remove(from + '-open'); if (to) list.add(to + '-open'); };
   if (!fits()) return change();
-  stretch($('.progress'), () => glide([...$('.bar').children, ...($('.reader') ? $('.reader').children : $('#main').children)], () => hold(change)));
+  stretch($('.progress'), () => glide([...$('.bar').children, ...$$('.ask-btn'),...($('.reader') ? $('.reader').children : $('#main').children)], () => hold(change)));
 }
 const expanded = (name, on) => $$(`[data-${name}-toggle]`).forEach(b => b.setAttribute('aria-expanded', String(on)));
 /** Puts the panel away. Someone with a keyboard goes on from the button that opened it. */

@@ -16,6 +16,7 @@ from playwright.async_api import async_playwright
 import stand_in
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
+ASK_BESIDE = "side => { const b = document.querySelector('.ask-btn').getBoundingClientRect(), s = document.querySelector(side).getBoundingClientRect(); return b.width > 0 && b.right <= s.left && !!document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.closest('.ask-btn'); }"
 COURSE = '--course' in sys.argv; sys.argv = [a for a in sys.argv if a != '--course']
 BASE = sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8787/'
 BASE = Path(BASE).resolve().as_uri() if BASE.endswith('.html') and '://' not in BASE else BASE.rstrip('/') + '/'
@@ -300,6 +301,10 @@ async def main():
                 await p.click('.ai-head [aria-label=Close]'); await nap(p, 300)
             await p.set_viewport_size({'width': 1000, 'height': 760}); await nap(p, 300); await open_notes(); panel, page = await box('.pad'), await box('#main')
             test(page['x'] + page['width'] <= panel['x'] + 1 and not await p.evaluate("document.querySelector('#main').inert") and not await p.locator('.scrim').is_visible(), 'on a narrower window the notes cover the page', f"{name}: the page ends at {page['x'] + page['width']}, the notes begin at {panel['x']}")
+            if has_ai:                                                           # someone who reads and writes can still ask: the button stands beside the notes
+                for w in (1440, 1000, 800): await p.set_viewport_size({'width': w, 'height': 760}); await nap(p, 300); test(await p.evaluate(ASK_BESIDE, '.pad'), 'Ask AI is hidden or covered while the notes are open', f'{name}, {w} wide')
+                await p.set_viewport_size({'width': 1000, 'height': 760}); await nap(p, 300); await p.click('.ask-btn'); await nap(p, 400); test(await p.evaluate("document.body.matches('.ai-open:not(.notes-open)')"), 'Ask AI does not take the place of the notes', name)
+                await p.click('.ai-head [aria-label=Close]'); await nap(p, 400); await open_notes()
             if len(topics) > 1: await p.evaluate("x => { location.hash = '#/' + x; }", topics[1]); await nap(p, 350); test(await p.locator('.pad').is_visible() and await p.evaluate("document.body.classList.contains('notes-open')"), 'the notes beside the page close when another topic is opened', name)
             await p.click('.pad [aria-label="Close the notes"]'); await nap(p, 300)
             await p.set_viewport_size({'width': 390, 'height': 760}); await nap(p, 300); await open_notes(); out = []
@@ -540,7 +545,7 @@ async def main():
             # far down on the page: the tab is there, the line that is read stays where it is, and the slides stand beside the text
             reading = "(() => { const t = document.querySelector('#top').getBoundingClientRect().bottom, e = window.__line ||= [...document.querySelectorAll('.topic :is(p, li, h2)')].find(e => e.getBoundingClientRect().top >= t); return Math.round(e.getBoundingClientRect().top); })()"
             await p.evaluate("scrollTo(0, 500)"); await nap(p, 300); was, here = await p.evaluate(reading), await p.evaluate('location.hash'); await look(); now = await p.evaluate(reading); test(await is_open() and await p.evaluate(said) == 'true,true', 'the slides do not open', name); test(abs(now - was) < 3, 'the line that is read moves away when the slides open', f'{name}: {was} {now}')
-            r = await p.evaluate("(() => { const s = document.querySelector('.deck').getBoundingClientRect(), b = document.querySelector('.prose').getBoundingClientRect(); return [s.left >= b.right, s.right <= innerWidth, document.querySelectorAll('.slide').length]; })()"); test(r == [True, True, n], 'on a computer the slides are not beside the text, or not all there', f'{name}: {r}'); await stand_in.until(p, seen.replace('AT', '0')); await stand_in.until(p, seen.replace('AT', str(n - 1)))
+            r = await p.evaluate("(() => { const s = document.querySelector('.deck').getBoundingClientRect(), b = document.querySelector('.prose').getBoundingClientRect(); return [s.left >= b.right, s.right <= innerWidth, document.querySelectorAll('.slide').length]; })()"); test(r == [True, True, n], 'on a computer the slides are not beside the text, or not all there', f'{name}: {r}'); test(not await p.locator('.ask-btn').count() or await p.evaluate(ASK_BESIDE, '.deck'), 'Ask AI is hidden or covered while the slides are open', name); await stand_in.until(p, seen.replace('AT', '0')); await stand_in.until(p, seen.replace('AT', str(n - 1)))
             await p.keyboard.press('ArrowRight'); await p.keyboard.press('ArrowLeft'); await p.keyboard.press('ArrowLeft'); await nap(p); test(await p.evaluate('location.hash') == here, 'an arrow key in the slides goes to another topic', name)
             # as large as the screen
             await p.evaluate("i => { const b = document.querySelectorAll('.slide')[i]; b.focus(); b.click(); b.click(); }", n - 1); await nap(p, 350); test(await p.locator('dialog.viewer').count() == 1, 'two quick presses open a slide twice', name); test(await p.evaluate(large) == all_[-1][0], 'the large view shows another slide', name); wide = "document.querySelector('.viewer-page:not([aria-hidden]) .slide-pic').getBoundingClientRect().width"; w = await p.evaluate(wide)

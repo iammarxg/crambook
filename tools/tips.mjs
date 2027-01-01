@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const site = path.join(path.dirname(fileURLToPath(import.meta.url)), '../site'), [action, id] = process.argv.slice(2);
 const kv = (...args) => {
-  const r = spawnSync('npx', ['wrangler@4', 'kv', 'key', ...args, '--binding', 'TIPS', '--remote'], { cwd: site, encoding: 'utf8', shell: process.platform === 'win32' });
+  const r = spawnSync('npx', ['-y', 'wrangler@^4.177.0', 'kv', 'key', ...args, '--binding', 'TIPS', '--remote'], { cwd: site, encoding: 'utf8', shell: process.platform === 'win32' });
   if (r.status) { console.error(r.stderr || r.stdout); process.exit(1); } return r.stdout;
 };
 if (action === 'done') {

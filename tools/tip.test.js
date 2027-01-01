@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import http from 'node:http';
-import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -43,4 +43,9 @@ test('what is shown before sending is all of it, and nothing is cut off in silen
   for (const secret of ['// Student ID: 123456789', '// 123456789 is my student id', '// رقم الطالب: 123456789']) { await writeFile(extra, secret); const r = await run('look', file, extra); assert.equal(r.code, 1, secret); assert.match(r.said, /student number/); }
   await writeFile(file, `# Faster tables\n\n${long.repeat(300)}`); assert.match((await run('look', file)).said, /more than 20,000 letters/); await writeFile(file, `# Faster tables\n\n${'فكرة '.repeat(3900)}`); await writeFile(extra, '// ' + 'ف'.repeat(90_000)); assert.match((await run('look', file, extra)).said, /too large/);
   for (const more of [{ text: 'x'.repeat(20_001) }, { title: 'x'.repeat(121) }, { files: Array.from({ length: 21 }, (_, i) => ({ name: `f${i}`, text: 'x' })) }, { files: [{ name: 'f', text: 'ف'.repeat(115_000) }] }]) assert.equal((await post({ TIPS: store() }, { ...good, ...more })).status, 413);
+});
+
+test('reading the tips asks for the same recent wrangler as a deploy', async () => {
+  const tips = await readFile(new URL('./tips.mjs', import.meta.url), 'utf8');
+  assert.ok(tips.includes("['-y', 'wrangler@^4.177.0', 'kv', 'key'"));
 });

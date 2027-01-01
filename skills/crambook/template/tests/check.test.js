@@ -179,7 +179,8 @@ test('two devices: a line that was drawn stays around its words, however often t
 });
 test('two devices: the sheet of the phone is narrower and has smaller letters, and each line still stays at its words', () => {
   const text = 'first second third fourth fifth sixth seventh eighth ninth tenth\nlast', phone = circled(note(text, 200, 16), 'seventh', 'last'), computer = circled(note(text, 300, 17), 'second', 'ninth'), to = put(computer, phone), back = put(phone, to);
-  right(to, 'seventh', 'last', 'second', 'ninth'); assert.deepEqual(back, { ...to, lines: back.lines }); right(back, 'seventh', 'last', 'second', 'ninth'); assert.deepEqual(put(to, phone), to); const alone = put(note('', 0), phone); right({ ...alone, lines: alone.lines }, 'seventh', 'last'); assert.equal(alone.size, 16);
+  right(to, 'seventh', 'last', 'second', 'ninth'); assert.deepEqual(back, { ...to, lines: back.lines }); right(back, 'seventh', 'last', 'second', 'ninth'); assert.deepEqual(put(to, phone), to); assert.equal(to.size, 16); assert.ok(put(circled(note('short', 210, 17), 'short'), phone).wrap <= 201, 'wider than the phone');
+  const alone = put(note('', 0), phone); right({ ...alone, lines: alone.lines }, 'seventh', 'last'); assert.equal(alone.size, 16);
   // Arabic stands at the right edge, which is further to the right on the wider sheet
   const arabic = { ...note('\u0633\u0624\u0627\u0644', 200), lines: [{ n: 'r', c: 'red', pts: [3000, 300, 5, 3700, 700, 5] }] }, wide = put(circled(note('left', 300), 'left'), arabic); assert.equal(wide.lines.find(l => l.n === 'r').pts[0], 3000 + 100 / UNIT * 10);
 });

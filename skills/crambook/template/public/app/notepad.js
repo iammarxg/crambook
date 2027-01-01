@@ -29,6 +29,7 @@ let tool = 'type', color = 'black', now = null, penSeen = false;
 // form: how wide the text was when the drawing was begun, and how large its letters. Both stay, also on another device, so the words stay where the lines were drawn around them
 const FREE = { wrap: 0, size: 0 }, formOf = e => (Number(e.wrap) > 0 ? { wrap: Number(e.wrap), size: Number(e.size) || 0 } : FREE);
 let form = FREE, textWide = 0, zoom = clamp(Number(store.get('pad-zoom', 1)) || 1, ZOOMS[0], ZOOMS.at(-1)), wide = Number(store.get('pad-width', 0)) || 0;
+let shown = zoom;                                                                   // how large the sheet really is: the zoom, and a little smaller where a note with a drawing would be too wide for its box
 
 const area = h('textarea', { 'aria-label': 'Your note', placeholder: 'Type here, or choose the pen and draw', dir: 'auto' });
 const ink = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); ink.setAttribute('class', 'pad-ink'); ink.setAttribute('aria-hidden', 'true');
@@ -116,14 +117,14 @@ function paintLines() { ink.replaceChildren(...lines.map(l => l.el)); undoBtn.di
 /** Lays the sheet out in its own pixels, then shows it as large as the zoom says. Zoomed out there is more sheet to see; zooming never moves a word or a line. */
 function fit() {
   const box = getComputedStyle(body), whole = (seen, side, line) => Math.min(seen, Math.floor(parseFloat(box[side]) - 2 * parseFloat(box[line])) || seen);          // clientHeight is rounded up on many phones, and a quarter of a pixel too much brings a scroll bar
-  const see = whole(body.clientWidth, 'width', 'borderLeftWidth'), tall = whole(body.clientHeight, 'height', 'borderTopWidth'), out = Math.min(1, zoom); if (!see) return;
-  const w0 = see / out, kept = lines.length && form.wrap; textWide = kept || w0; paper.style.setProperty('--letters', kept && form.size ? form.size + 'px' : '');
+  const see = whole(body.clientWidth, 'width', 'borderLeftWidth'), tall = whole(body.clientHeight, 'height', 'borderTopWidth'), kept = lines.length && form.wrap; if (!see) return;
+  shown = zoom * (kept > see ? Math.max(.75, see / kept) : 1); const out = Math.min(1, shown), w0 = see / out; textWide = kept || w0; paper.style.setProperty('--letters', kept && form.size ? form.size + 'px' : '');
   area.style.width = textWide + 'px'; area.style.paddingRight = ''; area.style.height = '0'; const need = area.scrollHeight; area.style.height = '';
   let right = 0, low = 0; for (const l of lines) for (const [x, y] of l.pts) { right = Math.max(right, x * UNIT); low = Math.max(low, y * UNIT); }
   const w = Math.max(w0, textWide, right), t = Math.max(tall / out, need, low ? low + ROOM : 0);
   area.style.width = w + 'px'; area.style.paddingRight = w - textWide + 14 + 'px';          // it covers the whole sheet, and the words still end where they did
-  paper.style.width = w + 'px'; paper.style.height = t + 'px'; paper.style.transform = `scale(${zoom})`;
-  sizer.style.width = Math.floor(w * zoom) + 'px'; sizer.style.height = Math.floor(t * zoom) + 'px';
+  paper.style.width = w + 'px'; paper.style.height = t + 'px'; paper.style.transform = `scale(${shown})`;
+  sizer.style.width = Math.floor(w * shown) + 'px'; sizer.style.height = Math.floor(t * shown) + 'px';
   ink.setAttribute('viewBox', `0 0 ${w / UNIT} ${t / UNIT}`); area.scrollTop = area.scrollLeft = 0;
 }
 let fitting = 0, high = 0; new ResizeObserver(() => { fitting ||= requestAnimationFrame(() => { fitting = 0; fit(); if (body.clientHeight < high) follow(); high = body.clientHeight; }); }).observe(body);          // a frame later: fit() changes the box that is watched. Lower: the keyboard came up over the line that was pressed
@@ -131,7 +132,7 @@ let fitting = 0, high = 0; new ResizeObserver(() => { fitting ||= requestAnimati
 function follow() {
   if (document.activeElement !== area) return;
   const mark = h('span', '|'); mirror.style.width = textWide + 'px'; mirror.textContent = area.value.slice(0, area.selectionEnd); mirror.append(mark);
-  const x = mark.offsetLeft * zoom, y = mark.offsetTop * zoom, line = mark.offsetHeight * zoom; mirror.textContent = '';
+  const x = mark.offsetLeft * shown, y = mark.offsetTop * shown, line = mark.offsetHeight * shown; mirror.textContent = '';
   if (x < body.scrollLeft + 12) body.scrollLeft = x - 24; else if (x > body.scrollLeft + body.clientWidth - 16) body.scrollLeft = x - body.clientWidth + 40;
   if (y < body.scrollTop) body.scrollTop = y - 12; else if (y + line > body.scrollTop + body.clientHeight) body.scrollTop = y + line - body.clientHeight + 12;
 }
@@ -141,9 +142,9 @@ document.addEventListener('selectionchange', () => { if (document.activeElement 
 
 /* ---------- zoom: the buttons, Ctrl and the wheel, two fingers ---------- */
 /** The spot of the sheet under (x, y) of the box stays there. The buttons keep the top corner: a note is read from there. */
-function setZoom(to, x = 0, y = 0, from = { zoom, x: (body.scrollLeft + x) / zoom, y: (body.scrollTop + y) / zoom }) {
+function setZoom(to, x = 0, y = 0, from = { x: (body.scrollLeft + x) / shown, y: (body.scrollTop + y) / shown }) {
   zoom = clamp(Math.round(to * 100) / 100, ZOOMS[0], ZOOMS.at(-1)); fit();
-  body.scrollLeft = from.x * zoom - x; body.scrollTop = from.y * zoom - y; paintZoom(); store.set('pad-zoom', zoom);
+  body.scrollLeft = from.x * shown - x; body.scrollTop = from.y * shown - y; paintZoom(); store.set('pad-zoom', zoom);
 }
 const zoomStep = by => setZoom(by > 0 ? ZOOMS.find(z => z > zoom + 0.01) || ZOOMS.at(-1) : ZOOMS.findLast(z => z < zoom - 0.01) || ZOOMS[0]);
 const within = (x, y) => { const r = body.getBoundingClientRect(); return [x - r.left, y - r.top]; };
@@ -152,7 +153,7 @@ let pinch = null, gesture = 1;                                     // pinch: how
 const two = e => { const [a, b] = e.touches, [x, y] = within((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2); return { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1, x, y }; };
 body.addEventListener('touchstart', e => {
   if (e.touches.length !== 2 || now?.pen) return; e.preventDefault(); finish(false);
-  const t = two(e); pinch = { d: t.d, zoom, x: (body.scrollLeft + t.x) / zoom, y: (body.scrollTop + t.y) / zoom };
+  const t = two(e); pinch = { d: t.d, zoom, x: (body.scrollLeft + t.x) / shown, y: (body.scrollTop + t.y) / shown };
 }, { passive: false });
 body.addEventListener('touchmove', e => { if (!pinch || e.touches.length !== 2) return; e.preventDefault(); const t = two(e); setZoom(pinch.zoom * t.d / pinch.d, t.x, t.y, pinch); }, { passive: false });          // the two also move the sheet
 for (const type of ['touchend', 'touchcancel']) body.addEventListener(type, e => { if (e.touches.length < 2) pinch = null; });
@@ -194,7 +195,7 @@ function clear() {
   finish(true); if (loading) return; if (!lines.length && !area.value) return toast('This note is empty.');
   remember({ back: lines, drop: [], form, text: area.value }); lines = []; form = FREE; area.value = ''; paintLines(); fit(); writeInk(); writeText(); toast('Note cleared. Undo brings it back.');
 }
-const spot = e => { const r = ink.getBoundingClientRect(), px = zoom * UNIT; return [(e.clientX - r.left) / px, (e.clientY - r.top) / px, e.pointerType === 'pen' ? Math.max(0.08, Math.min(1, 0.85 * Math.sqrt(e.pressure || 0.05))) : 0.5]; };
+const spot = e => { const r = ink.getBoundingClientRect(), px = shown * UNIT; return [(e.clientX - r.left) / px, (e.clientY - r.top) / px, e.pointerType === 'pen' ? Math.max(0.08, Math.min(1, 0.85 * Math.sqrt(e.pressure || 0.05))) : 0.5]; };
 function erase(to) {
   const left = lines.filter(l => !touches({ pts: l.pts, s: THICK }, now.at, to, RUB)); now.at = to;
   if (left.length !== lines.length) { lines = left; paintLines(); }

@@ -19,6 +19,8 @@ export const notes = (() => {
       this.kept = false; const items = work(spare.get(key) || await this.get(key) || []); spare.set(key, items); return { ok: false, items };
     },
     async set(key, items) { spare.set(key, items); if (this.readOnly) return false; try { await run('readwrite', s => (items.length ? s.put(items, key) : s.delete(key))); return true; } catch { this.kept = false; return false; } },
+    /** Everything a student drew, for the file of move.js: [[key, list]]. Without the copies, and without the photos of a paper that is being sat. */
+    async drawn() { const mine = k => typeof k === 'string' && !/^(copy|sitting):/.test(k); let keys = []; try { keys = await run('readonly', s => s.getAllKeys()); } catch { keys = [...spare.keys()]; } const out = []; for (const k of keys.filter(mine)) { const list = await this.get(k); if (Array.isArray(list) && list.length) out.push([k, list]); } return out; },
     /** The second copy of the progress, see copy.js: { key, raw, at, full }. full: it has something that had no room in localStorage. */
     copies: () => run('readonly', s => s.getAll(IDBKeyRange.bound(COPY, COPY + '\uffff'))),
     drop: key => run('readwrite', s => s.delete(COPY + key)).catch(() => {}),

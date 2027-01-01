@@ -14,7 +14,8 @@ import { notePages } from './allnotes.js';
 // colours of the theme, so that a drawing stays readable when light changes to dark
 const COLORS = { black: '--ink', blue: '--pen', red: '--bad', green: '--good' };
 // A drawing is saved in units, UNIT pixels each at 100%, so it keeps its size however wide the panel is. ROOM: pixels kept free under the lowest line, so a drawing can go on
-const UNIT = 0.39, THICK = 7, RUB = 26, ROOM = 80;
+export const UNIT = 0.39;
+const THICK = 7, RUB = 26, ROOM = 80;
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3], NARROWEST = 320, USUAL = 420, PAGE = 440;          // PAGE: what stays for the page beside the panel
 /** Is there room for the notes beside the page? The same sizes as in style.css. */
 const beside = () => matchMedia('(min-width: 47.5625em) and (min-height: 30em)').matches;
@@ -223,6 +224,8 @@ ink.addEventListener('pointercancel', e => { if (now?.id === e.pointerId) finish
 for (const type of ['touchstart', 'touchmove']) ink.addEventListener(type, e => { if (e.cancelable) e.preventDefault(); }, { passive: false });          // iPadOS would turn handwriting into text
 
 /* ---------- all notes in one PDF ---------- */
+/** Waits until everything written here is saved. Gives back the texts that had no room: { key: text }. */
+export async function settled() { finish(true); flush(); await saved; for (let i = 0; onWay.length && i < 40; i++) await new Promise(done => setTimeout(done, 50)); return Object.fromEntries([...unsaved].map(([k, v]) => [k, v.text])); }
 /** Every note there is, the general one first, then as the topics stand in the course. One whose topic is gone from the course comes last. */
 async function everyNote() {
   finish(true); flush(); await saved; const start = `${course.id}.pad.`; let here = []; try { here = Object.keys(localStorage).filter(k => k.startsWith(start)).map(k => k.slice(start.length)); } catch { /* private window */ }

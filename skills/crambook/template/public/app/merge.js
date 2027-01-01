@@ -72,3 +72,31 @@ export function combined(key, was, mine, theirs, gone) {
   if (['learned', 'mistakes', 'cards'].includes(key)) return changesOf(was, mine, theirs);
   return mine;
 }
+
+/* ---------- two devices that never met (move.js): there is nothing both began with, so nothing can be taken away, only put together ---------- */
+/** Is every line of the short text in the long one, in the same order? */
+export const within = (short, long) => only(short.split('\n'), long.split('\n'));
+/** Two notes without drawings. What both have stands there once, and a line that only goes on further on one device too. */
+export function unitedText(mine, theirs) {
+  if (!theirs.trim() || within(theirs, mine)) return mine; if (!mine.trim() || within(mine, theirs)) return theirs;
+  const a = mine.split('\n'), out = []; let at = 0;
+  for (const [from, to, now] of changes(a, theirs.split('\n'))) {
+    const old = a.slice(from, to), longer = (x, list) => x.trim() && list.some(y => y !== x && y.startsWith(x));
+    out.push(...a.slice(at, from), ...old.filter(x => !longer(x, now)), ...now.filter(x => !longer(x, old) && !(x.trim() && old.includes(x)))); at = to;
+  }
+  return [...out, ...a.slice(at)].join('\n');
+}
+/** key: an entry of store. gone: the chats that were deleted here. */
+export function united(key, mine, theirs, gone = []) {
+  const later = (_, a, b) => ((b.at || 0) > (a.at || 0) ? b : a);
+  if (key === 'cards' || key === 'papers') return changesOf({}, mine, theirs, later);
+  if (key === 'chats') return combined(key, [], mine, theirs, gone);
+  if (key === 'answers') return changesOf({}, mine, theirs, (_, a, b) => (b.n > a.n || (b.n === a.n && !b.ok) ? b : a));          // as often on both: nobody knows which was the later one, so it is asked again
+  return changesOf({}, mine, theirs, (_, a) => a);                                       // learned, mistakes
+}
+/** Things with a name of their own, such as lines. The same thing under another name is there once, and two things with the same name are both there. rename(item, name) gives one a new name. */
+export function unitedList(mine, theirs, name) {
+  const look = x => JSON.stringify({ ...x, [name]: 0 }), here = new Set(mine.map(look)), names = new Set(mine.map(x => x[name])), out = [...mine];
+  for (const x of theirs) { if (here.has(look(x))) continue; here.add(look(x)); out.push(names.has(x[name]) ? { ...x, [name]: Math.random().toString(36).slice(2, 10) } : x); }
+  return out;
+}

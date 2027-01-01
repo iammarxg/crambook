@@ -83,7 +83,7 @@ code, kbd { font-family: var(--mono); font-size: .92em; }
 .btn.small { min-height: 36px; padding: 5px 14px; }
 .icon-btn { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; color: var(--muted); transition: background .15s, color .15s; }
 .icon-btn[aria-expanded='true'] { background: var(--well); color: var(--ink); } @media (hover: hover) { .icon-btn:hover { background: var(--well); color: var(--ink); } }
-.offline { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-top: 10px; font-size: .9375rem; color: var(--muted); } .offline .i { flex: none; color: var(--good); } .offline:empty { margin: 0; }
+.offline { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-top: 10px; font-size: .9375rem; color: var(--muted); } .offline .i { flex: none; color: var(--good); } .offline:empty { margin: 0; } .offline.move .i { color: inherit; }
 .link { display: inline-flex; align-items: center; gap: 6px; color: var(--pen); font-weight: 600; min-height: 32px; text-decoration: none; }
 @media (hover: hover) { .link:hover { text-decoration: underline; } }
 .chip { border: 1px solid var(--line-strong); border-radius: 99px; padding: 5px 14px; min-height: 36px; font-size: .9375rem; transition: border-color .15s, background .15s; }

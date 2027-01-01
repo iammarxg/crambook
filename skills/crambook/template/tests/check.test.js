@@ -2,7 +2,7 @@ import test from 'node:test';
 import { identity } from '../public/app/check.js';
 import assert from 'node:assert/strict';
 import { BLANK, answersOf, checkBlank, checkNumber, readNumber, nearly } from '../public/app/check.js';
-import { merged } from '../public/app/merge.js';
+import { united, unitedText, unitedList, merged } from '../public/app/merge.js';
 
 test('capitals never make a blank wrong, but the student is told', () => {
   assert.deepEqual(checkBlank('bcwp', 'BCWP'), { ok: true, expected: 'BCWP', caps: true });
@@ -133,4 +133,12 @@ test('the many ways people type a right answer count, and what only looks like i
 test('the same question on two papers is known, and a different table is a different question', () => {
   const q = { id: 'a', paper: 'x', n: 'Q1', marks: 2, topic: 't', type: 'calc', q: 'Fill in the table', layout: '<p>120 km in 2 h {{0}}</p>', parts: [{ label: 'Speed', answer: 60, tol: 0.1 }], steps: 's' }, on = more => identity({ ...q, id: 'b', paper: 'y', n: 'Q7', marks: 5, ...more });
   assert.equal(on(), identity(q)); assert.equal(on({ parts: [{ answer: 61, label: 'Speed' }], steps: 'other' }), identity(q)); assert.notEqual(on({ layout: '<p>180 km in 3 h {{0}}</p>' }), identity(q)); assert.notEqual(on({ parts: [{ label: 'Time', answer: 60 }] }), identity(q)); assert.notEqual(on({ topic: 'u' }), identity(q));
+});
+test('two devices that never met: everything of both is there once, whichever of them opens the file', () => {
+  const both = (a, b) => [unitedText(a, b), unitedText(b, a)];
+  for (const [a, b, lines] of [['one\ntwo', 'one\ntwo', ['one', 'two']], ['', 'x', ['x']], ['one', 'one\ntwo', ['one', 'two']], ['same\nhere', 'same\nthere', ['here', 'same', 'there']], ['a\nsame', 'same\nb', ['a', 'b', 'same']], ['FCFS: first', 'FCFS: first come', ['FCFS: first come']], ['a\n\nb', 'a\n\nb\nc', ['', 'a', 'b', 'c']]]) for (const now of both(a, b)) { assert.deepEqual(now.split('\n').sort(), lines, `${a} + ${b}`); assert.equal(unitedText(now, a), now); assert.equal(unitedText(now, b), now); }
+  const answers = [{ q: { ok: true, n: 1 }, r: { ok: false, n: 1 }, s: { ok: true, n: 3 } }, { q: { ok: false, n: 1 }, r: { ok: true, n: 2 }, t: { ok: true, n: 1 } }], sum = { q: { ok: false, n: 1 }, r: { ok: true, n: 2 }, s: { ok: true, n: 3 }, t: { ok: true, n: 1 } };
+  assert.deepEqual(united('answers', ...answers), sum); assert.deepEqual(united('answers', ...answers.reverse()), sum); assert.deepEqual(united('cards', { a: { box: 1, at: 5 } }, { a: { box: 2, at: 9 }, b: { box: 0, at: 1 } }), { a: { box: 2, at: 9 }, b: { box: 0, at: 1 } });
+  assert.deepEqual(united('learned', { a: 5 }, { a: 1, b: 2 }), { a: 5, b: 2 }); assert.deepEqual(united('chats', [{ id: 'x', at: 1, items: [{ n: '1' }] }], [{ id: 'x', at: 2, items: [{ n: '2' }] }, { id: 'gone', at: 3, items: [] }], ['gone']).map(c => [c.id, c.items.map(m => m.n).join()]), [['x', '2,1']]);
+  const list = unitedList([{ i: 'o0', pts: [1] }, { i: 'b', pts: [2] }], [{ i: 'o0', pts: [3] }, { i: 'c', pts: [2] }], 'i'); assert.equal(list.length, 3); assert.equal(new Set(list.map(x => x.i)).size, 3); assert.equal(unitedList(list, [{ i: 'o0', pts: [3] }], 'i').length, 3);
 });

@@ -48,7 +48,7 @@ const apple = 'standalone' in navigator && touch();                  // an iPhon
 // the words of iOS 27.3, tried in the simulator
 function steps() {
   const box = dialog('Put it on your home screen', h('div.confirm', h('h2', 'Put it on your home screen'), h('ol', h('li', 'Tap the button with the lines, at the left of the address, then Share. In an older Safari, Share has a button of its own.'), h('li', 'Tap “Add to Home Screen”. It can be behind “View More”.'), h('li', 'Tap Add.')),
-    h('p', 'Do this before you start learning. What you did in Safari does not appear in the app.'), h('div.row.end', h('button.btn', { autofocus: true, onclick: () => box.close() }, 'Close'))));
+    h('p', 'Do this before you start learning. What you did in Safari does not appear in the app, unless you take it along with “Use your progress on another device”.'), h('div.row.end', h('button.btn', { autofocus: true, onclick: () => box.close() }, 'Close'))));
 }
 function paint() {
   const button = alone ? null : ask ? h('button.link', { onclick: async () => { const mine = ask; ask = null; await mine.prompt(); paint(); } }, 'Install it as an app') : apple ? h('button.link', { onclick: steps }, 'Put it on your home screen') : null;

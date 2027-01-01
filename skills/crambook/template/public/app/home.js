@@ -4,6 +4,7 @@ import { tick } from './ui.js';
 import { enter, follow, grow, relabel, roll, sift } from './motion.js';
 import { filterNote } from './filter.js';
 import { offlineLine } from './offline.js';
+import { moveLine } from './move.js';
 import { course, chapters, ordered, topics, exams, complete, marksOf, totalMarks, learnedMarks, learnedCount, isLearned, setLearned, mistakeList, named, narrowed, within, round, LEVELS } from './data.js';
 
 export const marksTag = t => { const m = marksOf.get(t.id); return m >= 0.25 ? h('span.marks', { title: complete.length > 1 ? 'Average marks on past papers' : 'Marks on the past paper' }, h('mark', number(round(m) || 0.5)), round(m) === 1 ? ' mark' : ' marks') : null; };
@@ -39,7 +40,7 @@ export function home(root) {
   fill(said, hasPapers ? ['The topics you have learned were worth ', got, ` of ${number(round(totalMarks))} marks on `, ...(complete.length > 1 ? ['an average past paper'] : exams.length > 1 ? ['the past paper ', h('bdi', complete[0].title)] : ['the past paper']), '.'] : ['You have learned ', got, ` of ${topics.length} topics.`]);
   root.append(h('div.home-top', h('h1', { dir: rtl(`${course.name} ${course.exam}`) }, h('bdi', course.name), ' ', h('bdi', course.exam.toLowerCase())), said, next),
     h('section.home-topics', h('h2', 'Topics'), named.length || exams.length ? about : null, lists.map(l => l.el)),
-    course.credit ? h('p.credit', { dir: rtl(course.credit) }, course.credit) : '', offlineLine());
+    course.credit ? h('p.credit', { dir: rtl(course.credit) }, course.credit) : '', offlineLine(), moveLine());
   paint();
   return { progress: paint, narrow() { grow(about, tell); enter(about); sift(lists.map(l => l.kept())); paint(); }, context: () => `The list of all topics. Learned: ${ordered.filter(t => isLearned(t.id)).map(t => t.title).join(', ') || 'none yet'}. Not learned yet: ${ordered.filter(t => !isLearned(t.id)).map(t => `${t.title} (${LEVELS[t.level]})`).join(', ')}.` };
 }

@@ -419,6 +419,33 @@ async def main():
                     test(await box.input_value() == '2' * 40, 'with a full storage an old answer comes back when the paper is handed in', f'{name}: {await box.input_value()!r}')
             await c.close()
 
+        async def moved(name, engine):
+            """Two devices with progress of their own. A file goes over, both are put together, and a second time nothing changes. And a file that means harm does none."""
+            say = "import(document.querySelector('script[type=importmap]') ? 'app/data.js' : './app/data.js')"; state = """end => { const o = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i), e = k.split('.').slice(1).join('.'); if (/^(learned|answers|mistakes|cards|inked|pad\\..*)$/.test(e)) { o[e] = JSON.parse(localStorage.getItem(k)); if (e.startsWith('pad.')) delete o[e].at; } } return o; }"""
+            drawn = "import(document.querySelector('script[type=importmap]') ? 'app/kept.js' : './app/kept.js').then(k => k.notes.drawn()).then(all => Object.fromEntries(all.map(([k, l]) => [k, l.length])))"
+            async def device(first, text, other):
+                c = await context(engine, name); p = await c.new_page(); await go(p, topics[0]); await p.evaluate(f"{say}.then(d => {{ d.setLearned(d.ordered[{first}].id, true); const q = d.questions.filter(q => q.topic === d.ordered[0].id); if (q[0]) d.record(q[0], {'true' if first else 'false'}); if (q[1]) d.record(q[1], {'false' if first else 'true'}); }})")
+                if await p.locator('[data-notes-toggle]').count():
+                    await p.evaluate("document.querySelector('[data-notes-toggle]').click()"); await nap(p, 300); await p.fill('.pad textarea', text); await nap(p, 350); await p.evaluate("document.querySelector('.pad-tools [data-value=pen]').click()"); box = await p.locator('.pad-body').bounding_box()
+                    await p.mouse.move(box['x'] + 20, box['y'] + 20); await p.mouse.down(); await p.mouse.move(box['x'] + 90 + 30 * first, box['y'] + 40, steps=6); await p.mouse.up(); await nap(p, 300); await p.evaluate("document.querySelector('.pad-tools [data-value=type]').click()"); await p.evaluate("r => { location.hash = '#/' + r; }", topics[-1]); await nap(p, 300); await p.fill('.pad textarea', other); await nap(p, 350); await p.keyboard.press('Escape'); await nap(p, 300)
+                await p.evaluate("location.hash = '#/home'"); await nap(p, 400); return c, p
+            async def save(p):
+                await p.click('.move .link'); await stand_in.until(p, "document.querySelector('.confirm a.save')")
+                async with p.expect_download() as got: await p.click('.confirm a.save')
+                text = Path(await (await got.value).path()).read_text('utf-8'); await p.keyboard.press('Escape'); await nap(p, 400); return text
+            async def give(p, text, ready='Put both together'):
+                await p.click('.move .link'); await nap(p, 300); await p.set_input_files('.viewer input, dialog input[type=file]', files=[{'name': 'x.txt', 'mimeType': 'text/plain', 'buffer': text.encode()}]); await nap(p, 300); said = await p.inner_text('dialog .confirm')
+                if ready in said: await p.click('dialog .btn:not(.ghost)'); await stand_in.until(p, "/^(Done|Not all)/.test(document.querySelector('dialog .confirm h2')?.textContent)"); said = await p.inner_text('dialog .confirm')
+                await p.keyboard.press('Escape'); await nap(p, 400); return said
+            ca, a = await device(0, 'Only on the computer', 'The same line\nFrom the computer'); cb, b = await device(1, 'Only on the phone', 'The same line\nFrom the phone'); before = await b.evaluate(state)
+            file = await save(a); said = await give(b, file); now = await b.evaluate(state); ids = await b.evaluate(f"{say}.then(d => d.ordered.slice(0, 2).map(t => t.id))"); test(said.startswith('Done') and set(now['learned']) >= set(ids), 'the topics of both devices are not there together', f'{name}: {said[:80]}'); test(not await b.evaluate(f"{say}.then(d => d.ordered.slice(0, 2).some(t => !d.isLearned(t.id)))"), 'what came with the file is only seen after a reload', name)
+            one, two = f"pad.topic.{topics[0].split('/')[1]}", f"pad.topic.{topics[-1].split('/')[1]}"
+            if one in now: test('Only on the computer' in now[one]['text'] and 'Only on the phone' in now[one]['text'] and now[one]['drawn'] == 2 and sorted(now[two]['text'].split('\n')) == ['From the computer', 'From the phone', 'The same line'], 'two notes are not put together as they should be', f'{name}: {now[one]} {now[two]}')
+            lines = await b.evaluate(drawn); await give(b, file); test(await b.evaluate(state) == now and await b.evaluate(drawn) == lines, 'the same file a second time changes something', name); await give(a, await save(b)); there = await a.evaluate(state); test(all(there.get(k) == now[k] for k in ('learned', 'answers', 'mistakes')) and there.get(one, {}).get('text') == now.get(one, {}).get('text') and await a.evaluate(drawn) == lines, 'after the way back the two devices are not the same', name)
+            bad = json.loads(file); bad['saved'].update({'ai-key': {'x': 'stolen'}, 'mistakes': {'evil': {'id': 'evil', 'type': 'tf', 'topic': ids[0], 'q': '<img src=x onerror="window.__evil = 1">True?', 'answer': True, 'why': '<b>x</b>'}}}); bad['learned'] = 1; bad['pads']['topic.' + ids[0]] = {'text': 7}; bad['drawn'] = {'copy:learned': [{'n': 'x'}], 'note:general': [{'n': 'a', 'c': 'black', 'pts': ['x']}]}
+            await give(b, json.dumps(bad)); await go(b, 'practice/mistakes', 500); shown = await b.inner_text('#main'); keys = await b.evaluate("Object.keys(localStorage).filter(k => k.endsWith('ai-key')).length"); test(not await b.evaluate('window.__evil') and keys == 0 and '<img' not in await b.evaluate("document.querySelector('#main').innerHTML.toLowerCase().replace(/<img src=.data:/g, '')") and len(shown) > 20, 'a file can bring code or a key onto the site', f'{name}: {shown[:80]}')
+            await go(b, ''); bad['course'] = 'another'; test('another course' in await give(b, json.dumps(bad)) and 'not a file with progress' in await give(b, 'hello') and 'not a file with progress' in await give(b, file[:-40]), 'a wrong file is not explained', name); await ca.close(); await cb.close()
+
         async def all_notes(name, engine):
             """Every note in one PDF: each line once, in the order of the course, with what was drawn and what was typed a moment ago."""
             c = await context(engine, name); p = await c.new_page(); await go(p, 'learn/' + topics[0].split('/')[1])
@@ -706,7 +733,7 @@ async def main():
         if COURSE: jobs.append(marks('chromium', engines[0][1]))
         for name, e in [] if COURSE else engines:
             jobs.append(marks(name, e)); jobs.append(noting(name, e))
-            jobs += [moving(name, e), damaged(name, e), focused(name, e), changing(name, e), filtering(name, e), twice(name, e), two_tabs(name, e), slow_start(name, e), bad_line(name, e), offline(name, e), closing(name, e), ended(name, e), slides(name, e), all_notes(name, e), first_look(name, e), full_up(name, e), same_place(name, e)] + ([practice(name, e), ticking(name, e)] if 'questions' in tabs else []) + [paper(name, e, r) for r in papers[:2]] + [together(name, e, r) for r in papers[:1]] + ([helper(name, e)] if has_ai else [])
+            jobs += [moving(name, e), damaged(name, e), focused(name, e), changing(name, e), filtering(name, e), twice(name, e), two_tabs(name, e), slow_start(name, e), bad_line(name, e), offline(name, e), closing(name, e), ended(name, e), slides(name, e), all_notes(name, e), moved(name, e), first_look(name, e), full_up(name, e), same_place(name, e)] + ([practice(name, e), ticking(name, e)] if 'questions' in tabs else []) + [paper(name, e, r) for r in papers[:2]] + [together(name, e, r) for r in papers[:1]] + ([helper(name, e)] if has_ai else [])
         jobs.append(sides('chromium', engines[0][1])); part = -(-len(topics) // 4); jobs += [answers('chromium', engines[0][1], topics[i:i + part]) for i in range(0, len(topics), part)]
         gate = asyncio.Semaphore(6)
         async def run(j):

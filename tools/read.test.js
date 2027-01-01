@@ -63,13 +63,15 @@ d = pymupdf.open(sys.argv[1]); pic = d[0].get_pixmap(); e = pymupdf.open(); e.ne
   await topics(['a', 'الأولى, slide 1; الثانية, slide 1; deck 2, slide 1']); const ids = go('--deck', 'الأولى=Chapter 7.pdf', '--deck', 'الثانية=Chapter 8.pdf', '--deck', 'deck 2=Chapter 2 Hubs.pdf'); assert.equal(ids.status, 0, ids.stderr); assert.equal(new Set((await list()).map(d => d.id)).size, 3);
   // the same number on two pages: one slide that was printed step by step, or two different ones. Then it asks
   const twice = run('-c', `import sys, pymupdf
-for name, all in (('Chapter 5 Doubles', (('1', 'The title'), ('1', 'What comes today'), ('2', 'Hubs'), ('3', 'Ports'))), ('Chapter 6 Steps', (('1', 'Hubs'), ('2', 'A hub repeats'), ('2', 'A hub repeats|to every port'), ('3', 'Ports')))):
+for name, all in (('Chapter 5 Doubles', (('1', 'The title'), ('1', 'What comes today'), ('2', 'Hubs'), ('3', 'Ports'))), ('Chapter 6 Steps', (('1', 'Hubs'), ('2', 'A hub repeats'), ('2', 'A hub repeats|to every port'), ('3', 'Ports'))), ('Chapter 9 Drawings', (('1', 'Hubs'), ('2', 'A star', 1), ('2', 'A star', 2), ('3', 'A ring', 1), ('3', 'A ring', 1, 2)))):
     d = pymupdf.open()
-    for n, said in all:
-        p = d.new_page(width=480, height=270); [p.insert_text((40, 60 + 40 * i), l) for i, l in enumerate(said.split('|'))]; p.insert_text((440, 250), n)
+    for n, said, *drawn in all:
+        p = d.new_page(width=480, height=270); [p.draw_rect(pymupdf.Rect(100 * i, 120, 100 * i + 60, 200), fill=(.1, .4, .3)) for i in drawn]; [p.insert_text((40, 60 + 40 * i), l) for i, l in enumerate(said.split('|'))]; p.insert_text((440, 250), n)
     d.save(sys.argv[1] + '/' + name + '.pdf')`, path.join(dir, 'decks')); assert.equal(twice.status, 0, twice.stderr);
   await topics(['a', 'Ch 5, slide 1']); assert.match(go().stderr, /Ch 5, slide 1: it is there more than once, on the pages 1, 2[^]*--deck "Ch 5=/); assert.equal(go('--deck', 'Ch 5=Chapter 5 Doubles.pdf:2-4').status, 0); assert.match((await list())[0].slides[0].words, /What comes today/);
   await topics(['a', 'Ch 6, slide 2']); const step = go(); assert.equal(step.status, 0, step.stderr); assert.match((await list())[0].slides[0].words, /repeats[^]*every port/);
+  // the same words with another drawing are another slide. With one more drawing it is the same one
+  await topics(['a', 'Ch 9, slide 2']); assert.match(go().stderr, /Ch 9, slide 2: it is there more than once, on the pages 2, 3/); await topics(['a', 'Ch 9, slide 3']); const ring = go(); assert.equal(ring.status, 0, ring.stderr);
   await topics(['a', 'Final Q1']); assert.match(go().stderr, /are deleted/); assert.deepEqual(await there(), []); assert.deepEqual(await list(), []); assert.deepEqual((await readdir(site)).filter(f => /new/.test(f)), []);
 });
 test('the number of a slide is the printed one, also with a bullet before it, and a number in the text stays', { skip: !has('import sys') && 'no Python' }, () => {

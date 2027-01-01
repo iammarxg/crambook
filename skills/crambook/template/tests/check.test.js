@@ -2,7 +2,7 @@ import test from 'node:test';
 import { identity } from '../public/app/check.js';
 import assert from 'node:assert/strict';
 import { BLANK, answersOf, checkBlank, checkNumber, readNumber, nearly } from '../public/app/check.js';
-import { united, unitedText, unitedList, merged } from '../public/app/merge.js';
+import { united, unitedText, unitedList, onePad, merged } from '../public/app/merge.js';
 
 test('capitals never make a blank wrong, but the student is told', () => {
   assert.deepEqual(checkBlank('bcwp', 'BCWP'), { ok: true, expected: 'BCWP', caps: true });
@@ -140,5 +140,20 @@ test('two devices that never met: everything of both is there once, whichever of
   const answers = [{ q: { ok: true, n: 1 }, r: { ok: false, n: 1 }, s: { ok: true, n: 3 } }, { q: { ok: false, n: 1 }, r: { ok: true, n: 2 }, t: { ok: true, n: 1 } }], sum = { q: { ok: false, n: 1 }, r: { ok: true, n: 2 }, s: { ok: true, n: 3 }, t: { ok: true, n: 1 } };
   assert.deepEqual(united('answers', ...answers), sum); assert.deepEqual(united('answers', ...answers.reverse()), sum); assert.deepEqual(united('cards', { a: { box: 1, at: 5 } }, { a: { box: 2, at: 9 }, b: { box: 0, at: 1 } }), { a: { box: 2, at: 9 }, b: { box: 0, at: 1 } });
   assert.deepEqual(united('learned', { a: 5 }, { a: 1, b: 2 }), { a: 5, b: 2 }); assert.deepEqual(united('chats', [{ id: 'x', at: 1, items: [{ n: '1' }] }], [{ id: 'x', at: 2, items: [{ n: '2' }] }, { id: 'gone', at: 3, items: [] }], ['gone']).map(c => [c.id, c.items.map(m => m.n).join()]), [['x', '2,1']]);
-  const list = unitedList([{ i: 'o0', pts: [1] }, { i: 'b', pts: [2] }], [{ i: 'o0', pts: [3] }, { i: 'c', pts: [2] }], 'i'); assert.equal(list.length, 3); assert.equal(new Set(list.map(x => x.i)).size, 3); assert.equal(unitedList(list, [{ i: 'o0', pts: [3] }], 'i').length, 3);
+  const list = unitedList([{ i: 'o0', pts: [1] }, { i: 'b', pts: [2] }], [{ i: 'o0', pts: [3] }, { i: 'c', pts: [2] }]); assert.equal(list.length, 3); assert.equal(new Set(list.map(x => x.i)).size, 3); assert.equal(unitedList(list, [{ i: 'o0', pts: [3] }]).length, 3);
+});
+test('two devices: an answer that was changed on one of them is there once, and a longer line stays one line', () => {
+  const was = { i: 'a', k: 'text', text: '12' }, now = { i: 'b', from: 'a', was: ['a'], k: 'text', text: '34' }, later = { i: 'c', from: 'b', was: ['a', 'b'], k: 'text', text: '56' }, own = { i: 'x', k: 'pen', pts: [1] }, texts = list => list.map(x => x.text || 'line').sort().join();
+  for (const [a, b, is] of [[[was], [now], '34'], [[now], [was], '34'], [[was, own], [later], '56,line'], [[now], [later], '56'], [[{ i: 'd', from: 'a', was: ['a'], k: 'text', text: '78' }], [now], '34,78'], [[{ ...was, i: 'o0' }], [{ ...now, from: 'o0', was: ['o0'] }], '12,34']]) assert.equal(texts(unitedList(a, b)), is);
+  const mine = 'Response time: until the first answer\nMine', theirs = 'Response time\nTheirs', one = unitedText(mine, theirs); assert.deepEqual(one.split('\n').sort(), ['Mine', 'Response time: until the first answer', 'Theirs']); assert.equal(unitedText(one, theirs), one); assert.equal(unitedText(one, mine), one); assert.equal(unitedText('P1', 'P1 = 18').split('\n').length, 2);
+});
+test('two devices: a line that was drawn stays around its words, however often the files go to and fro', () => {
+  const size = text => ({ rows: text.split('\n').length, high: 20 }), pad = (text, wrap = 390) => ({ text, wrap }), line = (n, y) => ({ n, c: 'red', pts: [10, y, 50, 200, y + 10, 50] }), go = (a, la, b, lb) => onePad(a, b, la, lb, size, .5), high = (r, n) => r.lines.find(l => l.n === n).pts[1];
+  // where a word stands on the sheet, in the numbers of a line: 20 high, two units for each pixel, times ten
+  const row = (r, word) => r.text.split('\n').indexOf(word) * 400, both = go(pad('one\ntwo'), [line('a', 400)], pad('three'), [line('b', 0)]);
+  assert.equal(high(both, 'a'), 400); assert.equal(row(both, 'two'), 400); assert.equal(high(both, 'b'), row(both, 'three')); assert.ok(high(both, 'b') > 800);
+  const again = go(both, both.lines, pad('three'), [line('b', 0)]); assert.deepEqual([again.text, again.lines], [both.text, both.lines]);
+  const back = go(pad('three'), [line('b', 0), line('new', 40)], both, both.lines); assert.equal(back.text, both.text); assert.equal(back.lines.length, 3); assert.equal(high(back, 'b'), high(both, 'b')); assert.equal(high(back, 'new'), high(both, 'b') + 40);
+  const drawn = go(pad(''), [line('a', 0)], pad(''), [line('b', 0)]); assert.ok(high(drawn, 'b') > high(drawn, 'a') + 100); assert.equal(go(drawn, drawn.lines, pad(''), [line('b', 0)]).lines.length, 2);
+  const later = go(pad('one\ntwo'), [], pad('two'), [line('b', 0)]); assert.equal(high(later, 'b'), later.text.split('\n').lastIndexOf('two') * 400); assert.equal(go(pad('one'), [line('a', 0)], pad('one\nmore'), [line('a', 0), line('c', 400)]).lines.length, 2);
 });

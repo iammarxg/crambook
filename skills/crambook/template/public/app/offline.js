@@ -15,7 +15,7 @@ if (can) {
       const reg = await navigator.serviceWorker.register('sw.js'), hand = w => w?.state === 'installed' && w.postMessage(build);          // a new version waits until a page of its own is open
       navigator.serviceWorker.addEventListener('message', e => { if (e.data === 'which version?') e.ports[0].postMessage(build); });
       hand(reg.waiting); document.addEventListener('visibilitychange', () => { if (!document.hidden) hand(reg.waiting); }); setInterval(() => { if (!document.hidden) hand(reg.waiting); }, 20_000);          // nobody tells this tab when an older one is closed
-      reg.addEventListener('updatefound', () => { const w = reg.installing; w?.addEventListener('statechange', () => hand(w)); });
+      reg.addEventListener('updatefound', () => { const w = reg.installing; w?.addEventListener('statechange', () => { hand(w); if (w.state === 'installed') look().catch(() => {}); }); });
       // it only says so when really everything is there, and of the version that is on the screen: an update can fail
       const look = async () => { const { active } = await navigator.serviceWorker.ready, { port1, port2 } = new MessageChannel(); port1.onmessage = e => { ready = e.data === build; paint(); if (ready) slides(); }; active.postMessage('whole?', [port2]); };
       navigator.serviceWorker.addEventListener('controllerchange', look); await look();
@@ -37,7 +37,9 @@ async function slides() {
   if (!decks.length || navigator.connection?.saveData || (!opened && store.get('slides-open', null) === null)) return; if (asked) { more = true; return; } asked = true; more = false;
   for (let tries = 0; tries < 5;) {
     if (document.hidden) { await new Promise(done => document.addEventListener('visibilitychange', done, { once: true })); continue; }
-    const { active } = await navigator.serviceWorker.ready, left = await new Promise(done => { const { port1, port2 } = new MessageChannel(); port1.onmessage = e => done(e.data); setTimeout(done, 60_000, -1); active.postMessage({ slides: build }, [port2]); });
+    // while an older tab is open, the worker of this version still waits: it can keep slides already
+    const { active, waiting } = await navigator.serviceWorker.ready, ask = w => new Promise(done => { const { port1, port2 } = new MessageChannel(); port1.onmessage = e => done(e.data); setTimeout(done, 60_000, -1); w.postMessage({ slides: build }, [port2]); });
+    const left = Math.max(...await Promise.all([active, waiting].filter(Boolean).map(ask)));
     if (left === 0 && !more) { asked = false; return; } if (left <= 0) break; tries = left === last ? tries + 1 : 0; last = left; await new Promise(done => setTimeout(done, tries ? 4000 * tries : 300));
   }
   asked = false; if (more) return slides(); addEventListener('online', slides, { once: true });                    // more: another worker took over meanwhile (look)

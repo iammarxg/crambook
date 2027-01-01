@@ -10,7 +10,8 @@ Reads .pdf everywhere. A .pptx or .ppt becomes a picture with PowerPoint on Wind
 (File, Save as or Export, PDF in PowerPoint and Keynote; File, Download, PDF in Google Slides) and put it beside the file, with the same name. It is then used instead.
 The number of a slide is the one that is printed on it. Without printed numbers it is its place in the file.
 
---deck      which file a name in `src` means, when the script can't tell. Once for each name. It never guesses: it stops and says what it needs
+--deck      which file a name in `src` means, when the script can't tell. Once for each name. It never guesses: it stops and says what it needs.
+            All lectures in one PDF, and each begins again with slide 1? Then say its pages too: --deck "Lecture 2=All slides.pdf:31-58"
 --blank     paints a part of every slide over, in the colour around it, such as a name in the footer: left, top, right, bottom in thousandths. For one file only: "Ch 2:0,940,300,1000"
 --skip      goes on without the slides that can't be found or are hidden
 --wide      how many pixels wide. Without it 1600, and 1100 when the site is one HTML file, because there every picture is in that file
@@ -54,7 +55,11 @@ def read(path, wide, temp):
     def text(page): return page.get_text().strip().split('\n')
     def number(page): return material.printed([l.strip() for l in text(page) if l.strip()])
     def draw(page): pic = page.get_pixmap(matrix=pymupdf.Matrix(wide / page.rect.width, wide / page.rect.width), alpha=False); return Image.frombytes('RGB', (pic.width, pic.height), pic.samples)
-    def parts(page): w, h = page.rect.width / 1000, page.rect.height / 1000; return [((b[0] / w, b[1] / h, b[2] / w, b[3] / h), b[4].strip().split('\n')) for b in page.get_text('blocks', sort=True) if b[6] == 0]          # a PDF may have the title last
+    def parts(page):                                                                                           # a PDF may have the title last, and a page may be turned: its words are not
+        w, h, out = page.rect.width / 1000, page.rect.height / 1000, []
+        for b in page.get_text('blocks', sort=True):
+            if b[6] == 0: at = (pymupdf.Rect(b[:4]) * page.rotation_matrix).normalize(); out.append(((at.x0 / w, at.y0 / h, at.x1 / w, at.y1 / h), b[4].strip().split('\n')))
+        return sorted(out, key=lambda x: (round(x[0][1] / 12), x[0][0])) if page.rotation else out
     kind = path.suffix.lower()
     if kind == '.pdf': return [(text(page), lambda page=page: draw(page), parts(page), number(page)) for page in opened(path)]
     words = []
@@ -107,6 +112,10 @@ def flag(rest, name):
 
 def short(name): return re.sub(r'-+', '-', re.sub(r'[^a-z0-9]+', '-', name.lower())).strip('-')
 
+def unique(name, used):
+    """The name, or the name with the next free number behind it."""
+    return name if name not in used else next(f'{name}-{k}' for k in range(2, 999) if f'{name}-{k}' not in used)
+
 def main(source, site, look, *rest):
     source, site, look = Path(source).resolve(), Path(site).resolve(), Path(look).resolve()
     if not (site / 'public/course/topics.js').exists(): sys.exit(f'{site} is not a study site.')
@@ -122,12 +131,14 @@ def main(source, site, look, *rest):
     decks = {}
     for t in course['topics']:
         for s in t['slides']: decks.setdefault(s['deck'], {'page': s['page'], 'n': {}}); [decks[s['deck']]['n'].setdefault(n, []).append(t['id']) for n in s['n']]
+    if not decks and course['had']:
+        (site / 'public/course/slides.js').write_text('// The real slides beside the topics, as pictures. Made with scripts/slides.py. See "The real slides" in content-format.md.\nexport default [];\n', 'utf-8', newline='\n'); shutil.rmtree(site / 'public/course/slides', ignore_errors=True); sys.exit('No topic names a slide in `src` any more, so the pictures from before are deleted, and the site shows none.')
     if not decks: sys.exit('No topic names a slide in `src`, so there is nothing to do. Write it like this: src: \'Ch 2, slides 4–5, 19; Final 2023 Q3\'')
     files = sorted(p for p in (source.rglob('*') if source.is_dir() else [source]) if p.suffix.lower() in ('.pdf', '.pptx', '.ppt') and not p.name.startswith('~$'))
     files = [p for p in files if not (p.suffix.lower() == '.pdf' and any(q.stem.lower() == p.stem.lower() and q.parent == p.parent and q.suffix.lower() == '.pptx' for q in files))]          # a PDF beside its PowerPoint file is only its pictures
-    chosen = {}
+    chosen, pages = {}, {}
     for x in flag(rest, '--deck'):
-        name, _, file = x.partition('='); name, file = name.strip(), file.strip(); hits = [p for p in files if file.lower() in (p.name.lower(), p.stem.lower(), str(p.relative_to(source) if source.is_dir() else p.name).lower().replace('\\', '/'))]
+        name, _, file = x.partition('='); name, file = name.strip(), file.strip(); cut = re.match(r'(.+\.\w+):(\d+)-(\d+)$', file); file, pages[name] = (cut[1], (int(cut[2]), int(cut[3]))) if cut else (file, None); hits = [p for p in files if file.lower() in (p.name.lower(), p.stem.lower(), str(p.relative_to(source) if source.is_dir() else p.name).lower().replace('\\', '/'))]
         if name not in decks: sys.exit(f'--deck "{x}": no topic has the name "{name}" in its `src`. There are: {", ".join(decks)}')
         if file == '-': chosen[name] = None; continue                                                    # left out on purpose
         if len(hits) != 1: sys.exit(f'--deck "{x}": {"no file" if not hits else "more than one file"} with this name in {source}. There are:\n  ' + '\n  '.join(str(p.relative_to(source)) for p in files))
@@ -145,34 +156,42 @@ def main(source, site, look, *rest):
         if len(box) != 4 or not (0 <= box[0] < box[2] <= 1000 and 0 <= box[1] < box[3] <= 1000): sys.exit('--blank needs left, top, right, bottom in thousandths, such as "0,940,300,1000".')
         if name and name not in decks: sys.exit(f'--blank: no topic has the name "{name}" in its `src`. There are: {", ".join(decks)}')
 
-    words_before = {(d['title'], s['n']): s.get('words', '') for d in course['had'] for s in d['slides']}; ids, out, missing, unsure, made, names, saving = {}, [], [], [], {}, [], []
-    folder = site / 'public/course/slides'; fresh = folder.with_name('slides.new'); shutil.rmtree(fresh, ignore_errors=True); fresh.mkdir(parents=True); total = 0
+    words_before = {(d['title'], s['n']): s.get('words', '') for d in course['had'] for s in d['slides'] if s.get('byHand')}; ids, out, missing, unsure, made, names, saving = {}, [], [], [], {}, [], []
+    folder = site / 'public/course/slides'; fresh = site / 'slides.new';                 # beside public/, so that nothing half done can go online
+    shutil.rmtree(fresh, ignore_errors=True); fresh.mkdir(parents=True); total = 0
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp, ThreadPoolExecutor(6) as pool:
-        ready = {}
+        ready, opened = {}, {}
         for name, deck in decks.items():
             file = chosen[name]
             if not file: continue
-            if file not in ready:
-                try: slides = read(file, wide, temp)
+            piece = (file, pages.get(name))
+            if piece not in ready:
+                try: slides = opened[file] = opened.get(file) or read(file, wide, temp)
                 except RuntimeError as e: shutil.rmtree(fresh, ignore_errors=True); sys.exit(f'{e}\nNothing was changed.')
+                if pages.get(name): slides = slides[pages[name][0] - 1:pages[name][1]]
+                if not slides: shutil.rmtree(fresh, ignore_errors=True); sys.exit(f'{file.name} has no pages {pages[name][0]} to {pages[name][1]}. Nothing was changed.')
+                seen_all = [s[3] for s in slides]; counted = sum(x is not None for x in seen_all) > len(slides) * .6                       # most of them print a number, so it is one that counts
                 count = material.numbers([(i, [l.strip() for l in lines if l.strip()]) for i, (lines, *_) in enumerate(slides, 1)]); clean = material.tidy([(i, lines) for i, (lines, *_) in enumerate(slides, 1)])
-                ready[file] = {}
-                for place, ((n, sure), (_, kept), (lines, draw, parts, seen)) in enumerate(zip(count, clean, slides), 1):
+                ready[piece] = {}
+                for place, ((n, sure), (_, kept), (lines, draw, parts, seen)) in enumerate(zip(count, clean, slides), pages[name][0] if pages.get(name) else 1):
                     own = {re.sub(r'\s+', ' ', l).strip() for l in kept}; drop = {re.sub(r'\s+', ' ', l).strip() for l in lines} - own                                      # headers, footers and numbers
-                    ready[file].setdefault(n, []).append({'sure': sure and seen in (None, n), 'place': place, 'prints': seen, 'draw': draw, 'kept': kept, 'parts': [(box, ' '.join(l for l in (re.sub(r'\s+', ' ', l).strip() for l in part) if l not in drop)) for box, part in parts]})
-            there = ready[file]; id = short(name); id = id if id and id not in ids.values() else f'{id or "deck"}-{len(ids) + 1}'; ids[name] = id; (fresh / id).mkdir(); listed = []
+                    ready[piece].setdefault(n, []).append({'sure': sure and seen in (None, n), 'place': place, 'prints': seen, 'counted': counted, 'draw': draw, 'kept': kept, 'parts': [(box, ' '.join(l for l in (re.sub(r'\s+', ' ', l).strip() for l in part) if l not in drop)) for box, part in parts]})
+            there = ready[piece]; id = unique(short(name) or 'deck', ids.values()); ids[name] = id; (fresh / id).mkdir(); listed = []
             for n in sorted(deck['n']):
-                found = there.get(n, [])
-                if len(found) != 1 or not found[0]['draw']: missing.append(f'{name}, {"page" if deck["page"] else "slide"} {n}: ' + (f'not in {file.name}, which has {min(there)} to {max(there)}' if not found else 'its number is there twice' if len(found) > 1 else 'it is hidden, so there is no picture of it') + f' (topic {", ".join(deck["n"][n])})'); continue
+                found = there.get(n, []); steps = len(found) > 1 and [s['place'] for s in found] == list(range(found[0]['place'], found[0]['place'] + len(found)))          # one slide that was printed step by step: the last one has everything
+                if steps: found = [{**found[-1], 'sure': False}]
+                again = [s['place'] for all in there.values() for s in all if s['counted'] and s['prints'] == n and found and s['place'] != found[0]['place']] if len(found) == 1 and not steps else []
+                if again: missing.append(f'{name}, slide {n}: {n} is printed on page {found[0]["place"]} and on page {", ".join(map(str, again))} of {file.name}, because the numbers begin again. Say which pages belong to {name}: --deck "{name}={file.name}:<first page>-<last page>"' if found[0]['prints'] == n else f'{name}, slide {n}: page {n} of {file.name} prints {found[0]["prints"]}, and {n} is printed on page {", ".join(map(str, again))}. Say which pages belong to {name}: --deck "{name}={file.name}:<first page>-<last page>"'); continue
+                if len(found) != 1 or not found[0]['draw']: missing.append(f'{name}, {"page" if deck["page"] else "slide"} {n}: ' + (f'not in {file.name}, which has {min(there)} to {max(there)}' if not found else f'it is there more than once, on the pages {", ".join(str(s["place"]) for s in found)}. Say which pages belong to {name}: --deck "{name}={file.name}:<first page>-<last page>"' if len(found) > 1 else 'it is hidden, so there is no picture of it') + f' (topic {", ".join(deck["n"][n])})'); continue
                 slide = found[0]; pic = slide['draw'](); lines = slide['kept'] if file.suffix.lower() == '.pptx' else [l for _, l in slide['parts']]          # PowerPoint's own text has the formulas
                 covered = [box for who, box in blanks if who in ('', name)]
                 if covered: lines = [l for at, l in slide['parts'] if all(at[2] <= a or at[0] >= c or at[3] <= b or at[1] >= d for a, b, c, d in covered)]                     # what is covered must not stand in the words either
                 for a, b, c, d in covered:
                     box = [round(a * pic.width / 1000), round(b * pic.height / 1000), round(c * pic.width / 1000), round(d * pic.height / 1000)]; edge = pic.crop((box[0], max(0, box[1] - 3), box[2], max(1, box[1] - 1))).resize((1, 1), Image.BOX).getpixel((0, 0)); ImageDraw.Draw(pic).rectangle(box, fill=edge)
-                said = '\n'.join(l for l in (re.sub(r'\s+', ' ', l).strip(f' {material.BULLET}') for l in lines if '[notes]' not in l) if l); said = said or ('' if any(l.strip() for l in slide['kept']) else words_before.get((name, n), ''))          # written by hand, for a slide without any words of its own
+                said = '\n'.join(l for l in (re.sub(r'\s+', ' ', l).strip(f' {material.BULLET}') for l in lines if '[notes]' not in l) if l); empty = not any(l.strip() for l in slide['kept']); said = said or (words_before.get((name, n), '') if empty else '')          # a slide without any words of its own: they are written by hand, and stay
                 if not slide['sure']: unsure.append(f'{name}, slide {n}: page {slide["place"]} of the file' + (f', which prints {slide["prints"]}' if slide['prints'] is not None else ''))
                 if re.search(r'[\w.+-]+@[\w-]+\.\w|\b(Dr|Prof|Professor|Eng|Mr|Mrs|Ms)\b\.? [A-Z]|(?<!\w)(د|أ\.د|م)\. ?[\u0621-\u064a]', said): names.append(f'{name}, slide {n}')
-                listed.append({'n': n, 'file': f'{id}/{n:02}.webp', 'size': [pic.width, pic.height], 'topics': deck['n'][n], 'words': said}); made[name, n] = pic.resize((560, round(560 * pic.height / pic.width)), Image.LANCZOS)
+                listed.append({'n': n, 'file': f'{id}/{n:02}.webp', 'size': [pic.width, pic.height], 'topics': deck['n'][n], **({'byHand': True} if empty else {}), 'words': said}); made[name, n] = pic.resize((560, round(560 * pic.height / pic.width)), Image.LANCZOS)
                 saving.append(pool.submit(lambda pic=pic, to=fresh / id / f'{n:02}.webp': Image.frombytes('RGB', pic.size, pic.tobytes()).save(to, quality=quality, method=6)))
             if listed: out.append({'id': id, 'title': name, **({'page': True} if deck['page'] else {}), 'slides': listed})
         for x in saving: x.result()                                                                        # a full disk must not go unseen
@@ -232,4 +251,5 @@ def sheets(course, out, made, look):
 
 if __name__ == '__main__':
     if len(sys.argv) < 4 or sys.argv[3].startswith('--'): sys.exit(__doc__)
-    main(*sys.argv[1:])
+    try: main(*sys.argv[1:])
+    finally: shutil.rmtree(Path(sys.argv[2]) / 'slides.new', ignore_errors=True)

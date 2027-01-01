@@ -44,8 +44,9 @@ test('a chat that goes on in two tabs keeps each answer with its question', () =
   const asked2 = joined(base, [...base, m('q2')]), asked3 = joined(asked2, [...base, m('q3')]), answered3 = joined(asked3, [...base, m('q3'), m('a3')]), all = joined(answered3, [...base, m('q2'), m('a2')]);
   assert.equal(names(all), 'q1 a1 q3 a3 q2 a2'); assert.equal(names(joined(all, all)), names(all)); assert.equal(names(joined(asked2, base, new Set(['q2']))), 'q1 a1');
 });
-test('the words of a page can be searched in the PDF, and its table of places stays right', () => {
-  const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), word = (text, y) => ({ text, x: .1, y, size: .02, wide: .3 }), all = Buffer.concat(pdf([{ jpeg, w: 100, h: 141, words: [word('Don’t (wait) 5 €', .2), word('ماء', .3)] }, { jpeg, w: 100, h: 141 }]).map(p => Buffer.from(p))), text = all.toString('latin1');
-  assert.deepEqual([...text.matchAll(/<([0-9a-f]+)> Tj/g)].map(m => Buffer.from(m[1], 'hex').toString('latin1')), ['Don\x92t (wait) 5 \x80']);
-  const at = Number(text.match(/startxref\n(\d+)/)[1]), places = [...text.slice(at).matchAll(/^(\d{10}) 00000 n/gm)].map(m => Number(m[1])); assert.equal(places.length, 9); places.forEach((p, i) => assert.ok(text.startsWith(`${i + 1} 0 obj`, p), `object ${i + 1}`));
+test('the words of a page can be searched in the PDF, in every language, and its table of places stays right', () => {
+  const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), word = (text, y, turned) => ({ text, x: .1, y, size: .02, wide: .3, turned }), all = Buffer.concat(pdf([{ jpeg, w: 100, h: 141, words: [word('Don’t π ≤ 5 €', .2), word('RR تعني', .3), word('صف 12 ab', .4, true)] }, { jpeg, w: 100, h: 141 }]).map(p => Buffer.from(p))), text = all.toString('latin1');
+  assert.deepEqual([...text.matchAll(/<([0-9a-f]+)> Tj/g)].map(m => String.fromCharCode(...m[1].match(/.{4}/g).map(x => parseInt(x, 16)))), ['Don’t π ≤ 5 €', 'RR ينعت', ' 12 abفص']);
+  const map = text.match(/beginbfrange[^]*?endcmap/)[0]; for (const c of ['<00', '<06', '<22', '<fe']) assert.ok(map.includes(`${c}00> ${c}ff> ${c}00>`), c); assert.ok(!map.includes('<d800>'));
+  const at = Number(text.match(/startxref\n(\d+)/)[1]), places = [...text.slice(at).matchAll(/^(\d{10}) 00000 n/gm)].map(m => Number(m[1])); assert.equal(places.length, 12); places.forEach((p, i) => assert.ok(text.startsWith(`${i + 1} 0 obj`, p), `object ${i + 1}`));
 });

@@ -105,6 +105,8 @@ const history = menuButton(h('button.icon-btn', { 'aria-label': 'Your chats' }, 
 }))], 'Your chats will be listed here.');
 const backTo = async code => { if (room?.code === code) return; const error = await join(code); if (error) { toast(error); if (/No chat has that code/.test(error)) forgetRoom(code); } };
 // the shared chats of this browser, so that nobody needs the code again after a reload
+/** All chats, also those that had no room in the storage (move.js). */
+export const chatsNow = () => saved();
 const rooms = () => store.get('rooms', []), forgetRoom = code => store.set('rooms', rooms().filter(r => r.code !== code)), keepRoom = r => store.set('rooms', [{ code: r.code, owner: !!r.owner }, ...rooms().filter(x => x.code !== r.code)].slice(0, 8));
 const share = menuButton(h('button.icon-btn', { 'aria-label': 'Study together' }, icon('share')), () => room
   ? [{ label: 'Copy the link', hint: `Code ${room.code}`, icon: 'share', run: copyLink }, room.owner ? { label: 'End for everyone', hint: 'Deletes the shared chat', icon: 'x', run: endRoom } : { label: 'Leave this chat', icon: 'x', run: () => newChat() }]

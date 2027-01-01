@@ -26,13 +26,14 @@ const code = s => '`' + plain(s, 160).replace(/\n/g, ' ') + '`', count = (n, one
 /** What a browser check calls wrong: one short line for each, without numbers and places, so that two runs can be compared. */
 export const faults = said => [...new Set(hide(said).split('\n').filter(l => /^ {0,2}\S/.test(l) && !/^\s*(Note|Not on this site|Looked at|No ugly|Pictures|\d+ (of|to fix))|\d+ of \d+ /.test(l)).map(l => l.trim().replace(/^(FAIL|JUMPS)\s+/, '').replace(/\s{2,}[[{(\d].*$|: (jumped|popped|vanished|did not|was|is still)\b.*$/, '').replace(/\d+(\.\d+)?/g, '#').slice(0, 120)))];
 
-/** jobs: { rules: 'success', phone: 'failure', … }. found: from standards.mjs. said: { phone: 'what the check printed' }. changes: from compare.py. shown: their pictures, from shown.mjs. title, body: the description of the pull request. before: the points that were open last time, or null. */
-export function answer({ jobs, found = [], said = {}, changes = [], shown = [], title = '', body = '', draft = false, before = null, run }) {
+/** jobs: { rules: 'success', phone: 'failure', … }. found: from standards.mjs. said: { phone: 'what the check printed' }. changes: from compare.py. shown: their pictures, from shown.mjs. title, body: the description of the pull request. rabbit: can CodeRabbit still be asked? before: the points that were open last time, or null. */
+export function answer({ jobs, found = [], said = {}, changes = [], shown = [], title = '', body = '', draft = false, rabbit = false, before = null, run }) {
   const failed = Object.keys(NAMES).filter(n => ['failure', 'timed_out'].includes(jobs[n])), broken = !failed.length && ['plan', 'done'].some(n => jobs[n] && jobs[n] !== 'success'), stopped = !failed.length && Object.values(jobs).includes('cancelled');
   const sound = list => (Array.isArray(list) ? list : []).filter(x => x && typeof x === 'object'), list = sound(found).slice(0, 200), fix = list.filter(f => f.level === 'fix'), look = list.filter(f => f.level === 'look').slice(0, 12), ask = [];
   changes = sound(changes); ask.push(...missing({ title, body, looks: changes.length > 0, shown: complete(changes, shown) }));
   const open = [...failed, ...(broken ? ['run'] : []), ...(ask.length ? ['description'] : [])], out = [MARK, `<!-- open: ${open.join(',')} -->`];
   out.push(!open.length && draft ? '**The quick checks pass.** The browsers look at it as soon as you mark it as ready.' : !open.length ? '**Everything passes.** Thank you! Somebody looks at it next. If they ask for something, it is about the idea or the wording, the checks are done.' : `Thank you for this. **${count(open.length, 'point')} to fix** before somebody looks at it${before === null ? '' : ', then push again and I check again'}.`);
+  if (!open.length && !draft && rabbit) out.push('', 'Until then an AI can read it too, and it often finds something: write `@coderabbitai review` as a comment. It listens only to people.');
   out.push('', '| | |', '|---|---|', ...Object.entries(NAMES).filter(([n]) => jobs[n] && jobs[n] !== 'skipped').map(([n, name]) => `| ${name} | ${failed.includes(n) ? '**to fix**' : jobs[n] === 'success' ? 'passed' : 'not finished'} |`));
   if (broken) out.push('', '### The checks did not get to the end', `So nobody knows yet if this works. It can be the fault of the change or of GitHub: the reason is in [the log](${run}). Push again, or say here that you are stuck.`);
   if (ask.length) out.push('', '### The description', ...ask.map(a => '- ' + a));
@@ -60,7 +61,7 @@ export function results(list) {
   return { ...jobs, done: jobs.done ?? 'missing' };
 }
 
-/** CodeRabbit, an AI that reads changes, leaves those of a small project out until somebody asks, and it has few to give. So it is asked once, when everything passes. */
+/** CodeRabbit, an AI that reads changes, leaves those of a small project out until a person asks. It does not listen to other bots, so the answer tells the author how. */
 export const unread = comments => comments.some(c => c.user?.login === 'coderabbitai[bot]' && /skip review by coderabbit/.test(c.body)) && !comments.some(c => /^@coderabbitai (full )?review\b/m.test(c.body));
 
 // Two pull requests can point from the same branch to different bases.
@@ -105,10 +106,9 @@ async function main(folder) {
   const said = Object.fromEntries(Object.keys(NAMES).map(n => [n, n === 'test' ? read('said-test-ubuntu-latest/said.txt') || read('said-test-windows-latest/said.txt').replace(/^(?=.)/, 'Only on Windows:\n') : read(`said-${n}/said.txt`)])), changes = json('pictures/changes.json');
   const comments = await api('GET', `issues/${pull.number}/comments?per_page=100`), old = comments.find(c => c.body?.startsWith(MARK) && c.user?.type === 'Bot'), last = old?.body.match(/<!-- open: ([\w,]*) -->/);
   const shown = await put({ api, repo, number: pull.number, folder: path.join(folder, 'pictures'), changes }).catch(e => { console.log('No pictures in the answer: ' + e.message); return []; });
-  const a = answer({ jobs, shown, found: json('said-rules/rules.json')?.found, said, changes, title: pull.title, body: pull.body || '', draft: pull.draft, before: last ? last[1].split(',').filter(Boolean) : null, run: `https://github.com/${repo}/actions/runs/${RUN_ID}` });
+  const a = answer({ jobs, shown, found: json('said-rules/rules.json')?.found, said, changes, title: pull.title, body: pull.body || '', draft: pull.draft, rabbit: unread(comments), before: last ? last[1].split(',').filter(Boolean) : null, run: `https://github.com/${repo}/actions/runs/${RUN_ID}` });
   if (a.stopped) return console.log('The run was stopped, because of a newer one. That one answers.');
   old ? await api('PATCH', `issues/comments/${old.id}`, { body: a.text }) : await api('POST', `issues/${pull.number}/comments`, { body: a.text }); if (a.news) await api('POST', `issues/${pull.number}/comments`, { body: a.news });
-  if (!a.open.length && !pull.draft && unread(comments)) await api('POST', `issues/${pull.number}/comments`, { body: '@coderabbitai review' });
   const [on, off] = a.open.length ? ['to fix', 'ready to look at'] : ['ready to look at', 'to fix']; if (a.open.length || !pull.draft) { await api('POST', 'labels', { name: on, color: a.open.length ? 'b0342a' : '0f7450' }); await api('POST', `issues/${pull.number}/labels`, { labels: [on] }); } if (pull.labels.some(l => l.name === off)) await api('DELETE', `issues/${pull.number}/labels/${encodeURIComponent(off)}`);
   console.log(`Answered #${pull.number}: ${a.open.length ? `open: ${a.open.join(', ')}` : 'everything passes'}`);
 }

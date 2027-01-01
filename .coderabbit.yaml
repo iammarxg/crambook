@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
 # An AI that reads every pull request and answers the author. Free for public repositories. It works once the app is installed: https://github.com/apps/coderabbitai
-# Below 10 stars it only reads when somebody asks. Our bot does that when everything passes (unread() in tools/bot.mjs).
+# Below 10 stars it only reads when a person asks. Our bot tells the author how, when everything passes (unread() in tools/bot.mjs).
 # The rules themselves are in AGENTS.md. What a machine can check for sure is checked by tools/standards.mjs, so this one looks at the rest.
 language: en-US
 tone_instructions: Kind, short and plain. Many authors are students, and English is their second language. Say what goes wrong for a student, then how to fix it. No praise as filler, no emoji.

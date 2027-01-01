@@ -36,3 +36,4 @@ Crambook may be used, shared and changed for free, but not sold ([LICENSE](LICEN
 ## Being kind
 
 People here are students, many write in a second language, and it may be somebody's first pull request. Talk about the work, not the person, and explain instead of correcting. Whoever insults others is out.
+

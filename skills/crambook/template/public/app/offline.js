@@ -32,9 +32,9 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); ask = e; pain
 addEventListener('appinstalled', () => { ask = null; paint(); });
 
 /** Then the real slides, some at a time while the page is seen. Only for a student who has opened one before, because there can be 15 MB of them, and not on a connection that is to be spared. What is missing shows its words instead. */
-let asked = false, more = false, last = null;
+let asked = false, more = false, last = null, opened = false;                     // opened: also when the storage is full
 async function slides() {
-  if (!decks.length || navigator.connection?.saveData || store.get('slides-open', null) === null) return; if (asked) { more = true; return; } asked = true; more = false;
+  if (!decks.length || navigator.connection?.saveData || (!opened && store.get('slides-open', null) === null)) return; if (asked) { more = true; return; } asked = true; more = false;
   for (let tries = 0; tries < 5;) {
     if (document.hidden) { await new Promise(done => document.addEventListener('visibilitychange', done, { once: true })); continue; }
     const { active } = await navigator.serviceWorker.ready, left = await new Promise(done => { const { port1, port2 } = new MessageChannel(); port1.onmessage = e => done(e.data); setTimeout(done, 60_000, -1); active.postMessage({ slides: build }, [port2]); });
@@ -42,7 +42,7 @@ async function slides() {
   }
   asked = false; if (more) return slides(); addEventListener('online', slides, { once: true });                    // more: another worker took over meanwhile (look)
 }
-addEventListener('slides', () => { if (ready) slides(); });
+addEventListener('slides', () => { opened = true; if (ready) slides(); });
 
 const apple = 'standalone' in navigator && touch();                  // an iPhone or iPad has no button for it, so it says where to tap
 // the words of iOS 27.3, tried in the simulator

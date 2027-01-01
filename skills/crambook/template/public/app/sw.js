@@ -54,6 +54,7 @@ async function alone() {
 
 self.addEventListener('install', e => e.waitUntil(whole().then(() => takeOver().catch(() => {}))));                                        // something wrong: it is not installed, and the next visit tries again
 self.addEventListener('activate', e => e.waitUntil((async () => {
+  await takeOver().catch(() => {});                                                                 // slides that the version before kept while this one waited
   for (const n of await caches.keys()) if (n.startsWith(NAME) && n !== CACHE) await caches.delete(n);          // other sites can have the same address up to the first slash
   if (await alone()) await self.clients.claim();
 })()));

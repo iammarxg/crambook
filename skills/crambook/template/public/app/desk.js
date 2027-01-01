@@ -188,7 +188,7 @@ export function desk(root, paper) {
     else { now = { ...base, kind: 'draw', k: t, c: color(t), s: size(t), raw: [spot(e, rect)], ahead: [], steady: e.pointerType === 'pen' ? 0.7 : 0.5, line: false, still: [e.clientX, e.clientY] }; hold(); if (e.shiftKey) now.shift = true; }
     soon(); return true;
   }
-  /** Resting at the end of a line for a moment makes it straight. It can still be moved then. A device that was stuck hands the movements over late, so wait for them: two pictures more. */
+  /** Resting at the end of a line for a moment makes it straight, and a hand is never quite still. It can still be moved then. A device that was stuck hands the movements over late, so wait for them: two pictures more. */
   function hold() { clearTimeout(now.timer); const mine = now.timer = setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(rested)), 600), rested = () => { const s = now; if (s?.timer !== mine || s.kind !== 'draw' || s.line || s.raw.length < 5) return; const a = s.raw[0], b = s.raw.at(-1); if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 25) return; s.line = true; s.raw = straight(a, b); soon(); }; }
   function follow(e) {
     const s = now, list = e.getCoalescedEvents?.() || [];
@@ -196,7 +196,7 @@ export function desk(root, paper) {
     const at = spot(e, s.rect);
     if (s.line || s.shift || e.shiftKey) { s.line = true; s.raw = straight(s.raw[0], at); }
     else { for (const x of list.length ? list : [e]) s.raw.push(spot(x, s.rect)); s.ahead = s.by === 'pen' ? (e.getPredictedEvents?.() || []).slice(0, 2).map(x => spot(x, s.rect)) : []; }
-    if (Math.hypot(e.clientX - s.still[0], e.clientY - s.still[1]) > 4) { s.still = [e.clientX, e.clientY]; if (!s.line) hold(); }
+    if (Math.hypot(e.clientX - s.still[0], e.clientY - s.still[1]) > (s.by === 'mouse' ? 4 : 6)) { s.still = [e.clientX, e.clientY]; if (!s.line) hold(); }
     soon();
   }
   function erase(at) {

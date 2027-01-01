@@ -15,8 +15,6 @@ A movement needs three steps between its start and its end. A slow computer, suc
 Controls that this course does not have are listed as not checked, and so is the AI when it is off. Exits with 1 when something jumps.
 """
 import asyncio, sys
-from playwright.async_api import async_playwright
-import stand_in
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
 BASE = (sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8787/').rstrip('/') + '/'
@@ -27,18 +25,24 @@ window.__rec = (selectors, ms) => {
   const look = s => { const e = find(s); if (!e || !e.isConnected) return null; if (!first[s]) first[s] = e;
     const r = e.getBoundingClientRect(); let o = 1; for (let n = e; n && n.nodeType === 1; n = n.parentElement) { const c = getComputedStyle(n); o *= c.visibility === 'hidden' && n === e ? 0 : Number(c.opacity); }
     const c = getComputedStyle(e), m = new DOMMatrix(c.transform); return { x: r.x, y: r.y, w: r.width, h: r.height, o: r.width && r.height ? o : 0, turn: Math.round(Math.atan2(m.b, m.a) * 57.3), color: c.color + c.backgroundColor, same: e === first[s], light: new DOMMatrix(getComputedStyle(e, '::after').transform).f }; };
-  return new Promise(done => { const step = () => { const t = performance.now(); frames.push(Object.fromEntries(selectors.map(s => { const it = look(s); if (it) it.t = t; return [s, it]; }).concat([['t', t]]))); window.__vt ||= document.getAnimations().some(a => a.effect?.pseudoElement?.startsWith('::view-transition')); performance.now() - t0 < ms ? requestAnimationFrame(step) : done(frames); }; step(); });
+  const sample = () => { const t = performance.now(); frames.push(Object.fromEntries(selectors.map(s => { const it = look(s); if (it) it.t = t; return [s, it]; }).concat([['t', t]]))); };
+  if (ms) window.__sample = sample;
+  return new Promise(done => { const step = () => { sample(); window.__vt ||= document.getAnimations().some(a => a.effect?.pseudoElement?.startsWith('::view-transition')); performance.now() - t0 < ms ? requestAnimationFrame(step) : done(frames); }; step(); });
 };"""
 
 def between(values, least):
     """How many frames were clearly between the first and the last value, or a little beyond the end: a switch goes too far and comes back. None when nothing changed."""
     a, b = values[0], values[-1]; way = abs(b - a)
     if way < least: return None
+    # A switch can go too far and come back, but we must see it on its way there.
+    if not any(min(a, b) + way * .04 < v < max(a, b) - way * .04 for v in values): return 0
     return len({round(v, 1) for v in values if min(a, b) - way * .3 < v < max(a, b) + way * .3 and abs(v - a) > way * .04 and abs(v - b) > way * .04})
 
 def needed(most, times, values):
     """How many steps there must be: all that could be seen in the 100 ms after it began (the shortest movement takes 130), and at least one."""
-    began = next((i for i, v in enumerate(values) if v != values[0]), 0); drawn = [t for t in times if times[max(0, began - 1)] < t <= times[max(0, began - 1)] + 100]
+    start = next((times[i - 1] for i in range(1, len(values)) if values[i] != values[0]), times[0])
+    if times[-1] < start + 100: return most
+    drawn = [t for t in times if start < t <= start + 100]
     return max(1, min(most, len(drawn) - 1))
 
 def judge(kind, frames, sel, before):
@@ -49,7 +53,7 @@ def judge(kind, frames, sel, before):
     if kind == 'light': way = [s['light'] for s in got]; n = between(way, 8); return bool(n) and n >= needed(3, times, way), 'did not follow the pointer' if n is None else f'jumped ({n} steps)'
     if kind == 'stay': far = max(abs(got[-1][k] - (before.get(sel) or got[0])[k]) for k in 'xyw'); return far <= 2, f'was pushed or resized by {far:.0f} px'
     if kind in ('color', 'turn'):
-        if kind == 'turn': n = len({s['turn'] for s in got}) - 2; return n >= needed(2, times, [s['turn'] for s in got]), f'{max(n, 0)} steps'
+        if kind == 'turn': way = [s['turn'] for s in got]; n = between(way, 1) or 0; return n >= needed(2, times, way), f'{n} steps'
         n = len({s['color'] for s in got}) - 2; return n >= 1, f'{max(n, 0)} steps'
     if kind == 'glide':
         got = [s for s in got if s['w'] or s['h']]; start = before.get(sel)   # while it is display: none it has no place
@@ -59,11 +63,13 @@ def judge(kind, frames, sel, before):
         return any(n >= need for n, need in best), 'did not move at all' if not best else f'jumped ({max(best)[0]} steps)'
     if kind == 'enter':
         faint = len({round(s['o'], 2) for s in got if .02 < s['o'] < .98}); need = needed(3, [f['t'] for f in frames], [(s['o'], s['h']) if s else None for s in seen])
-        n = faint + (len({round(s['h']) for s in got}) - 1 if need == 3 else between([s['h'] for s in got], 4) or 0); return n >= need and got[-1]['o'] > .9, 'popped in'          # with so few pictures, only what is really in between counts
+        n = faint + (between([s['h'] for s in got], 4) or 0); return n >= need and got[-1]['o'] > .9, 'popped in'
     if kind == 'leave':
         n = len({round(s['o'], 2) for s in got if .02 < s['o'] < .98}); need = needed(2, [f['t'] for f in frames], [s and s['o'] for s in seen]); return n >= need and (not seen[-1] or seen[-1]['o'] < .05), 'vanished at once' if n < need else 'is still there'
 
 async def main():
+    from playwright.async_api import async_playwright
+    import stand_in
     async with async_playwright() as pw:
         browser = await pw.chromium.launch(); results, skipped = [], []
         async def group(run, width=1280, b=None):
@@ -75,9 +81,10 @@ async def main():
                 if isinstance(action, str) and not await p.locator(action).filter(visible=True).count(): skipped.append(name); return
                 sels = [s for _, s in watch]
                 try:
-                    before = (await p.evaluate('s => __rec(s, 0)', sels))[0]; rec = asyncio.create_task(p.evaluate('([s, ms]) => __rec(s, ms)', [sels, ms])); await asyncio.sleep(.03)
+                    before = (await p.evaluate('s => __rec(s, 0)', sels))[0]; rec = asyncio.create_task(p.evaluate('([s, ms]) => __rec(s, ms)', [sels, ms])); await asyncio.sleep(.05)
                     # clicked in the page, so the time Playwright takes is not measured
-                    if isinstance(action, str): await p.evaluate("s => { const all = [...document.querySelectorAll(s)]; (all.find(e => e.getClientRects().length) || all[0]).click(); }", action)
+                    # Some selectors, such as .option.correct, only match after the click. Catch their starting colour too.
+                    if isinstance(action, str): await p.evaluate("s => { const all = [...document.querySelectorAll(s)]; (all.find(e => e.getClientRects().length) || all[0]).click(); __sample(); }", action)
                     else: await action()
                     frames = await rec
                     for kind, sel in watch: ok, why = judge(kind, frames, sel, before); results.append((ok, f'{name}: {kind} {sel}', '' if ok else why))
@@ -224,4 +231,4 @@ async def main():
         if skipped: print('Not on this site, so not checked: ' + ', '.join(skipped))
         print(f'{len(results) - len(bad)} of {len(results)} movements are smooth.'); sys.exit(1 if bad else 0)
 
-asyncio.run(main())
+if __name__ == '__main__': asyncio.run(main())

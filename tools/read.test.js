@@ -35,3 +35,21 @@ test('even with a day left, all topics and requested photos come before handover
   assert.doesNotMatch(papers, /hand over|online first/);
   assert.match(papers, /opened every page of every real paper/);
 });
+
+test('a jump past the end and a recording cut short both need real steps', { skip: !has('import sys') && 'no Python' }, () => {
+  const r = run('-c', `
+import sys
+sys.path.insert(0, sys.argv[1])
+from check_motion import judge
+def glide(gap, *xs):
+    frames = [{'box': dict(t=i * gap, x=x, y=0, w=10, h=10)} for i, x in enumerate(xs)]
+    return judge('glide', frames, 'box', frames[0])[0]
+assert not glide(16, 0, 125, 120, 115, 110, 105, 100, 100)
+assert not glide(16, 0, 20, 100)
+assert glide(16, 0, 20, 50, 80, 100)
+for gap in (50, 83):
+    assert glide(gap, 0, 50, 100, 100)
+    assert not glide(gap, 0, 115, 100, 100)
+`, scripts);
+  assert.equal(r.status, 0, r.stderr);
+});

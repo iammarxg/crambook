@@ -27,7 +27,7 @@
   "references/writing.md": "8c82e7f166ea022a",
   "scripts/check_desk.py": "b35e59cd73a57190",
   "scripts/check_live.py": "81338beea4fa11ce",
-  "scripts/check_motion.py": "e52c4c7ca95d4fc8",
+  "scripts/check_motion.py": "1ee3b561e4d06041",
   "scripts/check_phone.py": "8f58056e0474ba88",
   "scripts/check_scroll.py": "15f8c32a70fcb4dd",
   "scripts/check_site.py": "a43de785f4a8cf0a",

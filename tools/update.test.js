@@ -38,7 +38,7 @@ test('the newest version is quiet, and the request says nothing about the user',
 });
 test('an older copy says what is new, changes nothing, and updates when told to', async () => {
   const at = await old(), script = at('scripts/update.mjs'); let r = await run(script);
-  assert.equal(r.code, 0); assert.match(r.text, new RegExp(`version ${live.version}, from ${live.date}`)); const { news } = live.changes[0]; for (const line of news.slice(0, 10)) assert.ok(r.text.includes(line), line); if (news.length > 10) assert.ok(r.text.includes(`and ${news.length - 10} more`));          // ten are enough to decide assert.doesNotMatch(r.text, /were changed in this copy/);
+  assert.equal(r.code, 0); assert.match(r.text, new RegExp(`version ${live.version}, from ${live.date}`)); const { news } = live.changes[0]; assert.match(news.join(), /licence/); assert.match(news[0], /^Important:/); assert.doesNotMatch(news.join(), /\]\(|\*\*/); for (const line of news.slice(0, 10)) assert.ok(r.text.includes(line), line); if (news.length > 10) assert.ok(r.text.includes(`and ${news.length - 10} more`));          // ten are enough to decide assert.doesNotMatch(r.text, /were changed in this copy/);
   assert.equal(await readFile(at('SKILL.md'), 'utf8'), 'old steps\n');
   r = await run(script, 'install'); assert.equal(r.code, 0, r.text); assert.match(r.text, /Read .*SKILL\.md again/); await same(at); assert.ok(!existsSync(at('scripts/gone.py')));
   assert.match((await run(script)).text, /is the newest version/);

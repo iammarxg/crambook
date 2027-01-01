@@ -3,6 +3,9 @@
 The build reads this file. A new version starts with `## <number> (<date>)` and has one short line for each thing a user would notice. When the skill is used, the agent tells
 the user about these lines, so write them in plain words.
 
+Since version 10 the lines stand under these headings, always in this order: **Added**, **Changed**, **Deprecated**, **Removed**, **Fixed**, **Security**. Leave out a heading that has no lines. Whoever made it is named with a link, and so is the pull request or issue: `By [@name](https://github.com/name) in [#12](https://github.com/iammarxg/crambook/pull/12).`
+A line that everybody must know before they update, such as a new licence, begins with `**Important:**`.
+
 ## 9 (2026-12-25)
 
 - The cram sheet has a third tab, "Comparisons": every "compare X and Y" question as a small table, one difference in each row. Cover the answers to test yourself. On a phone, two things stay side by side.

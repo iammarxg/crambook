@@ -49,13 +49,13 @@ Read the file you change and the one beside it first. Then write like them:
 
 ## Step by step
 
-1. `git switch -c short-name` from `main`. One thing in each pull request. Something large: open an issue first, so nobody works for nothing.
+1. `git switch -c short-name` from `main`. **One change in each pull request.** Two things? Two pull requests, also when they are small. Only a release collects several. Something large: open an issue first, so nobody works for nothing.
 2. Change `template/`, never a finished site. New in the interface: two lines in `design.md`. New for people who write a course: `content-format.md`.
 3. **Add a check that would have failed before.** Something a student does: a few lines in `scripts/check_use.py`. Something that moves: `check_motion.py`. Something that is worked out: `template/tests/`. Run it once against the old state, to see that it finds the fault.
 4. `npm run build`, and commit `engine.json` and `version.json` with it.
 5. `npm run check`. It finds out what your change can break and runs only that. `npm run check -- --all` runs everything.
 6. Look at it yourself: `npm run example`, then a phone width and a computer, light and dark, keyboard only, and a very long word.
-7. Open the pull request and fill in the form. Its first sentence tells students what is new. Pictures when something looks different.
+7. Open the pull request and fill in the form. Its first sentence tells students what is new. **Something looks different? Then for each such place two pictures, one from a computer and one from a phone**, before and after when it was there before. `python tools/compare.py main <folder>` takes them.
 
 The browser checks need once: `pip install playwright pymupdf` and `playwright install chromium webkit firefox`.
 
@@ -82,4 +82,4 @@ The checks run by themselves: a change in the documentation takes seconds, one i
 
 ## Releases (for the owner)
 
-Lines in `CHANGELOG.md` with the next number, `npm run check -- --all`, `npm run pictures`, commit, push, `npm run deploy`, then `site.mjs update` and `check_live.py` for the study sites that are still in use. A course that is over is left alone.
+Lines in `CHANGELOG.md` with the next number, under the headings that stand at its top, each with its person and its pull request. `npm run check -- --all`, `npm run pictures`, commit, push, `npm run deploy`, `node tools/build.mjs --notes | gh release create v<number> --title "Version <number>" --notes-file -`, then `site.mjs update` and `check_live.py` for the study sites that are still in use. A course that is over is left alone.

@@ -23,6 +23,8 @@ With an agent, begin like this: "Read AGENTS.md to the end, then …"
 
 A bot checks your pull request within a few minutes and writes down what is still to fix, where and how. Push again and it looks again, as often as you like. When everything passes, a person reads it. That can take some days, above all during our own exams.
 
+**One change in each pull request**, and for everything that looks different a picture from a computer and one from a phone. Small ones are looked at first, because they are quick to read.
+
 For something large, open an issue first. It would be a pity if you worked for a week on something that is already being made.
 
 ## The licence

@@ -51,14 +51,15 @@ const near = new IntersectionObserver(seen => { for (const { isIntersecting, tar
 
 function lay() {
   laid = topic; all = slidesOf.get(topic.id); pics = all.map(picture); near.disconnect();
-  items = all.map((s, i) => h('button.slide', { 'aria-label': `${s.name}, make it large`, onclick: () => large(i) }, pics[i].el, h('span.slide-name', { dir: rtl(s.name) }, s.name)));
+  items = all.map((s, i) => h('button.slide', { 'aria-label': `${s.name}, make it large`, onclick: e => large(i, e.detail > 0) }, pics[i].el, h('span.slide-name', { dir: rtl(s.name) }, s.name)));
   list.replaceChildren(...items); turn(list, topic.title, topic.sum); list.scrollTop = 0; for (const x of items) near.observe(x);
 }
 /** Those that can be seen come first (near), then the others, so that they are there when the student goes on, or prints. */
 async function load() { const mine = laid; if (!navigator.connection?.saveData) for (const p of pics) { if (laid !== mine || !panel.open) return; await p.load(); } }
-function large(i) {
+/** touched: with a finger or the mouse. Then no slide gets the ring of the keyboard afterwards. */
+function large(i, touched) {
   if ($('dialog.viewer[open]')) return; let now = i;
-  viewer(all, i, pics[i].img, to => { now = to; items[to].scrollIntoView({ block: 'nearest', behavior: 'instant' }); return pics[to].img; }).addEventListener('close', () => items[now]?.focus({ preventScroll: true }));          // Safari gives the focus to nobody
+  viewer(all, i, pics[i].img, to => { now = to; items[to].scrollIntoView({ block: 'nearest', behavior: 'instant' }); return pics[to].img; }).addEventListener('close', () => (touched ? list : items[now])?.focus({ preventScroll: true }));          // Safari gives the focus to nobody
 }
 /** file: as in an address, lecture-1/02. */
 function openSlides(file) {

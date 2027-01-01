@@ -12,7 +12,9 @@ import asyncio, sys
 from pathlib import Path
 from playwright.async_api import async_playwright
 import stand_in
+sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
+COURSE = '--course' in sys.argv; sys.argv = [a for a in sys.argv if a != '--course']          # only what depends on the course: every topic, the tables, and the pages on two sizes
 BASE = (sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8787/').rstrip('/') + '/'
 SHOTS = Path(sys.argv[2]) if len(sys.argv) > 2 else None
 SIZES = [(280, 653), (320, 568), (375, 667), (393, 714), (430, 790), (466, 552), (669, 800), (820, 1100), (852, 393)]   # 280 is the first folding phone when shut, 466 a folding iPhone when shut, 852 a phone on its side
@@ -30,6 +32,11 @@ SMALL = """() => [...document.querySelectorAll('button, a[href], input, [role=op
 ZOOM = "[...document.querySelectorAll('input:not([type=file], [type=checkbox]), textarea')].filter(e => parseFloat(getComputedStyle(e).fontSize) < 16).length"
 LONGEST = """async () => { try { const { default: topics } = await import(new URL('course/topics.js', document.baseURI));
   const b = document.querySelector('.flash-side b'); if (b) b.textContent = topics.flatMap(t => (t.terms || []).flat()).join(' ').replace(/<[^>]+>/g, ' ').split(/\\s+/).sort((x, y) => y.length - x.length)[0]; } catch { /* a single file: the card it shows is checked */ } }"""
+# (width, letters of the browser): 262 is a phone of 393 with the page zoomed to 150%
+TIGHT = [(262, 16), (320, 16), (360, 16), (393, 24)]
+TABLES = r"""() => { const out = new Set(); for (const t of document.querySelectorAll('main .tablewrap > table')) { if (!t.offsetWidth) continue; const name = '"' + t.textContent.trim().replace(/\s+/g, ' ').slice(0, 40) + '"', walk = document.createTreeWalker(t, NodeFilter.SHOW_TEXT);
+    if (parseFloat(getComputedStyle(t).fontSize) < 13) out.add('letters under 13px in the table ' + name);
+    for (let n; n = walk.nextNode();) for (const m of n.data.matchAll(/[\p{L}\p{N}]+/gu)) { const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length); if (new Set([...r.getClientRects()].filter(b => b.width > 0).map(b => Math.round(b.top / 8))).size > 1) out.add(`the word "${m[0]}" is broken in two in the table ` + name); } } return [...out]; }"""
 OUTSIDE = """([l, r]) => [...document.querySelectorAll('.bar *, main *, .tabbar *, .ai-open .ai *')].filter(e => { const b = e.getBoundingClientRect(); return b.width && b.height && !e.childElementCount && (e.textContent.trim() || e.matches('input, svg')) && getComputedStyle(e).visibility !== 'hidden' && !e.closest('.formula, pre, .menu, svg *') && (b.left < l - 1 || b.right > innerWidth - r + 1); }).slice(0, 3).map(e => e.tagName + '.' + (e.className.baseVal ?? e.className) + ' ' + e.textContent.trim().slice(0, 20))"""
 
 async def main():
@@ -42,7 +49,7 @@ async def main():
             if ok: good += 1
             else: bad.setdefault(what, []).append(where)
         async def page(engine, w, h, init=None, inset=None):
-            c = await engine.new_context(viewport={'width': w, 'height': h}, has_touch=True, reduced_motion='reduce', device_scale_factor=2); c.set_default_timeout(6000); await stand_in.ai(c); p = await c.new_page()
+            c = await engine.new_context(service_workers='block', viewport={'width': w, 'height': h}, has_touch=True, reduced_motion='reduce', device_scale_factor=2); c.set_default_timeout(6000); await stand_in.ai(c); p = await c.new_page()
             if init: await p.add_init_script(init)
             if inset: s = await c.new_cdp_session(p); await s.send('Emulation.setSafeAreaInsetsOverride', {'insets': inset})
             p.on('pageerror', lambda e: test(False, f'page error: {str(e)[:120]}', f'{w}x{h}')); return p
@@ -67,7 +74,7 @@ async def main():
                 spare = await p.evaluate("Math.round(document.documentElement.scrollHeight - Math.max(innerHeight, document.body.getBoundingClientRect().bottom + scrollY))"); test(spare < 5, 'there is empty space after the end of the page', f'{at}: {spare}px')
                 if r in ('practice', 'practice/drills', 'practice/cards', 'practice/mistakes', 'sheet') and await p.locator('main .select-btn:visible').count():
                     await p.evaluate('scrollTo(0, 0)'); await p.locator('main .select-btn:visible').first.click(); await p.wait_for_timeout(260)
-                    test(await p.evaluate("(() => { const m = document.querySelector('.select.open .menu')?.getBoundingClientRect(), low = document.querySelector('.tabbar')?.getBoundingClientRect(); return !!m && m.left >= 0 && m.right <= innerWidth && m.height >= 100 && m.bottom <= (low?.height ? low.top : innerHeight) + 1 && [...document.querySelectorAll('.select.open [role=option]')].every(o => o.offsetHeight >= 32 && o.scrollWidth <= o.clientWidth); })()"), 'an open dropdown does not fit on the screen', at); await p.keyboard.press('Escape'); await p.wait_for_timeout(200)
+                    test(await p.evaluate("(() => { const m = document.querySelector('.select.open .menu')?.getBoundingClientRect(), low = document.querySelector('.tabbar')?.getBoundingClientRect(); return !!m && m.left >= 0 && m.right <= innerWidth && m.height >= Math.min(100, 32 * document.querySelectorAll('.select.open [role=option]').length) && m.bottom <= (low?.height ? low.top : innerHeight) + 1 && [...document.querySelectorAll('.select.open [role=option]')].every(o => o.offsetHeight >= 32 && o.scrollWidth <= o.clientWidth); })()"), 'an open dropdown does not fit on the screen', at); await p.keyboard.press('Escape'); await p.wait_for_timeout(200)
                 if w < 700: small = await p.evaluate(SMALL); test(not small, 'too small to tap: ' + ', '.join(sorted(set(small))[:4]), at)
                 zoom = await p.evaluate(ZOOM); test(not (zoom and w < 1000), 'Safari zooms in on a text box under 16px', at)
             await p.context.close()
@@ -81,6 +88,10 @@ async def main():
                 await go(p, r); await p.evaluate("document.querySelectorAll('.topic > section > .btn.ghost, .topic .dis-btn[aria-expanded=false]').forEach(b => b.closest('.toc-mobile') || b.click())"); await p.wait_for_timeout(60)
                 small = await p.evaluate(SMALL); test(not small, 'too small to tap: ' + ', '.join(sorted(set(small))[:4]), f'393x714 /{r}')
                 test(not await p.evaluate(ZOOM), 'Safari zooms in on a text box under 16px', f'393x714 /{r}')
+                if not await p.locator('main .tablewrap').count(): continue
+                for w, letters in TIGHT:                # a zoomed page or large letters: the words of a table stay whole and can be read
+                    await p.set_viewport_size({'width': w, 'height': 714}); await p.evaluate("n => { document.documentElement.style.fontSize = n + 'px'; }", letters); await p.wait_for_timeout(30); broken = await p.evaluate(TABLES); test(not broken, '; '.join(broken[:2]), f'{w}px wide, letters {letters} /{r}')
+                await p.set_viewport_size({'width': 393, 'height': 714}); await p.evaluate("document.documentElement.style.fontSize = ''")
             await p.context.close()
 
         async def edges(name, engine):
@@ -99,7 +110,7 @@ async def main():
                 await go(p, r); out = await p.evaluate(OUTSIDE, [inset['left'], inset['right']]); test(not out, f'under the notch or corner: {out}', f'{at} /{r}')
                 if w < 700:
                     low = await p.evaluate("Math.max(...[...document.querySelectorAll('.tabbar span')].filter(e => e.offsetWidth && e.textContent).map(e => e.getBoundingClientRect().bottom))"); test(low <= h - inset['bottom'] - 6, 'the labels of the tab bar are where the small pill floats', at)
-                    await p.evaluate('scrollTo(0, 1e6)'); await p.wait_for_timeout(60); end = await p.evaluate("[document.querySelector('#main').getBoundingClientRect().bottom, document.querySelector('.tabbar').getBoundingClientRect().top]"); test(end[0] <= end[1] + 50, 'the end of the page is behind the tab bar', at)
+                    await p.wait_for_timeout(650); await p.evaluate('scrollTo(0, 1e6)'); await p.wait_for_timeout(60); end = await p.evaluate("[document.querySelector('#main').getBoundingClientRect().bottom, document.querySelector('.tabbar').getBoundingClientRect().top]"); test(end[0] <= end[1] + 50, 'the end of the page is behind the tab bar', at)
             await shot(p, f'inset {w}'); await p.context.close()
 
         async def on_paper(name, engine):
@@ -134,16 +145,23 @@ async def main():
                 else: notes.add('No question here is answered by typing, so that was not checked'); await p.context.close(); return
             await box.last.focus(); await up()
             r = await p.evaluate("(() => { const r = document.activeElement.getBoundingClientRect(); return [r.top, r.bottom]; })()"); test(r[0] >= down and r[1] <= down + seen, 'the answer box is covered while typing', f'{at}: {[round(x) for x in r]}')
-            bar = await p.evaluate("(() => { const e = document.querySelector('.tabbar'), r = e.getBoundingClientRect(); return r.height ? r.top : 1e6; })()"); test(bar >= down + seen - 1, 'the tab bar takes up room above the keyboard', at); await shut()
+            bar = await p.evaluate("(() => { const e = document.querySelector('.tabbar'), r = e.getBoundingClientRect(); return r.height ? r.top : 1e6; })()"); test(bar >= down + seen - 1, 'the tab bar takes up room above the keyboard', at)
+            # a finger scrolls on to the end, and Safari changes its sizes a little more: the page must stay where the finger left it, or "Next" is gone before it can be tapped
+            r = await p.evaluate("""async ([seen, down]) => { document.querySelector('main').dispatchEvent(new TouchEvent('touchmove', { bubbles: true })); const wait = ms => new Promise(r => setTimeout(r, ms)); scrollTo(0, 1e6); await wait(150);
+                const was = scrollY, box = document.activeElement.getBoundingClientRect(); __keyboard({ height: seen - 14, offsetTop: down }); await wait(300); __keyboard({ height: seen, offsetTop: down }); await wait(300); return [was, scrollY, box.bottom < down]; }""", [seen, down]); test(r[1] >= r[0] - 20, 'the page is thrown back while a finger scrolls it with the keyboard open', f'{at}: from {r[0]} to {r[1]}'); await shut()
             test(await p.evaluate("document.querySelector('.tabbar').getBoundingClientRect().bottom === innerHeight && document.querySelector('.tabbar').offsetHeight > 0"), 'the tab bar is not at the bottom after the keyboard closes', at); await p.context.close()
 
-        first = await engines[0][1].new_page(); await first.goto(BASE); await stand_in.until(first, "document.querySelector('#main')?.childElementCount")
-        try: REAL.extend(await first.evaluate("(async () => { const { default: all } = await import(new URL('course/originals.js', document.baseURI)); return all.length ? ['papers/originals', 'papers/originals/' + all[0].id] : []; })()"))
+        first = await engines[0][1].new_page(service_workers='block'); await first.goto(BASE); await stand_in.until(first, "document.querySelector('#main')?.childElementCount")
+        try: REAL.extend(await first.evaluate("(async () => { const { default: all } = await import(document.querySelector('script[type=importmap]') ? 'course/originals.js' : new URL('course/originals.js', document.baseURI).href); return all.length ? ['papers/originals', 'papers/originals/' + all[0].id] : []; })()"))
         except Exception: pass                                            # a single file, or a site from before version 5
         await first.close(); big = await pw.chromium.launch(args=['--blink-settings=defaultFontSize=24'])
         jobs = [(f'{n} {w}x{h}', fits(n, e, w, h)) for n, e in engines for w, h in SIZES] + [(f'large text {w}x{h}', fits('large text', big, w, h)) for w, h in LARGE] + [(f'every topic, part {i + 1}', every(engines[0][1], i, 3)) for i in range(3)] + [(f'{n}, edges', edges(n, e)) for n, e in engines] + [(f'{n}, {k[0]}', typing(n, e, k)) for n, e in engines for k in KEYBOARDS]
         if REAL: jobs += [(f'{n}, a text on a real paper', on_paper(n, e)) for n, e in engines]
         jobs += [('notch at the top', insets(393, 852, {'top': 59, 'bottom': 34, 'left': 0, 'right': 0})), ('notch at the side', insets(852, 393, {'top': 0, 'bottom': 21, 'left': 59, 'right': 59}))]
+        if COURSE:
+            keep = lambda n: n.startswith('every topic') or n in ('Chrome 393x714', 'Chrome 280x653', 'chromium 393x714', 'chromium 280x653')
+            for n, j in jobs: keep(n) or j.close()
+            jobs = [j for j in jobs if keep(j[0])]
         gate = asyncio.Semaphore(6)
         async def run(name, job):
             async with gate:

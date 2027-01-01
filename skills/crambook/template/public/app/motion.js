@@ -7,6 +7,7 @@
 //   relabel(el, change) runs change(), which gives a button or link other words: it goes to its new width, and the words fade in
 //   roll(el, value)    a number makes room for the next one
 //   show(el, on)       opens or closes something that takes up space
+//   sift(groups)       filters a list: what leaves closes, what comes opens, and the rest slides
 //   tally(el, value)   a number beside a word makes its room smoothly when it comes, changes or goes
 //   light(list, row)   one light for a whole list glides to the row under the pointer or the keys
 //   follow(list, rows) the light of a list goes after the pointer by itself. rows: what can light up in it, such as 'li'
@@ -58,7 +59,7 @@ export function stretch(el, change, ms = 280) {
 
 const shaping = new WeakMap(), rolled = new WeakMap(), rooms = new WeakMap();            // kept here, not on the element: a link has a "shape" of its own
 export function relabel(el, change, ms = 240) {
-  const a = can(el) && el.getBoundingClientRect(); change(); if (!a || !a.width) return;
+  const a = el.textContent && can(el) && el.getBoundingClientRect(); change(); if (!a || !a.width) return;          // empty: it is drawn for the first time, and then nothing moves
   shaping.get(el)?.cancel(); const b = el.getBoundingClientRect(), hold = { whiteSpace: 'nowrap', overflow: 'clip' };
   if (Math.abs(a.width - b.width) > 1 && Math.abs(a.height - b.height) < 1) shaping.set(el, el.animate([{ width: a.width + 'px', ...hold }, { width: b.width + 'px', ...hold }], { duration: ms, easing: EASE }));
   for (const words of el.children) enter(words, { y: 5 });
@@ -81,10 +82,24 @@ export function show(el, on) {
   const height = el.hidden ? 0 : el.getBoundingClientRect().height, opacity = el.hidden ? 0 : getComputedStyle(el).opacity;
   running?.move.cancel(); showing.delete(el); el.hidden = false;
   if (!can(el) || (!on && !height)) { el.hidden = !on; return; }
-  const open = { height: el.offsetHeight + 'px', opacity: 1, overflow: 'clip' }, now = { height: height + 'px', opacity, overflow: 'clip' }, shut = { height: 0, minHeight: 0, paddingTop: 0, paddingBottom: 0, marginTop: 0, marginBottom: 0, opacity: 0, overflow: 'clip' };
+  const open = { height: el.getBoundingClientRect().height + 'px', opacity: 1, overflow: 'clip' }, now = { height: height + 'px', opacity, overflow: 'clip' }, shut = { height: 0, minHeight: 0, paddingTop: 0, paddingBottom: 0, marginTop: 0, marginBottom: 0, borderTopWidth: 0, borderBottomWidth: 0, opacity: 0, overflow: 'clip' };
   const move = el.animate(on ? [height ? now : shut, open] : [now, shut], { duration: 200, easing: EASE });
   showing.set(el, { on, move });
   move.onfinish = () => { showing.delete(el); el.hidden = !on; };
+}
+/** groups: [{ el, rows: [[row, on], …] }], such as a chapter and its topics. A group without a row that is on goes as a whole. Only what can be seen moves, so it stays smooth with a hundred rows. */
+export function sift(groups) {
+  const is = el => showing.get(el)?.on ?? !el.hidden, busy = el => showing.has(el), seen = el => { const r = el.getBoundingClientRect(); return r.height > 0 && r.bottom > 0 && r.top < innerHeight; }, todo = [];
+  for (const { el, rows } of groups) {
+    const on = rows.some(r => r[1]); if (on !== is(el)) todo.push([el, on]);
+    if (on && is(el)) todo.push(...rows.filter(([row, on]) => on !== is(row)));
+    else if (on) for (const [row, on] of rows) { showing.get(row)?.move.cancel(); showing.delete(row); row.hidden = !on; }        // it opens as a whole, with the right rows in it
+  }
+  const old = todo.filter(([el, on]) => !busy(el) && !on && seen(el)), calm = todo.filter(([el]) => !busy(el)), rest = todo.filter(([el]) => busy(el));
+  for (const [el, on] of calm) el.hidden = !on;                      // how it will be, to see what comes into view
+  const come = calm.filter(([el, on]) => on && seen(el));
+  for (const [el, on] of [...old, ...come]) el.hidden = on;          // and back, so that these can move there
+  for (const [el, on] of [...rest, ...old, ...come]) show(el, on);
 }
 
 /** el: a .count. '' takes the number away. */

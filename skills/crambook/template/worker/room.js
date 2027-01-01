@@ -40,7 +40,7 @@ export class Room {
     if (!meta) { this.send(server, { t: 'gone' }); server.close(4404, 'gone'); return new Response(null, { status: 101, webSocket: client }); }
     const who = JSON.parse(request.headers.get('x-person'));
     server.serializeAttachment(who);
-    this.send(server, { t: 'init', you: who.by, owner: meta.owner === who.id, items: this.items(), live: this.live && { id: this.live.id, text: this.live.text } });
+    this.send(server, { t: 'init', you: who.by, owner: meta.owner === who.id, items: this.items(), live: this.live?.told ? { id: this.live.id, text: this.live.text } : null });          // told: the question was allowed, and the others know of the answer
     this.tell({ t: 'online', n: this.sockets().length });
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -73,13 +73,13 @@ export class Room {
       if (limited) return no(limitText(limited));
       const mine = this.add({ id: newId(), role: 'user', content, by: who.by, ...(msg.selection ? { selection: text(msg.selection, 3000) } : {}) });
       this.tell({ t: 'add', item: mine });
-      this.tell({ t: 'live', id: live.id });
+      live.told = true; this.tell({ t: 'live', id: live.id });
       let error = '';
       try {
-        await streamAnswer(this.env, chatOptions(this.env, { ...msg, messages: [...items, mine] }), piece => { live.text += piece; this.tell({ t: 'piece', id: live.id, d: piece }); }, live.stop.signal);
+        await streamAnswer(this.env, chatOptions(this.env, { ...msg, talk: 'r' + String(this.ctx.id ?? '').slice(0, 32), messages: [...items, mine] }), piece => { live.text += piece; this.tell({ t: 'piece', id: live.id, d: piece }); }, live.stop.signal);
       } catch (e) { if (!live.stop.signal.aborted) error = e.message || 'The answer was cut off. Try again.'; }
       if (!(await this.ctx.storage.get('meta'))) return;      // the chat was ended meanwhile
-      if (live.text) this.add({ id: live.id, role: 'assistant', content: live.text });
+      if (live.text) this.add({ id: live.id, role: 'assistant', content: live.text, ...(error ? { cut: true } : {}) });
       this.tell({ t: 'done', id: live.id, error });
       await this.touch();
     } finally { this.live = null; }

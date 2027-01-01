@@ -11,6 +11,7 @@ import { createHash } from 'node:crypto';
 import { quality, flat } from './quality.mjs';
 import { BLANK, answersOf } from './public/app/check.js';
 import { pack } from './pack.mjs';
+import { icon as drawing } from './icon.mjs';
 import { PRESETS } from './worker/ai.js';
 
 const args = process.argv.slice(2), checkOnly = args.includes('--check'), strict = args.includes('--strict');
@@ -81,12 +82,29 @@ function parts(where, q, made) {
 
 for (const c of course.chapters) { if (!topics.some(t => t.ch === c.id)) bad(`chapter ${c.id}`, 'has no topics'); plainText(`chapter ${c.id} title`, c.title); plainText(`chapter ${c.id} blurb`, c.blurb); }
 if (!['high', 'some', 'none'].includes(course.similarity)) bad('course', 'similarity must be high, some or none');
+/* What the instructor named for the exam. Every topic stands under the instructor's own words, so nobody can put one there without them. */
+if (course.named !== undefined && (!Array.isArray(course.named) || course.named.length > 2)) bad('course', 'named must be a list with one or two groups: the dropdown has room for "All topics" and two more. Leave it out when the instructor named nothing');
+else for (const g of course.named || []) {
+  const at = `course.named ${g.id || g.label || ''}`.trim();
+  if (!/^[a-z0-9-]+$/.test(g.id || '') || g.id === 'whole') bad(at, 'needs an id with only a-z, 0-9 and -, and not "whole"');
+  for (const [k, what] of [['label', 'the words in the dropdown'], ['note', 'one sentence about where it comes from, with a full stop'], ['said', 'what stands before the instructor\'s words on a topic page, such as "Professor’s email"']]) if (typeof g[k] !== 'string' || !g[k].trim()) bad(at, `has no ${k}: ${what}`); else plainText(`${at} ${k}`, g[k]);
+  if (g.label?.length > 18) warn(at, `the label has ${g.label.length} letters. More than 18 are cut off on a phone`);
+  if (!g.lines || typeof g.lines !== 'object' || Array.isArray(g.lines) || !Object.keys(g.lines).length) { bad(at, "needs lines: { 'the instructor\'s own words': ['topic-id', …] }"); continue; }
+  for (const [words, ids] of Object.entries(g.lines)) {
+    if (!words.trim()) { bad(at, 'has a line without words. Each line is what the instructor wrote or said'); continue; }
+    plainText(`${at} line`, words);
+    if (!Array.isArray(ids) || !ids.length) bad(at, `"${words}" has no topic. The instructor named it, so the site must teach it`);
+    else for (const id of ids) if (!topicIds.has(id)) bad(at, `"${words}" has the unknown topic "${id}"`);
+  }
+  if (new Set(Object.values(g.lines).flat()).size === topics.length) warn(at, 'has every topic of the course, so choosing it changes nothing. Leave the group out');
+}
+if (new Set((course.named || []).map?.(g => g.id)).size !== (course.named || []).length) bad('course.named', 'has the same id twice');
 for (const t of topics) {
   const at = `topic ${t.id}`;
   if (!/^[a-z0-9-]+$/.test(t.id)) bad(at, 'the id may only have a-z, 0-9 and -');
   if (!chapters.has(t.ch)) bad(at, `unknown chapter "${t.ch}"`);
   if (!['must', 'likely', 'extra'].includes(t.level)) bad(at, 'level must be must, likely or extra');
-  if (!t.title) bad(at, 'has no title'); plainText(at + ' title', t.title);
+  if (!t.title) bad(at, 'has no title'); plainText(at + ' title', t.title); if (t.src) plainText(at + ' src', t.src);
   html(at + ' sum', t.sum); html(at + ' body', t.body); html(at + ' hook', t.hook);
   if (!Array.isArray(t.keys) || !t.keys.length) bad(at, 'needs keys'); else t.keys.forEach((k, i) => html(`${at} key ${i + 1}`, k));
   if (t.eqs !== undefined && (!Array.isArray(t.eqs) || !t.eqs.length)) bad(at, 'eqs must be a list of equations');
@@ -113,7 +131,7 @@ for (const q of questions) {
   if (!topicIds.has(q.topic)) bad(at, `unknown topic "${q.topic}"`);
   html(at + ' q', q.q);
   if (q.why) html(at + ' why', q.why); else if (!['calc', 'short'].includes(q.type)) bad(at, 'has no why');
-  if (q.paper) { if (!papers.has(q.paper)) bad(at, `unknown paper "${q.paper}"`); if (!(q.marks > 0)) bad(at, 'a past-paper question needs marks'); if (!q.n) bad(at, 'a past-paper question needs n, such as "Q1.3"'); }
+  if (q.paper) { if (!papers.has(q.paper)) bad(at, `unknown paper "${q.paper}"`); const e = exams.find(x => x.id === q.paper); if (e?.unmarked ? q.marks !== undefined : !(q.marks > 0)) bad(at, e?.unmarked ? 'has marks, but its paper is unmarked. Never make marks up: leave them out' : "a past-paper question needs the marks that are printed on the paper. None printed? Then the paper gets unmarked: true, and no marks are made up"); if (!q.n) bad(at, 'a past-paper question needs n, such as "Q1.3"'); }
   if (q.type === 'tf' && typeof q.answer !== 'boolean') bad(at, 'answer must be true or false');
   if (q.type === 'mcq' || q.type === 'multi') {
     if (!Array.isArray(q.options) || q.options.length < 2) { bad(at, 'needs options'); continue; }
@@ -121,10 +139,13 @@ for (const q of questions) {
     q.options.forEach((o, i) => { html(`${at} option ${i + 1}`, o); if (typeof o === 'string' && o.trim() && !o.replace(/<(?!svg|img)[^>]+>/g, '').trim()) bad(`${at} option ${i + 1}`, `shows nothing. To show a tag itself, write ${o.trim().replace(/</g, '&lt;').replace(/>/g, '&gt;')}`); });
     if (new Set(q.options).size !== q.options.length) bad(at, 'two options are the same');
     const answers = q.type === 'mcq' ? [q.answer] : q.answer;
-    if (!Array.isArray(answers) || (q.type === 'multi' && answers.length < 2) || !answers.every(a => Number.isInteger(a) && a >= 0 && a < q.options.length)) bad(at, 'answer does not point at an option');
+    if (!Array.isArray(answers) || (q.type === 'multi' && answers.length < 2) || !answers.every(a => Number.isInteger(a) && a >= 0 && a < q.options.length)) bad(at, 'answer does not point at an option'); else if (new Set(answers).size !== answers.length) bad(at, 'answer has the same option twice, so nobody could get it right');
   }
   if (q.type === 'fill') {
     const pieces = String(q.text || '').split(BLANK); if (pieces.length < 2) bad(at, 'text has no [[blank]]');
+    // q stands above the sentence. Found in a trial with a small model: the same sentence in both, with the answer in sight
+    const easy = s => String(s).replace(/<[^>]+>/g, ' ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().toLowerCase(), says = easy(q.q), whole = easy(pieces.map((p, i) => (i % 2 ? answersOf(p)[0] : p)).join(''));
+    if (/\[\[.*\]\]/s.test(q.q) || (whole.length > 12 && says.includes(whole))) bad(at, 'shows its answer in q, above the blank. q only says what to do, such as "Complete the sentence.", and the sentence with its [[blank]] stands in text');
     pieces.forEach((p, i) => {
       if (i % 2 === 0) { const where = `${at} text, ${i ? 'after' : 'before'} blank ${i / 2 || 1}`, raw = q.code && p.match(/<\/?[a-z][^>\n]*>?/i); if (raw) bad(where, `is code, so write < as &lt;, or "${raw[0]}" is not shown`); else { shown(where, p); tags(where, p); } if (p.includes('[[')) warn(at, `has "[[" that is not a blank: ${p.slice(p.indexOf('[[')).slice(0, 30)}`); return; }
       if (answersOf(p).some(a => !a)) bad(at, `the blank [[${p}]] has an empty answer`);
@@ -137,7 +158,7 @@ for (const q of questions) {
     else { q.rows.forEach(([a, b], i) => { html(`${at} row ${i + 1}`, a); if (!q.choices.includes(b)) bad(at, `"${b}" is not in choices`); }); q.choices.forEach((c, i) => plainText(`${at} choice ${i + 1}`, c)); if (new Set(q.choices).size !== q.choices.length) bad(at, 'two choices are the same'); }
   }
   if (q.type === 'calc') parts(at, q);
-  if (q.type === 'short') { html(at + ' model', q.model); if (!q.points?.length) bad(at, 'needs points'); else q.points.forEach((p, i) => html(`${at} point ${i + 1}`, p)); if (!(q.marks > 0)) bad(at, 'needs marks'); }
+  if (q.type === 'short') { html(at + ' model', q.model); if (!q.points?.length) bad(at, 'needs points'); else q.points.forEach((p, i) => html(`${at} point ${i + 1}`, p)); if (!(q.marks > 0) && !q.paper) bad(at, 'needs marks: how many points the model answer has. Students see them only on questions from a paper'); }
 }
 for (const [i, l] of lists.entries()) {
   const at = `list ${i + 1} (${String(l.q || '').slice(0, 40)})`;
@@ -155,15 +176,20 @@ for (const [i, c] of comparisons.entries()) {
 const close = (a, b) => Math.abs(a - b) < 1e-6, used = new Set();
 for (const e of exams) {
   if (!papers.has(e.id)) bad(`exam ${e.id}`, 'is not in course.papers');
+  for (const k of ['part', 'unmarked']) if (e[k] !== undefined && typeof e[k] !== 'boolean') bad(`exam ${e.id}`, `${k} must be true or left out, without quotes`);
+  if (e.minutes !== undefined && !(Number.isFinite(e.minutes) && e.minutes > 0)) bad(`exam ${e.id}`, 'minutes must be a number, such as 90. Not known? Leave it out');
   let total = 0; if (e.note) html(`exam ${e.id} note`, e.note);
   for (const s of e.sections) {
     const at = `exam ${e.id}, ${s.title}`;
     let sum = 0; if (s.intro) html(`${at} intro`, s.intro); plainText(`${at}, title`, s.title);
     for (const id of s.items) { const q = questionById.get(id); if (used.has(id)) bad(at, `"${id}" is on the papers twice`); used.add(id); if (!q) bad(at, `unknown question "${id}"`); else { sum += q.marks || 0; if (q.paper !== e.id) bad(at, `"${id}" is not tagged paper: '${e.id}'`); } }
+    if (e.unmarked) { if (s.marks !== undefined) bad(at, 'has marks, but the paper is unmarked. Leave them out'); continue; }
     if (!close(sum, s.marks)) bad(at, `the questions add up to ${sum} marks, not ${s.marks}`);
     total += s.marks;
   }
-  if (!close(total, e.total)) bad(`exam ${e.id}`, `the sections add up to ${total} marks, not ${e.total}`);
+  if (e.unmarked ? e.total !== undefined : !close(total, e.total)) bad(`exam ${e.id}`, e.unmarked ? 'is unmarked, so it has no total' : `the sections add up to ${total} marks, not ${e.total}`);
+  if (e.part && e.minutes) bad(`exam ${e.id}`, 'is only a part, and its time is for the whole paper. Leave minutes out, and say the time in the note if it is printed');
+  if (e.unmarked && e.minutes) bad(`exam ${e.id}`, 'is unmarked, so it cannot be sat with a clock. Leave minutes out');
 }
 for (const q of questions) if (q.paper && !used.has(q.id)) bad(`question ${q.id}`, 'has a paper but is not in exams.js');
 
@@ -216,7 +242,8 @@ else {
   if (settings.ai === 'shared' && settings.providers.length > 1) bad('settings.json', 'with one shared key there is one provider. Several are for "ai": "own"');
   for (const id of settings.providers) {
     if (!PRESETS[id]) bad('settings.json', `unknown provider "${id}". Use: ${Object.keys(PRESETS).join(', ')}`);
-    else if (!settings.models[id] && !PRESETS[id].model) bad('settings.json', `"${id}" needs a model: "models": { "${id}": "…" }`);
+    else if (![settings.models?.[id] ?? PRESETS[id].model ?? []].flat().filter(m => typeof m === 'string' && m.trim()).length) bad('settings.json', `"${id}" needs a model: "models": { "${id}": "…" }. The user chooses it: node <skill>/scripts/models.mjs ${id}`);
+    else if (settings.ai === 'own' && PRESETS[id].web === false) bad('settings.json', `"${id}" refuses calls from a web page, so it can't be used with "ai": "own". Ask the user which they prefer: another AI, such as openrouter with the same models, or "ai": "shared"`);
     if (id === 'custom' && !/^https:\/\//.test(settings.baseUrl)) bad('settings.json', 'the provider "custom" needs a baseUrl that starts with https://');
   }
   if (!['auto', 'on', 'off'].includes(settings.photos)) bad('settings.json', 'photos must be auto, on or off');
@@ -241,7 +268,8 @@ if (sealed) for (const [file, mark] of Object.entries(sealed)) {
 
 /* ---------- is it well written? ---------- */
 const sources0 = (await readdir(path.join(root, 'knowledge')).catch(() => [])).filter(f => /\.(md|txt)$/.test(f));
-const written = course.id === 'sample' || problems.length ? { fix: [], note: [] } : quality({ course, topics, questions, exams, drills, originals, lists, comparisons, knowledge: sources0, random });
+let written = { fix: [], note: [] };          // also while something is wrong: a course is written chapter by chapter, and exams.js comes last
+if (course.id !== 'sample') try { written = quality({ course, topics, questions, exams, drills, originals, lists, comparisons, knowledge: sources0, random }); } catch (e) { if (!problems.length) throw e; }
 warnings.push(...written.note);
 for (const f of sources0) { const key = (await readFile(path.join(root, 'knowledge', f), 'utf8')).match(/^\W*((?:answer key|answers|solutions)\b[^?\n]{0,60}?)[\s\-–—=*#:]*$/im); if (key) warn(`knowledge/${f}`, `has answers in it ("${key[1].trim()}"). The AI believes what is written there: correct the wrong ones, or leave them out. The answers on the site reach the AI by themselves`); }
 
@@ -271,7 +299,7 @@ const ask = q => plain(q.q) + (q.options ? ' Options: ' + q.options.map((o, i) =
 const files = (await readdir(path.join(root, 'knowledge')).catch(() => [])).filter(f => /\.(md|txt)$/.test(f)).sort();
 const sources = await Promise.all(files.map(f => readFile(path.join(root, 'knowledge', f), 'utf8')));
 const knowledge = [
-  ...exams.map(e => `# PAST PAPER ${e.title} (id ${e.id})\n${plain(e.note)}\n` + e.sections.map(s => `## ${plain(s.title)} (${s.marks} marks)\n${plain(s.intro)}\n` + s.items.map(id => { const q = questionById.get(id); return `${q.n} (${q.marks}) ${ask(q)}\nANSWER: ${answer(q)}${q.why ? '\nWHY: ' + plain(q.why) : ''}`; }).join('\n')).join('\n')),
+  ...exams.map(e => `# PAST PAPER ${e.title} (id ${e.id})\n${plain(e.note)}\n` + e.sections.map(s => `## ${plain(s.title)}${e.unmarked ? ' (marks not known)' : ` (${s.marks} marks)`}\n${plain(s.intro)}\n` + s.items.map(id => { const q = questionById.get(id); return `${q.n}${e.unmarked ? '' : ` (${q.marks})`} ${ask(q)}\nANSWER: ${answer(q)}${q.why ? '\nWHY: ' + plain(q.why) : ''}`; }).join('\n')).join('\n')),
   '# THE STUDY SITE\nWhat the site teaches, topic by topic.\n' + topics.map(t => `## ${t.title} (id ${t.id}; ${t.src || ''})\n${plain(t.sum)}\n${plain(t.body)}\nKey points: ${t.keys.map(plain).join(' ')}${t.eqs ? '\nEquations: ' + t.eqs.map(e => plain([].concat(e).join(' : '))).join('; ') : ''}${t.first ? `\nWhen ${plain(t.first.missing)} is not given: ${plain(t.first.spot)} Calculate first: ${t.first.steps.map(s => plain([].concat(s).join(' : '))).join('; ')}. Then: ${plain([].concat(t.first.into).join(' : '))}` : ''}\nMemory trick: ${plain(t.hook)}`).join('\n\n'),
   ...(lists.length ? ['# LIST QUESTIONS the exam may ask, with the parts of the answer\n' + lists.map(l => `- ${plain(l.q)} ${l.items.map((x, i) => (l.order ? `${i + 1}. ` : '') + plain([].concat(x)[0])).join('; ')}`).join('\n')] : []),
   ...(comparisons.length ? ['# COMPARISONS the exam may ask\n' + comparisons.map(c => `- ${plain(c.q)} ${c.rows.map(([about, ...sides]) => `${plain(about)}: ${sides.map((s, i) => `${plain(c.sides[i])} = ${plain(s)}`).join(', ')}`).join('; ')}${c.same ? `. The same: ${plain(c.same)}` : ''}`).join('\n')] : []),
@@ -289,13 +317,30 @@ if (ai === 'own') { await mkdir(path.join(root, 'public/ai')); for (const f of [
 const page = path.join(root, 'public/index.html'), old = await readFile(page, 'utf8');
 const e = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 const icon = encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#4338ca"/><rect x="8" y="35" width="48" height="13" rx="2" fill="#ffd84d"/><text x="32" y="43" font-size="26" text-anchor="middle" fill="#fff" stroke="#4338ca" stroke-width="5" paint-order="stroke" font-family="Arial" font-weight="700">${e(course.short)}</text></svg>`);
-const title = `${course.code} ${course.exam}`, about = `Study guide for the ${course.code} ${course.name} ${course.exam.toLowerCase()} exam: short topics, past papers and practice.`;
+const title = `${course.code} ${course.exam}`, about = `Study guide for the ${course.code} ${course.name} ${course.exam.toLowerCase().replace(/ exam$/, '')} exam: short topics${exams.length ? ', past papers' : ''} and practice.`;
 // Where students type in a key, the page may only talk to the AI provider, so nothing on it could send the key anywhere else.
 const policy = page => { const scripts = [...page.matchAll(/<script(?: type="(?:importmap|module)")?>([\s\S]*?)<\/script>/g)].map(m => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`), one = settings.host === 'file', self = one ? '' : "'self' ";
-  return ["default-src 'none'", `script-src ${self}${scripts.join(' ')}${one ? ' data:' : ''}`, `style-src ${self}'unsafe-inline'`, `font-src ${one ? 'data:' : "'self'"}`, `img-src ${self}data: blob:`, `connect-src ${[...new Set(providers.map(id => new URL(id === 'custom' ? baseUrl : PRESETS[id].url).origin))].join(' ')}`, "base-uri 'none'", "form-action 'none'"].join('; '); };
-const head = `<!-- course -->\n<meta name="ai" content="${ai}">\n<title>${e(title)}</title>\n<meta name="description" content="${e(about)}">\n<meta property="og:title" content="${e(title)}">\n<meta property="og:description" content="${e(about)}">\n<link rel="icon" href="data:image/svg+xml,${icon}">\n<!-- /course -->`;
+  return ["default-src 'none'", `script-src ${self}${scripts.join(' ')}${one ? ' data:' : ''}`, `style-src ${self}'unsafe-inline'`, `font-src ${one ? 'data:' : "'self'"}`, `img-src ${self}data: blob:`, ...(one ? [] : ["worker-src 'self'", "manifest-src 'self'"]), `connect-src ${[...new Set(providers.map(id => new URL(id === 'custom' ? baseUrl : PRESETS[id].url).origin))].join(' ')}`, "base-uri 'none'", "form-action 'none'"].join('; '); };
+// for the home screen, and for the site without internet (public/app/sw.js). A site that is one file is on the device already
+const single = settings.host === 'file', extra = `\n<meta name="build" content="">\n<meta name="apple-mobile-web-app-title" content="${e(`${course.short} ${course.exam}`)}">\n<link rel="manifest" href="manifest.webmanifest">\n<link rel="apple-touch-icon" href="icon-180.png">`;
+const head = `<!-- course -->\n<meta name="ai" content="${ai}">\n<title>${e(title)}</title>\n<meta name="description" content="${e(about)}">\n<meta property="og:title" content="${e(title)}">\n<meta property="og:description" content="${e(about)}">\n<link rel="icon" href="data:image/svg+xml,${icon}">${single ? '' : extra}\n<!-- /course -->`;
 const guarded = html => (ai === 'own' ? html.replace('<!-- course -->\n', m => `${m}<meta http-equiv="Content-Security-Policy" content="${policy(html)}">\n`) : html);
-const bare = old.replace(/<!-- course -->[\s\S]*?<!-- \/course -->/, () => head), fresh = guarded(bare);
+const bare = old.replace(/<!-- course -->[\s\S]*?<!-- \/course -->/, () => head); let fresh = guarded(bare);
+const put = async (f, data) => { const at = path.join(root, 'public', f), was = await readFile(at).catch(() => null); if (!was?.equals(Buffer.from(data))) await writeFile(at, data); };          // only what changed, or `wrangler dev` builds for ever
+const OWN = ['sw.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-maskable.png'];
+if (single) for (const f of OWN) await rm(path.join(root, 'public', f), { force: true });
+else {
+  for (const size of [180, 192, 512]) await put(`icon-${size}.png`, drawing(String(course.short), size)); await put('icon-maskable.png', drawing(String(course.short), 512, .76));
+  await put('manifest.webmanifest', JSON.stringify({ name: title, short_name: `${course.short} ${course.exam}`, description: about, start_url: './', scope: './', display: 'standalone', background_color: '#f6f7f4', theme_color: '#f6f7f4',
+    icons: [[192, 192, 'any'], [512, 512, 'any'], ['maskable', 512, 'maskable']].map(([name, n, purpose]) => ({ src: `icon-${name}.png`, sizes: `${n}x${n}`, type: 'image/png', purpose })) }, null, 1) + '\n');
+  // what is kept on the device: the site itself at once, the pages of real papers after it. With students' own keys also public/ai/, so that only the question needs the internet
+  const all = []; for (const dir of ['app', 'course', ...(ai === 'own' ? ['ai'] : [])]) for (const f of await readdir(path.join(root, 'public', dir), { recursive: true })) if (/\.(js|css|woff2|svg|png|jpe?g|webp)$/i.test(f)) all.push(`${dir}/${f.split(path.sep).join('/')}`);
+  const kept = [...all.filter(f => f !== 'app/sw.js'), ...OWN.slice(1)].sort(), mark = createHash('sha256').update(fresh), code = await readFile(path.join(root, 'public/app/sw.js')); mark.update(code);
+  const prints = new Map(); for (const f of kept) { let bytes = await readFile(path.join(root, 'public', f)); if (/\.(js|css|svg|webmanifest)$/.test(f)) bytes = bytes.filter(b => b !== 13); const print = createHash('sha256').update(bytes).digest('hex').slice(0, 16); prints.set(f, print); mark.update(f + print); }
+  const id = mark.digest('hex').slice(0, 16), names = l => JSON.stringify(Object.fromEntries(l.map(f => [new URL('http://x/' + f.replace(/[%?#]/g, encodeURIComponent)).pathname.slice(1), prints.get(f) || '']))), big = f => f.startsWith('course/papers/') || OWN.includes(f);          // what the site can do without comes after it
+  fresh = fresh.replace('<meta name="build" content="">', `<meta name="build" content="${id}">`);
+  await put('sw.js', `// Written by build.mjs. Do not edit: it is public/app/sw.js with the files of this site in front.\nconst BUILD = '${id}', FILES = ${names(['', ...kept.filter(f => !big(f))])}, LATER = ${names(kept.filter(big))};\n${code}`);
+}
 if (fresh !== old) await writeFile(page, fresh);
 await rm(path.join(root, 'dist'), { recursive: true, force: true });
 if (settings.host === 'file') {

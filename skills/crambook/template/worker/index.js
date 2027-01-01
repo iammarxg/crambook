@@ -46,7 +46,7 @@ async function room(request, env, who, code) {
     }
     return json(503, { error: 'Could not make a code. Try again.' });
   }
-  if (!/^[A-Z2-9]{5}$/.test(code)) return json(404, { error: 'That code does not look right.' });
+  if (!/^[A-Z2-9]{5}$/.test(code)) return json(404, { error: 'That code does not look right. It has 5 letters and numbers.' });
   const guesses = await use(env, 'wrong:' + who.ip, WRONG, 'check');
   if (!guesses.ok) return tooMany(guesses);
   if (!(await (await stub(code).fetch('https://room/exists')).json()).ok) { await use(env, 'wrong:' + who.ip, WRONG, 'add'); return json(404, { error: 'No chat has that code. It may have ended.' }); }
@@ -75,6 +75,7 @@ export default {
         if (!run) return json(404, { error: 'Not found.' });
         const body = await request.json().catch(() => null);
         if (!body || typeof body !== 'object') return json(400, { error: 'The request could not be read. Photos may be too large.' });
+        if (!tasks.ready[route](env, body)) return json(400, { error: route === 'chat' ? 'Ask a question first.' : 'Write an answer first.' });
         const limited = await spend(env, who);
         res = limited ? tooMany(limited) : await run(env, body, ctx);
       }

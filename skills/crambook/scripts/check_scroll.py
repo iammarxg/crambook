@@ -15,6 +15,7 @@ import asyncio, sys
 from pathlib import Path
 from playwright.async_api import async_playwright
 import stand_in
+sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
 BASE = (sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8787/').rstrip('/') + '/'
 SHOTS = Path(sys.argv[2]) if len(sys.argv) > 2 else None
@@ -27,7 +28,7 @@ FIND = r"""() => {
     const down = can(c.overflowY) ? e.scrollHeight - e.clientHeight : 0, across = !page && can(c.overflowX) ? e.scrollWidth - e.clientWidth : 0;
     if (down <= 0 && across <= 0 && c.overflowY !== 'scroll' && c.overflowX !== 'scroll') continue;
     out.push(['scrolls', name(e), '']);
-    const list = c.scrollbarWidth === 'none' && e.matches('.side, .toc');            // as long as its topics, no bar, faded edges: a few pixels are fine
+    const list = c.scrollbarWidth === 'none' && e.matches('.side, .toc') || e.matches('.ai-log');            // as long as its topics or its talk, in a window of any height: a few pixels are fine
     if (!page && !list && Math.max(down, across) > 0 && Math.max(down, across) < 14) out.push(['unneeded', name(e), `scrolls by only ${Math.max(down, across)}px` + (e.matches('.code pre') ? `. The longest line of code is too long by ${Math.ceil(across / parseFloat(c.fontSize) / .6)} or so characters: break it, or put its comment on the line above. Don't leave code out for this` : '')]);
     if (c.scrollbarWidth === 'none') continue;
     const bar = getComputedStyle(e, '::-webkit-scrollbar'), own = c.scrollbarWidth === 'auto' && c.scrollbarColor === 'auto' && parseFloat(bar.width) <= 12 && parseFloat(bar.height) <= 12;
@@ -41,7 +42,7 @@ async def main():
         browser = await pw.chromium.launch(ignore_default_args=['--hide-scrollbars']); bad, areas, count = {}, set(), 0
         async def visit(width, height, routes, dark):
             nonlocal count
-            c = await browser.new_context(viewport={'width': width, 'height': height}, color_scheme='dark' if dark else 'light', reduced_motion='reduce'); c.set_default_timeout(5000); await stand_in.ai(c); p = await c.new_page()
+            c = await browser.new_context(service_workers='block', viewport={'width': width, 'height': height}, color_scheme='dark' if dark else 'light', reduced_motion='reduce'); c.set_default_timeout(5000); await stand_in.ai(c); p = await c.new_page()
             async def look(where):
                 nonlocal count; count += 1; await p.wait_for_timeout(120)
                 for kind, el, why in await p.evaluate(FIND):
@@ -70,7 +71,7 @@ async def main():
                     await p.keyboard.press('Escape')
                 if r == 'learn' and await p.locator('.toc-mobile > .dis-btn:visible').count(): await p.locator('.toc-mobile > .dis-btn').click(); await look('phone topic list')
             await c.close()
-        c = await browser.new_page(); await c.goto(BASE); await stand_in.until(c, "document.querySelector('#main')?.childElementCount > 0")
+        c = await browser.new_page(service_workers='block'); await c.goto(BASE); await stand_in.until(c, "document.querySelector('#main')?.childElementCount > 0")
         real = await c.evaluate("(async () => { const { originals = [] } = await import(new URL('app/data.js', document.baseURI).href); return originals.length ? ['papers/originals', 'papers/originals/' + originals[0].id] : []; })()") if await c.evaluate("!!document.querySelector('script[src*=\"app/\"]')") else []           # the desk
         found = await c.evaluate("[...new Set([...document.querySelectorAll('a[href^=\"#/\"]')].map(a => a.getAttribute('href').slice(2)))]"); await c.close()
         topics = [r for r in found if r.startswith('learn/')]; pages = [r for r in dict.fromkeys(['', 'learn', *found, 'sheet/lists', 'sheet/comparisons', *real]) if not r.startswith('learn/')]

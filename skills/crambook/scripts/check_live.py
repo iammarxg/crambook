@@ -10,6 +10,7 @@ import asyncio, json, re, sys
 from pathlib import Path
 from urllib.parse import urljoin
 from playwright.async_api import async_playwright
+sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
 if len(sys.argv) < 2: sys.exit(__doc__)
 BASE = sys.argv[1].split('#')[0].rstrip('/') + '/'; HERE = Path('.')
@@ -20,7 +21,7 @@ async def main():
     bad, notes, seen = [], [], 0
     settings = json.loads((HERE / 'settings.json').read_text('utf8')) if (HERE / 'settings.json').exists() else {}
     async with async_playwright() as pw:
-        b = await pw.chromium.launch(); c = await b.new_context(viewport={'width': 390, 'height': 844}); p = await c.new_page()
+        b = await pw.chromium.launch(); c = await b.new_context(service_workers='block', viewport={'width': 390, 'height': 844}); p = await c.new_page()
         for wait in (0, 5, 10, 20, 25):                                                      # a new address needs a moment before its certificate works
             await asyncio.sleep(wait)
             try: r = await p.goto(BASE, timeout=15000); break
@@ -30,11 +31,11 @@ async def main():
             if await p.evaluate(f'!!({READY})'): break
             await p.wait_for_timeout(50)
         topics = await p.evaluate("[...new Set([...document.querySelectorAll('.topics a')].map(a => a.getAttribute('href').slice(2)))]")
-        papers = await p.evaluate("(async () => { const d = await import(new URL('app/data.js', document.baseURI).href); return [...d.exams.map(e => 'papers/' + e.id), ...(d.originals?.length ? ['papers/originals', ...d.originals.map(o => 'papers/originals/' + o.id)] : [])]; })()") if await p.evaluate("!!document.querySelector('script[src*=\"app/\"], script[type=importmap], link[href*=\"app/\"]')") else []
+        papers = await p.evaluate("(async () => { const d = await import(document.querySelector('script[type=importmap]') ? 'app/data.js' : new URL('app/data.js', document.baseURI).href); return [...d.exams.map(e => 'papers/' + e.id), ...(d.originals?.length ? ['papers/originals', ...d.originals.map(o => 'papers/originals/' + o.id)] : [])]; })()") if await p.evaluate("!!document.querySelector('script[src*=\"app/\"], script[type=importmap], link[href*=\"app/\"]')") else []
         queue = [*topics, '', 'learn', 'practice', 'practice/drills', 'practice/cards', 'practice/mistakes', 'papers', *papers, 'sheet', 'sheet/lists', 'sheet/comparisons']; total = len(queue)
         async def student():
             nonlocal seen
-            c = await b.new_context(viewport={'width': 390, 'height': 844}); p = await c.new_page(); at = ['']
+            c = await b.new_context(service_workers='block', viewport={'width': 390, 'height': 844}); p = await c.new_page(); at = ['']
             p.on('pageerror', lambda e: bad.append(f'{at[0] or "home"}: {str(e)[:160]}')); p.on('response', lambda r: r.status >= 400 and r.url.startswith(BASE) and bad.append(f'{at[0] or "home"}: {r.status} for {r.url[len(BASE):]}'))
             while queue:
                 at[0] = queue.pop(0); await p.goto(BASE + '#/' + at[0])
@@ -44,7 +45,7 @@ async def main():
                 await p.wait_for_timeout(200); seen += 1
                 if not await p.evaluate("!!document.querySelector('#main h1')?.textContent.trim() && (document.querySelector('.desk .leaf') || document.querySelector('#main').innerText.length > 60)"): bad.append(f'{at[0] or "home"}: the page is empty')
                 if '/originals/' in at[0]:                                                  # every page of the paper, asked for from outside the site, whose security policy may forbid it
-                    files = await p.evaluate("(async () => (await import(new URL('app/data.js', document.baseURI).href)).originals.find(o => location.hash.endsWith('/' + o.id)).pages.filter(p => !p.src).map(p => 'course/papers/' + p.file))()")
+                    files = await p.evaluate("(async () => (await import(document.querySelector('script[type=importmap]') ? 'app/data.js' : new URL('app/data.js', document.baseURI).href)).originals.find(o => location.hash.endsWith('/' + o.id)).pages.filter(p => !p.src).map(p => 'course/papers/' + p.file))()")
                     for f in files:
                         r = await c.request.head(urljoin(BASE, f))
                         if r.status != 200 or 'image' not in r.headers.get('content-type', ''): bad.append(f'{at[0]}: {f} is missing online')

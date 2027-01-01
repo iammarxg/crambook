@@ -8,11 +8,14 @@ const whole = document.body.appendChild(Object.assign(document.createElement('di
 /** Where the visible part begins, in the numbers of getBoundingClientRect(). On an iPhone that is not offsetTop: there these numbers already begin at what can be seen. */
 export const seenFrom = () => (view ? Math.max(0, view.pageTop - scrollY) : 0);
 const isBox = el => !!el?.matches?.('textarea, input:not([type=file], [type=checkbox], [type=radio]), [contenteditable]');
-let full = innerHeight, wide = innerWidth, frame = 0, last = '';
+let full = innerHeight, wide = innerWidth, frame = 0, last = '', moved = false;
+// a finger moved the page since the box was entered: from then on it is left alone. Safari changes its sizes again at the end of a page, and the page was thrown back just before “Next” could be tapped
+addEventListener('touchmove', () => { moved = true; }, { passive: true, capture: true });
 
 function fit() {
   frame = 0;
   const box = document.activeElement, typing = isBox(box);
+  if (!typing || box !== fit.box || innerWidth !== wide) moved = false;
   if (!typing || innerWidth !== wide || innerHeight > full) { full = innerHeight; wide = innerWidth; }   // the height without a keyboard
   // Only while a text box is in use: iOS leaves wrong numbers behind after the keyboard closes, and zooming or bouncing changes them too
   // A computer has no such keyboard: there it is a window that was made lower. Where the page itself gets lower, only a touch screen can mean a keyboard
@@ -20,7 +23,7 @@ function fit() {
   root.classList.toggle('keyboard', open); root.classList.toggle('squeezed', open && seen < 150);        // a phone on its side: often less than 100 pixels are left
   for (const [name, value] of [['--seen', seen], ['--seen-top', top], ['--covered', Math.max(0, Math.round(whole.offsetHeight - top - seen))]]) open ? root.style.setProperty(name, value + 'px') : root.style.removeProperty(name);
   const now = open ? innerHeight + ' ' + seen : '';
-  if (open && (now !== last || box !== fit.box)) requestAnimationFrame(() => reveal(box, seenFrom(), seen));   // a frame later, when the page has made room to scroll
+  if (open && !moved && (now !== last || box !== fit.box)) requestAnimationFrame(() => reveal(box, seenFrom(), seen));   // a frame later, when the page has made room to scroll
   last = now; fit.box = box;
 }
 /** Brings the box in use between the top bar and the keyboard. Once per box, so the student can still scroll away. */

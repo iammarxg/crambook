@@ -1,6 +1,9 @@
-import { h, fill, icon, $, $$, plain, go, number, turn, roomy } from './util.js';
-import { course, chapters, topics, ordered, chapterOf, isLearned, marksOf, learnedMarks, totalMarks, round, LEVELS } from './data.js';
-import { ai, setupAI, toggleAI, closeAI, setPage, askPlain, joinLink } from './ai.js';
+// The frame around every page: the bars, the addresses (#/learn/topic), the search, and where a page begins.
+import { h, fill, icon, $, $$, plain, go, number, turn, touch, moved } from './util.js';
+import { course, chapters, topics, ordered, chapterOf, isLearned, marksOf, learnedMarks, totalMarks, narrowed, within, round, LEVELS } from './data.js';
+import { ai, setupAI, toggleAI, setPage, askPlain, joinLink } from './ai.js';
+import { uncover } from './side.js';
+import { togglePad, turnNote, setNotePlace } from './notepad.js';
 import { toast } from './ui.js';
 import { home } from './home.js';
 import { enter, grow, light, roll, together } from './motion.js';
@@ -8,6 +11,7 @@ import { learn } from './learn.js';
 import { practice } from './practice.js';
 import { papers } from './papers.js';
 import { sheet } from './sheet.js';
+import { filterMenu } from './filter.js';
 
 const VIEWS = { home: ['Home', home, 'home'], learn: ['Learn', learn, 'learn'], practice: ['Practice', practice, 'practice'], papers: ['Past papers', papers, 'papers'], sheet: ['Cram sheet', sheet, 'sheet'] };
 const main = $('#main'), mac = /Mac|iP/.test(navigator.platform);
@@ -25,17 +29,21 @@ paintTheme();
 const marker = h('span.nav-mark'), tabMark = h('span.nav-mark'), links = Object.entries(VIEWS).map(([k, [name]]) => h('a', { href: '#/' + k, 'data-view': k }, name));
 $('#top').append(h('div.bar',
   h('a.brand', { href: '#/home' }, h('b', course.code), h('span', course.exam)),
-  h('nav.nav', { 'aria-label': 'Pages' }, marker, links),
+  h('nav.nav', { 'aria-label': 'Pages' }, marker, links), filterMenu(),
   h('button.search-btn', { 'aria-label': 'Search', 'aria-keyshortcuts': mac ? 'Meta+K' : 'Control+K', onclick: () => finder() }, icon('search', 18), h('span', 'Search'), h('kbd', { 'aria-hidden': 'true', 'data-keys': mac ? '⌘K' : 'Ctrl K' })),
   themeBtn));
 // always at the bottom right: floating on a computer, the last button of the tab bar on a phone
 if (ai.mode !== 'off') $('#tabbar').after(h('button.btn.ask-btn', { 'data-ai-toggle': '', 'aria-expanded': 'false', 'aria-controls': 'ai', onclick: toggleAI }, icon('spark', 20), h('span', 'Ask AI')));
+// the notes are a tab at the edge, where their panel comes from. The button is wider than what is seen of it, so a finger hits it
+$('#tabbar').after(h('button.pad-btn', { 'data-notes-toggle': '', 'aria-label': 'Notes', 'aria-expanded': 'false', 'aria-controls': 'pad', title: 'Notes', onclick: togglePad }, h('span.pad-tab', icon('pen', 18), h('span.pad-word', 'Notes'))));
 // progress, under the menu on the home page: each chapter is as wide as its past-paper marks and fills up as you learn it
 const count = list => totalMarks ? [learnedMarks(list), list.reduce((sum, t) => sum + marksOf.get(t.id), 0)] : [list.filter(t => isLearned(t.id)).length, list.length];
 const unit = totalMarks ? 'marks' : 'topics', soFarNumber = h('b'), soFarRest = h('span'), soFar = h('span.progress-n', soFarNumber, soFarRest);
 const bars = chapters.filter(c => count(c.topics)[1] > 0).map(c => ({ c, el: h('a', { style: `--share:${count(c.topics)[1]};--got:0` }, h('span', h('span'))) }));
 function paintProgress() {
-  for (const { c, el } of bars) { const [got, all] = count(c.topics), text = `${c.title}: ${number(round(got))} of ${number(round(all))} ${unit}`; el.href = '#/learn/' + (c.topics.find(t => !isLearned(t.id)) || c.topics[0]).id; el.style.setProperty('--got', got / all); el.title = text; el.setAttribute('aria-label', text); }
+  // a chapter leads to its next topic inside the filter. A chapter without one leads to its first topic
+  const next = list => list.find(t => within(t.id) && !isLearned(t.id)) || list.find(t => within(t.id)) || list.find(t => !isLearned(t.id)) || list[0];
+  for (const { c, el } of bars) { const [got, all] = count(c.topics), text = `${c.title}: ${number(round(got))} of ${number(round(all))} ${unit}`; el.href = '#/learn/' + next(c.topics).id; el.style.setProperty('--got', got / all); el.title = text; el.setAttribute('aria-label', text); }
   const [got, all] = count(topics); roll(soFarNumber, number(round(got))); soFarRest.textContent = ` of ${number(round(all))} ${unit}`;
 }
 $('#top').append(h('div.progress', { role: 'group', 'aria-label': 'What you have learned' }, h('div.progress-bars', bars.map(b => b.el)), soFar)); paintProgress();
@@ -60,27 +68,40 @@ function route(first) {
   if (!first) $$('dialog[open]').forEach(d => d.close());                 // a box that was left open belongs to the page before
   // The same page with something else on it: the page changes itself, so what stays on screen can move. 'top' means it reads from the top again.
   const kept = !first && current?.name === view && current.update?.(parts);
-  if (kept) { document.title = `${current.title}, ${course.code} ${course.exam}`; if (kept === 'top') land(); place = null; return; }
-  if (!first && !roomy()) closeAI();                                       // before the new page is built: a paper switches the rest of the site off itself
+  if (kept) { document.title = `${current.title}, ${course.code} ${course.exam}`; if (kept === 'top') land(); else if (place !== null) rise(place); place = null; turnNote(); return; }
+  if (!first) uncover();                                                   // before the new page is built: a paper switches the rest of the site off itself
   current?.leave?.();
   $$('[data-view]').forEach(a => (a.dataset.view === view ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'))); moveMark();
+  if (!current && main.firstChild) enter(main);          // the page takes the place of “Loading your progress”
   main.className = 'view-' + view; document.documentElement.dataset.page = view; main.replaceChildren();
   current = Object.assign(VIEWS[view][1](main, parts) || {}, { name: view }); current.title ||= VIEWS[view][0];
-  document.title = `${current.title}, ${course.code} ${course.exam}`;
+  document.title = `${current.title}, ${course.code} ${course.exam}`; turnNote();
   if (first) { if (place) scrollTo(0, place); place = null; requestAnimationFrame(() => requestAnimationFrame(() => { document.documentElement.dataset.ready = ''; })); } else { land(); enter(main, { y: 8 }); }
 }
-function land() { scrollTo(0, place || 0); place = null; main.focus({ preventScroll: true }); if (!roomy()) closeAI(); }
+function land() { rise(place || 0); place = null; main.focus({ preventScroll: true }); uncover(); }
+/** Goes to a place on the new page and stays there. A phone may still be coasting from the last flick and carry the page on, and on a page that was zoomed with two fingers, scrollTo() moves the page but not the part of it that is seen. So it looks again for a moment, until the student touches something. */
+let rising = 0;
+function rise(y) {
+  const mine = ++rising, until = performance.now() + 600, stop = () => { rising++; }, seen = window.visualViewport, off = () => !y && seen && (seen.offsetTop > 1 || seen.offsetLeft > 1);
+  const set = () => { scrollTo(0, y); if (off()) main.scrollIntoView({ block: 'start', inline: 'start', behavior: 'instant' }); };          // the second one moves what is seen, too
+  set(); if (!touch()) return; const types = ['touchstart', 'wheel', 'keydown', 'mousedown'], how = { passive: true, capture: true }; for (const type of types) addEventListener(type, stop, how);
+  const look = () => { if (mine !== rising || performance.now() > until) { for (const type of types) removeEventListener(type, stop, how); return; } if (Math.abs(scrollY - Math.min(y, document.documentElement.scrollHeight - innerHeight)) > 1 || off()) set(); requestAnimationFrame(look); }; requestAnimationFrame(look);
+}
 addEventListener('hashchange', () => route());
-addEventListener('unsaved', () => toast('This browser can’t save your progress any more: its storage for this site is full or switched off. Delete some old AI chats.'));
+addEventListener('unsaved', () => toast('This browser can’t save your progress any more: its storage for this site is full or switched off. ' + (ai.mode === 'off' ? 'Make room in this browser, or close the private window and use a normal one.' : 'Delete some old AI chats, or close the private window and use a normal one.')));
 addEventListener('progress', () => { paintProgress(); current?.progress?.(); });
+addEventListener('narrow', () => { paintProgress(); current?.narrow?.(); });                    // the filter of filter.js
 
 // On paper a text box can't scroll, so what was written in it is printed as text
 addEventListener('beforeprint', () => $$('main textarea').forEach(t => { if (t.value.trim()) t.after(h('div.written', { dir: 'auto' }, t.value)); }));
 addEventListener('afterprint', () => $$('main .written').forEach(el => el.remove()));
 
+setNotePlace(() => current?.note || { key: 'general', title: 'General notes' });
+
 setPage(() => {
   let text = current?.context?.();
   if (!text) text = $$('section, article, h1, h2, li, p', main).filter(el => { const r = el.getBoundingClientRect(); return r.height && r.bottom > 0 && r.top < innerHeight && !$('section, article', el); }).map(el => el.innerText).join('\n');
+  if (narrowed()) text = `Filter on the site: ${narrowed().label}. ${narrowed().note}\n\n${text || ''}`;
   return { page: current?.title || '', context: String(text || '').replace(/\n{3,}/g, '\n\n').slice(0, 12000) };
 });
 
@@ -89,7 +110,7 @@ const simple = s => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[‐-–]
 function find(q) {
   index ||= ordered.map(t => ({ t, title: simple(t.title), terms: simple((t.terms || []).map(x => plain(x[0])).join(' | ')), all: simple(plain(`${t.sum} ${t.keys.join(' ')} ${t.body}`)) }));
   const words = simple(q).split(/\s+/).filter(Boolean);
-  return index.map(x => ({ t: x.t, score: words.reduce((s, w) => { const v = x.title.startsWith(w) ? 9 : x.title.includes(w) ? 7 : x.terms.includes(w) ? 5 : x.all.includes(w) ? 1 : -99; return s + v; }, 0) })).filter(x => x.score > 0).sort((a, b) => b.score - a.score).slice(0, 7).map(x => x.t);
+  return index.map(x => ({ t: x.t, score: words.reduce((s, w) => { const v = x.title.startsWith(w) ? 9 : x.title.includes(w) ? 7 : x.terms.includes(w) ? 5 : x.all.includes(w) ? 1 : -99; return s + v; }, 0) })).filter(x => x.score > 0).sort((a, b) => within(b.t.id) - within(a.t.id) || b.score - a.score).slice(0, 7).map(x => x.t);          // what the filter shows comes first, the rest says so
 }
 function finder() {
   if ($('dialog.finder[open]')) return;
@@ -97,10 +118,10 @@ function finder() {
   const box = h('dialog.box.finder', { 'aria-label': 'Search', onclick: e => { if (e.target === box) box.close(); }, onclose: () => setTimeout(() => box.remove(), 260) }, h('div.finder-top', icon('search'), input), list);
   let at = 0, rows = [];
   const paint = () => {
-    const q = input.value.trim(), must = ordered.filter(t => t.level === 'must'), hits = q ? find(q) : (must.length ? must : ordered).slice(0, 7);
-    rows = hits.map(t => ({ run: () => go('learn/' + t.id), el: turn(h('li', { role: 'option' }, h('span', t.title, h('small', chapterOf(t).title)), h('em', LEVELS[t.level])), t.title) }));
+    const q = input.value.trim(), must = ordered.filter(t => (narrowed() ? within(t.id) : t.level === 'must')), hits = q ? find(q) : (must.length ? must : ordered).slice(0, 7);
+    rows = hits.map(t => ({ run: () => go('learn/' + t.id), el: turn(h('li', { role: 'option' }, h('span', t.title, h('small', chapterOf(t).title)), h('em', within(t.id) ? LEVELS[t.level] : `Not in “${narrowed().label}”`)), t.title) }));
     if (q && ai.on) rows.push({ run: () => askPlain(q), el: h('li.ask', { role: 'option' }, icon('spark', 18), h('span', 'Ask AI: ', h('bdi', q))) });
-    rows.forEach((r, i) => { r.el.id = `found-${i}`; r.el.addEventListener('click', () => pick(i)); r.el.addEventListener('pointermove', () => { if (at !== i) mark(i); }); });
+    rows.forEach((r, i) => { r.el.id = `found-${i}`; r.el.addEventListener('click', () => pick(i)); for (const type of ['pointerover', 'pointermove']) r.el.addEventListener(type, e => { if (at !== i && moved(e)) mark(i); }); });
     list.replaceChildren(...(rows.length ? rows.map(r => r.el) : [h('li.none', 'Nothing matches. Try another word.')])); mark(0);
   };
   const mark = i => { at = i; rows.forEach((r, k) => r.el.setAttribute('aria-selected', String(k === i))); light(list, rows[i]?.el); rows[i]?.el.scrollIntoView({ block: 'nearest' }); rows[i] ? input.setAttribute('aria-activedescendant', `found-${i}`) : input.removeAttribute('aria-activedescendant'); };
@@ -111,7 +132,7 @@ function finder() {
 }
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); finder(); return; }
-  if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea, [role=listbox], dialog, .ai')) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea, [role=listbox], dialog, .ai, .pad')) return;
   if (e.key === '/') { e.preventDefault(); finder(); return; }
   current?.key?.(e);
 });

@@ -11,11 +11,11 @@ Kinds of check:
   light   the one light of a list glides to another row
   stay    it does not move at all, although something beside it changes
   same    the element is still the same one afterwards (a rebuilt element can never animate from its old state)
+A movement needs three steps between its start and its end. A slow computer, such as those of GitHub, draws only two or three pictures in that time: then it needs one in each of them. A jump has none, on any computer.
 Controls that this course does not have are listed as not checked, and so is the AI when it is off. Exits with 1 when something jumps.
 """
 import asyncio, sys
-from playwright.async_api import async_playwright
-import stand_in
+sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
 BASE = (sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8787/').rstrip('/') + '/'
 REC = r"""
@@ -25,41 +25,55 @@ window.__rec = (selectors, ms) => {
   const look = s => { const e = find(s); if (!e || !e.isConnected) return null; if (!first[s]) first[s] = e;
     const r = e.getBoundingClientRect(); let o = 1; for (let n = e; n && n.nodeType === 1; n = n.parentElement) { const c = getComputedStyle(n); o *= c.visibility === 'hidden' && n === e ? 0 : Number(c.opacity); }
     const c = getComputedStyle(e), m = new DOMMatrix(c.transform); return { x: r.x, y: r.y, w: r.width, h: r.height, o: r.width && r.height ? o : 0, turn: Math.round(Math.atan2(m.b, m.a) * 57.3), color: c.color + c.backgroundColor, same: e === first[s], light: new DOMMatrix(getComputedStyle(e, '::after').transform).f }; };
-  return new Promise(done => { const step = () => { frames.push(Object.fromEntries(selectors.map(s => [s, look(s)]))); window.__vt ||= document.getAnimations().some(a => a.effect?.pseudoElement?.startsWith('::view-transition')); performance.now() - t0 < ms ? requestAnimationFrame(step) : done(frames); }; step(); });
+  const sample = () => { const t = performance.now(); frames.push(Object.fromEntries(selectors.map(s => { const it = look(s); if (it) it.t = t; return [s, it]; }).concat([['t', t]]))); };
+  if (ms) window.__sample = sample;
+  return new Promise(done => { const step = () => { sample(); window.__vt ||= document.getAnimations().some(a => a.effect?.pseudoElement?.startsWith('::view-transition')); performance.now() - t0 < ms ? requestAnimationFrame(step) : done(frames); }; step(); });
 };"""
 
 def between(values, least):
-    """How many frames were clearly between the first and the last value. None when nothing changed."""
-    a, b = values[0], values[-1]
-    if abs(b - a) < least: return None
-    low, high = min(a, b), max(a, b); edge = (high - low) * .04
-    return len({round(v, 1) for v in values if low + edge < v < high - edge})
+    """How many frames were clearly between the first and the last value, or a little beyond the end: a switch goes too far and comes back. None when nothing changed."""
+    a, b = values[0], values[-1]; way = abs(b - a)
+    if way < least: return None
+    # A switch can go too far and come back, but we must see it on its way there.
+    if not any(min(a, b) + way * .04 < v < max(a, b) - way * .04 for v in values): return 0
+    return len({round(v, 1) for v in values if min(a, b) - way * .3 < v < max(a, b) + way * .3 and abs(v - a) > way * .04 and abs(v - b) > way * .04})
+
+def needed(most, times, values):
+    """How many steps there must be: all that could be seen in the 100 ms after it began (the shortest movement takes 130), and at least one."""
+    start = next((times[i - 1] for i in range(1, len(values)) if values[i] != values[0]), times[0])
+    if times[-1] < start + 100: return most
+    drawn = [t for t in times if start < t <= start + 100]
+    return max(1, min(most, len(drawn) - 1))
 
 def judge(kind, frames, sel, before):
     seen = [f[sel] for f in frames]; got = [s for s in seen if s]
     if not got: return False, 'was never on screen'
     if kind == 'same': return got[-1]['same'], 'was rebuilt'
-    if kind == 'light': n = between([s['light'] for s in got], 8); return bool(n) and n >= 3, 'did not follow the pointer' if n is None else f'jumped ({n} steps)'
+    times = [s['t'] for s in got]
+    if kind == 'light': way = [s['light'] for s in got]; n = between(way, 8); return bool(n) and n >= needed(3, times, way), 'did not follow the pointer' if n is None else f'jumped ({n} steps)'
     if kind == 'stay': far = max(abs(got[-1][k] - (before.get(sel) or got[0])[k]) for k in 'xyw'); return far <= 2, f'was pushed or resized by {far:.0f} px'
     if kind in ('color', 'turn'):
-        if kind == 'turn': n = len({s['turn'] for s in got}) - 2; return n >= 2, f'{max(n, 0)} steps'
+        if kind == 'turn': way = [s['turn'] for s in got]; n = between(way, 1) or 0; return n >= needed(2, times, way), f'{n} steps'
         n = len({s['color'] for s in got}) - 2; return n >= 1, f'{max(n, 0)} steps'
     if kind == 'glide':
         got = [s for s in got if s['w'] or s['h']]; start = before.get(sel)   # while it is display: none it has no place
         if not got: return False, 'was never on screen'
         if not start or not (start['w'] or start['h']): start = got[0]
-        best = [between([start[k]] + [s[k] for s in got], 4) for k in 'xywh']; best = [b for b in best if b is not None]
-        return bool(best) and max(best) >= 3, 'did not move at all' if not best else f'jumped ({max(best)} steps)'
+        ways = [[start[k]] + [s[k] for s in got] for k in 'xywh']; times = [got[0]['t'] - 1] + [s['t'] for s in got]; best = [(between(way, 4), needed(3, times, way)) for way in ways]; best = [b for b in best if b[0] is not None]
+        return any(n >= need for n, need in best), 'did not move at all' if not best else f'jumped ({max(best)[0]} steps)'
     if kind == 'enter':
-        n = len({round(s['o'], 2) for s in got if .02 < s['o'] < .98}) + len({round(s['h']) for s in got}) - 1; return n >= 3 and got[-1]['o'] > .9, 'popped in'
+        faint = len({round(s['o'], 2) for s in got if .02 < s['o'] < .98}); need = needed(3, [f['t'] for f in frames], [(s['o'], s['h']) if s else None for s in seen])
+        n = faint + (between([s['h'] for s in got], 4) or 0); return n >= need and got[-1]['o'] > .9, 'popped in'
     if kind == 'leave':
-        n = len({round(s['o'], 2) for s in got if .02 < s['o'] < .98}); return n >= 2 and (not seen[-1] or seen[-1]['o'] < .05), 'vanished at once' if n < 2 else 'is still there'
+        n = len({round(s['o'], 2) for s in got if .02 < s['o'] < .98}); need = needed(2, [f['t'] for f in frames], [s and s['o'] for s in seen]); return n >= need and (not seen[-1] or seen[-1]['o'] < .05), 'vanished at once' if n < need else 'is still there'
 
 async def main():
+    from playwright.async_api import async_playwright
+    import stand_in
     async with async_playwright() as pw:
         browser = await pw.chromium.launch(); results, skipped = [], []
         async def group(run, width=1280, b=None):
-            c = await (b or browser).new_context(viewport={'width': width, 'height': 860}, has_touch=width < 700); c.set_default_timeout(6000); await stand_in.ai(c)
+            c = await (b or browser).new_context(service_workers='block', viewport={'width': width, 'height': 860}, has_touch=width < 700); c.set_default_timeout(6000); await stand_in.ai(c)
             p = await c.new_page(); await p.add_init_script(REC); p.on('pageerror', lambda e: results.append((False, 'page error', str(e)[:150])))
             async def open_(hash_): await p.goto(BASE + '#/' + hash_); await stand_in.until(p, "document.querySelector('#main')?.childElementCount > 0 && document.documentElement.dataset.ai"); await p.wait_for_timeout(450)
             async def check(name, action, *watch, ms=520):
@@ -67,9 +81,10 @@ async def main():
                 if isinstance(action, str) and not await p.locator(action).filter(visible=True).count(): skipped.append(name); return
                 sels = [s for _, s in watch]
                 try:
-                    before = (await p.evaluate('s => __rec(s, 0)', sels))[0]; rec = asyncio.create_task(p.evaluate('([s, ms]) => __rec(s, ms)', [sels, ms])); await asyncio.sleep(.03)
+                    before = (await p.evaluate('s => __rec(s, 0)', sels))[0]; rec = asyncio.create_task(p.evaluate('([s, ms]) => __rec(s, ms)', [sels, ms])); await asyncio.sleep(.05)
                     # clicked in the page, so the time Playwright takes is not measured
-                    if isinstance(action, str): await p.evaluate("s => { const all = [...document.querySelectorAll(s)]; (all.find(e => e.getClientRects().length) || all[0]).click(); }", action)
+                    # Some selectors, such as .option.correct, only match after the click. Catch their starting colour too.
+                    if isinstance(action, str): await p.evaluate("s => { const all = [...document.querySelectorAll(s)]; (all.find(e => e.getClientRects().length) || all[0]).click(); __sample(); }", action)
                     else: await action()
                     frames = await rec
                     for kind, sel in watch: ok, why = judge(kind, frames, sel, before); results.append((ok, f'{name}: {kind} {sel}', '' if ok else why))
@@ -108,6 +123,16 @@ async def main():
             TICK = await p.evaluate("document.querySelector('.topics li:has(.marks) .tickbox') ? '.topics li:has(.marks) .tickbox' : '.topics .tickbox'")   # one that counts: a topic without marks doesn't move the bar
             await check('tick a topic', TICK, ('glide', '.progress a > span > span'), ('same', '.topics li'), ('same', '.home-go .btn'), ('same', '.strip-said b'))
             await over(p, check, 'pointer goes down the topics on the home page', '.topics', 'li')
+            if await p.locator('.filter').count():
+                both = await p.evaluate("""async () => { const { named } = await import(document.querySelector('script[type=importmap]') ? 'app/data.js' : './app/data.js'), into = named.at(-1).topics, rows = [...document.querySelectorAll('.topics li')], id = li => li.querySelector('a').getAttribute('href').split('/').pop(), stay = r => Object.hasOwn(into, id(r));
+                    const pairs = rows.flatMap((r, i) => (!stay(r) && rows.slice(i + 1).find(stay) ? [[r, rows.slice(i + 1).find(stay)]] : [])), [goes, stays] = pairs[0] || []; if (goes) { goes.dataset.is = 'goes'; stays.dataset.is = 'stays'; } return !!goes; }""")
+                async def pick(name, which, *watch):                       # the last choice shows the fewest topics, the first one all
+                    await p.evaluate("document.querySelector('.filter .select-btn').click()"); await p.wait_for_timeout(300); await check(name, f'.filter [role=option]:{which}-child', ('same', '.filter'), ('stay', '.filter'), ('stay', '.search-btn'), *watch)
+                await check('the filter opens', '.filter .select-btn', ('enter', '.filter .menu'), ('turn', '.filter .i-chev')); await check('the filter closes', '.filter .select-btn', ('leave', '.filter .menu'))
+                await pick('filter the topics', 'last', ('color', '.filter .select-btn'), ('leave', '.filter .menu'), *([('leave', '[data-is=goes]'), ('glide', '[data-is=stays]'), ('same', '[data-is=stays]')] if both else [])); await pick('all topics again', 'first', *([('enter', '[data-is=goes]'), ('glide', '[data-is=stays]')] if both else []))
+                for v, new, old in (('learn', '.prevnext', '.topic'), ('practice', '.practice-body > *', 'main > .segmented'), ('sheet', '.sheet', 'main > h1'), ('papers', '.papers-body section > .tablewrap', 'main > h1')): await go(v); await pick(f'filter on {v}', 'last', ('enter', new), ('same', old)); await pick(f'no filter on {v}', 'first', ('enter', new), ('same', old))
+                await go('home')
+            else: skipped.append('the filter (the instructor named nothing)')
             await check('home to learn', '.nav a[data-view=learn]', ('glide', '.nav-mark'), ('glide', '.top'), ('enter', '.topic'))
             await check('next topic', '.prevnext .next', ('same', '.side .toc'), ('enter', '.topic'))
             await over(p, check, 'pointer goes down the topic list', '.side .toc', '.toc-ch > .dis-btn, .toc-ch.open li')
@@ -146,9 +171,9 @@ async def main():
             await check('search opens', '.search-btn', ('enter', 'dialog.finder'))
             if await p.locator('.finder li').count() > 2: await check('arrow keys in the search', lambda: p.keyboard.press('ArrowDown'), ('light', '.finder ul')); await over(p, check, 'pointer goes down the results', '.finder ul', 'li'); await check('fewer results in the search', lambda: p.keyboard.type('zzz'), ('glide', '.finder ul')); await p.fill('.finder input', ''); await p.wait_for_timeout(300)          # with words in it, the first Escape only empties the field
             await check('search closes', lambda: p.keyboard.press('Escape'), ('leave', 'dialog.finder'))
-            await go('papers'); paper = await p.locator('.paper .btn').count()
+            await go('papers'); paper = await p.locator('.paper .btn[href$=timed]').count()
             if paper:
-                await p.evaluate("location.hash = document.querySelector('.paper .btn').getAttribute('href')"); await p.wait_for_timeout(400)
+                await p.evaluate("location.hash = document.querySelector('.paper .btn[href$=timed]').getAttribute('href')"); await p.wait_for_timeout(400)
                 await check('start the clock', '.btn.big', ('enter', '.exam-bar')); await check('confirm opens', '.exam-bar .btn', ('enter', 'dialog.box')); await check('confirm closes', 'dialog .btn.ghost', ('leave', 'dialog.box'))
                 await p.evaluate("document.querySelector('.exam-bar .btn').click()"); await p.wait_for_timeout(350); await check('hand it in', 'dialog .btn:not(.ghost)', ('enter', '.result'))
         async def desk(p, go, check):
@@ -163,6 +188,14 @@ async def main():
             if not await p.locator('.segmented [data-value=originals]').count(): return
             await p.evaluate("document.querySelector('.segmented [data-value=originals]').click()"); await p.wait_for_timeout(350); await p.evaluate("document.querySelector('.paper.real .btn').click()"); await p.wait_for_timeout(500); await p.evaluate("document.querySelector('.desk-tools [data-value=pen]').click()"); await p.wait_for_timeout(300)
             await check('colours open on a phone', '.dot-btn', ('enter', '.desk-opts')); await check('another colour', '.desk-opts .dot:nth-child(2)', ('same', '.desk-opts .dot')); await check('colours close on a phone', '.dot-btn', ('leave', '.desk-opts')); await check('answers open on a phone', '.answers-btn', ('glide', '.desk-answers'))
+        async def notes(p, go, check):
+            await go('learn'); opens = '[data-notes-toggle]:not(.ai *)'
+            if not await p.locator(f'{opens}:visible').count(): skipped.append('the notes (switched off on this site)'); return
+            await p.evaluate("for (const b of document.querySelectorAll('[data-notes-toggle]')) if (b.getClientRects().length && !b.closest('.ai')) b.dataset.is = 'notes'"); opens = '[data-is=notes]'
+            await check('the notes open', opens, ('glide', '.pad'), *([('glide', '.topic')] if p.viewport_size['width'] > 760 else [('enter', '#scrim')]), ('stay', '.top')); await p.wait_for_timeout(300)
+            await check('from typing to the pen', '.pad-tools [data-value=pen]', ('glide', '.pad-tools .segmented .pill'), ('same', '.pad-paper'), ('stay', '.pad-tools .segmented'))
+            await check('another colour of the pen', '.pad .dot:nth-child(2)', ('same', '.pad-paper'), ('stay', '.pad-tools')); await check('back to typing', '.pad-tools [data-value=type]', ('glide', '.pad-tools .segmented .pill'), ('same', '.pad-paper'))
+            await check('the notes close', '.pad-head .icon-btn', ('glide', '.pad'), *([('glide', '.topic')] if p.viewport_size['width'] > 760 else []), ('stay', '.top'))
         async def ai(p, go, check):
             await go('learn')
             if await p.evaluate("document.documentElement.dataset.ai") != 'on': skipped.append('the AI (this site has none)'); return
@@ -183,7 +216,7 @@ async def main():
             await go('home'); await check('phone tab bar', '.tabbar a[data-view=learn]', ('glide', '.tabbar .nav-mark'), ('enter', '.topic'))
             await check('phone topic list', '.toc-mobile > .dis-btn', ('glide', '.toc-mobile > .dis-body'), ('turn', '.toc-mobile > .dis-btn .i-chev'))
 
-        groups = [group(tabs), group(pages), group(questions), group(boxes), group(ai), group(phone, 390), group(desk), group(desk_phone, 390)]
+        groups = [group(tabs), group(pages), group(questions), group(boxes), group(ai), group(phone, 390), group(desk), group(desk_phone, 390), group(notes), group(notes, 390)]
         for i in range(0, len(groups), 3): await asyncio.gather(*groups[i:i + 3])      # three at a time, so frames are not lost
         for name in ('webkit', 'firefox'):                                  # Safari and Firefox close things in their own way
             try: other = await getattr(pw, name).launch()
@@ -198,4 +231,4 @@ async def main():
         if skipped: print('Not on this site, so not checked: ' + ', '.join(skipped))
         print(f'{len(results) - len(bad)} of {len(results)} movements are smooth.'); sys.exit(1 if bad else 0)
 
-asyncio.run(main())
+if __name__ == '__main__': asyncio.run(main())

@@ -2,7 +2,7 @@
 //   fix    must be changed before the site is handed over (node build.mjs --strict and npm test stop on them)
 //   note   look at it and decide
 // The reasons, with good and bad examples, are in references/writing.md of the skill.
-import { BLANK, answersOf, nearly, raised } from './public/app/check.js';
+import { BLANK, answersOf, nearly, raised, identity } from './public/app/check.js';
 import { way } from './public/app/kit.js';
 
 const IN = '((?:(?!</?span)[\\s\\S])*)', FRAC = new RegExp(`<span class="frac"><span>${IN}</span><span>${IN}</span></span>`, 'g'), SLOT = new RegExp(`<span class="slot">${IN}</span>`, 'g');
@@ -52,7 +52,27 @@ const FILLER = /\b(it is important to (note|remember|understand)|it'?s worth not
 const PLACEHOLDER = /\b(lorem ipsum|insert (here|example)|your (text|answer) here)\b|\[\.\.\.\]|^\W*placeholder\W*$/i, TODO = /\b(TODO|TBD|FIXME)\b/;          // "a todo list" and "the placeholder attribute" are fine
 const LAZY_HOOK = /^\s*(just |always |simply )?(remember (this|that|the|to|it)|memori[sz]e|practi[sc]e|review|study|keep in mind|don'?t forget|think of (this|it) as important)/i;
 const LAZY_WHY = /^\s*(correct\b|this is (the )?(right|correct)|the (correct |right )?answer is|because it is|by definition\.?$|see (the )?slides?|as stated|it is (true|false|correct))/i;
-const CLASSES = new Set('frac formula steps note trap slot tablewrap code codehead copy t-k t-s t-c t-n first-steps'.split(' '));
+/** What nobody can know about the coming exam or its marking. A study site only says what can be proven. */
+const GUESS = /\b(often|usually|always|frequently|typically|commonly|sometimes)\s+(asked(?! questions)|half the marks|on the exam|in exams?|(worth|loses?|costs?|earns?) [^.]{0,24}\b(marks?|half)\b)|\b(is|are|costs?|loses?) (often|usually|probably) (half|asked|the (first|last|second) mark|on the exam)\b|\b(usually|normally|typically|probably) earns? (half|full|most|the)\b|\bfavou?rite (trick|question|topic)|\b(the )?(exams?|instructors?|professors?|markers?) (likes?|loves?|always|often|usually|will)\b|\bwill (probably |surely |certainly )?(be asked|come up|be on the exam)|\b(guaranteed|sure|certain|bound) to (appear|come up|be asked|be on (the|your|this) (exam|final|midterm|paper|test))\b|\blikely to (be asked|(appear|come up|be) (on|in) (the|your|this) (exam|final|midterm|paper|test))\b|\bearns? full marks\b|\bhalf a mark each\b/i;
+/** The same in a sentence about an exam: "often tested" can also be said of an operating system. And in Arabic, French, Spanish and German. */
+const EXAM = /\b(exams?|papers?|finals?|midterms?|quiz(zes)?|instructor|professor|marks?|questions?)\b/i, GUESS_THERE = /\b(often|usually|always|frequently|typically|commonly) tested\b/i;
+const GUESS_ELSEWHERE = /(غالبا|عادة|دائما|كثيرا)[^.؟!]{0,40}(يسال|تسال|سؤال|الاختبار|الامتحان|اختبار|امتحان)|(يسال|ياتي|يتكرر)[^.؟!]{0,30}(غالبا|عادة|دائما|كثيرا)|(souvent|toujours|généralement) (demandée?s?|posée?s?)|(siempre|a menudo|normalmente) se pregunta|suele preguntarse|(oft|meistens|immer|häufig) (gefragt|geprüft|in der (Klausur|Prüfung))/i;
+const GUESS_WITH_EXAM = /(revient|tombe) (souvent|toujours)|(siempre|a menudo|normalmente) (sale|cae)|suele (salir|caer)/i, EXAM_ELSEWHERE = /\b(examen|partiel|contrôle|parcial|prueba)\b/i;
+/** "Nothing is guaranteed to come up" is the opposite of a claim. */
+const DENIED = /\b(nothing|nobody|no one|none|not|never|cannot|no|isn['’]t|aren['’]t|won['’]t|can['’]t|don['’]t|doesn['’]t)\b/i;
+/** The sentence says where it comes from: a certain paper, or something the instructor wrote or said. That is no guess, but worth a second look. */
+const SOURCE = /\b(19|20)\d\d\b|\b(email|e-mail|message|syllabus|announced|confirmed|told|wrote|said|printed|slides? \d+)\b/i;
+const unmarkedArabic = s => s.replace(/[\u0640\u064B-\u065F\u0670]/g, '').replace(/[أإآ]/g, 'ا');
+/** What a text claims about the exam without proof: { words, source }. source: it names one, so it is only pointed out. */
+export function claim(s) {
+  let sourced = null;
+  for (const sentence of s.split(/(?<=[.!?؟])\s+|\n/)) {
+    const m = sentence.match(GUESS) || (EXAM.test(sentence) && sentence.match(GUESS_THERE)) || unmarkedArabic(sentence).match(GUESS_ELSEWHERE) || (EXAM_ELSEWHERE.test(sentence) && sentence.match(GUESS_WITH_EXAM));
+    if (!m || DENIED.test(sentence.slice(0, m.index))) continue; const found = { words: m[0].trim(), source: SOURCE.test(sentence) }; if (!found.source) return found; sourced ||= found;          // one with a source doesn't excuse the next one
+  }
+  return sourced;
+}
+const CLASSES = new Set('frac formula steps note trap slot tablewrap fit code codehead copy t-k t-s t-c t-n first-steps'.split(' '));
 
 /** Pictures that need one country, one job or an old habit. A student somewhere else has to learn the trick before it helps. */
 const LOCAL = /\b(door ?mat|recep?tionist|butler|bouncer|doorman|mail ?man|post ?man|post office|staff uniform|relay race|baseball|cricket|touchdown|home run|thanksgiving|halloween|christmas|santa|pub|casino|poker|toll booth|food truck|speed dial|phone (box|book)|trolley|milkman|sunday|papa)s?\b/i;
@@ -68,7 +88,7 @@ function retold(t) { const h = stem(t.hook), rest = new Set(stem([t.title, t.sum
 
 export function quality({ course, topics, questions, exams, drills, originals = [], lists = [], comparisons = [], knowledge = [], random }) {
   const fix = [], note = []; const must = (at, what) => fix.push(`${at}: ${what}`), look = (at, what) => note.push(`${at}: ${what}`);
-  if (exams.length && !originals.length) look('originals.js', 'is empty. If the past papers came as PDF, scans or photos, students can also write on the real pages: see “The real papers” in content-format.md. Ask the user first');
+  if (exams.length && !originals.length) look('originals.js', 'is empty. If the past papers came as PDF, scans or photos, students can also write on the real pages: see “originals.js: the real papers” in content-format.md. Ask the user first');
   /** Rules for every piece of text. original = copied from a past paper, so its wording stays as it is. */
   function text(at, s, { original = false } = {}) {
     if (!s) return; const t = bare(s), noSvg = String(s).replace(/<svg[\s\S]*?<\/svg>/g, ' ').replace(/<div class="code"[\s\S]*?<\/pre><\/div>/g, ' ');
@@ -90,16 +110,24 @@ export function quality({ course, topics, questions, exams, drills, originals = 
     }
     if (/\d\s-\s\d/.test(t)) must(at, 'writes minus as a hyphen between numbers. Use − (or an en dash without spaces for a range, 3–5). If it is code, put it in <code>');
     for (const w of wrongSums(s)) must(at, `the calculation is wrong: ${w}`);
+    longTables(at, s);
     if (original) return;
     if (/—/.test(t)) must(at, 'has an em dash. Use a full stop, a comma or brackets');
+    const guess = claim(t); if (guess) (guess.source ? look : must)(at, guess.source ? `says something about the exam: "${guess.words}". It names a source, so it may stay if that source really says it` : `claims something about the exam that nobody can prove: "${guess.words}". Say what a paper or the instructor really shows, such as "asked on the 2023 final", or leave it out`);
     const filler = t.match(FILLER); if (filler) must(at, `has filler: "${filler[0].trim()}". Say the thing itself`);
     for (const line of t.split('\n')) for (const sentence of line.split(/(?<=[.!?])\s+/)) if (words(sentence) > 34) look(at, `has a very long sentence (${words(sentence)} words): "${sentence.trim().slice(0, 60)}…"`);
   }
 
+  /** Rows that become cards on a phone. Many of them are a long way to scroll, above all in a question, where the student looks things up. */
+  function longTables(at, s) {
+    for (const [tab] of String(s).matchAll(/<table>[\s\S]*?<\/table>/g)) { const cols = (tab.match(/<th>/g) || []).length, rows = (tab.match(/<tr>/g) || []).length - 1; if (cols > 2 && rows > 6 && !/\{\{\d+\}\}/.test(tab)) look(at, `has a table of ${rows} rows and ${cols} columns that turns into ${rows} cards on a phone. Shorter words let it stay a table, or join columns until two are left: ['<b>C</b>, after A', '12']`); }
+  }
   for (const s of ['blurb', 'title']) for (const c of course.chapters) text(`chapter ${c.id} ${s}`, c[s]);
-  (course.ask || []).forEach((s, i) => text(`course.ask ${i + 1}`, s));
+  (course.ask || []).forEach((s, i) => text(`course.ask ${i + 1}`, s)); for (const g of course.named || []) text(`course.named ${g.id} note`, g.note);        // not its lines: those are the instructor's own words
   for (const e of exams) { text(`exam ${e.id} note`, e.note); for (const s of e.sections || []) for (const k of ['title', 'intro']) text(`exam ${e.id}, ${s.title}`, s[k], { original: true }); }
   if (!knowledge.length || (knowledge.length === 1 && knowledge[0] === 'sample.md')) must('knowledge/', 'has no course material, so the AI knows nothing beyond the topics. Add one file per slide deck, handout and paper'); else if (knowledge.includes('sample.md')) must('knowledge/sample.md', 'is from the template. Delete it');
+  if (course.papers?.length === 0 && course.similarity !== 'none') must('course.similarity', `is '${course.similarity}', but there is no past paper in course.papers. Write 'none', or the AI says that the papers are a guide to the exam`);
+  if (knowledge.length && !knowledge.includes('exam-format.md') && !knowledge.includes('sample.md')) look('knowledge/exam-format.md', 'is missing: what this semester\'s exam looks like, from the questions to the user. Kinds of questions, time, marks, what is covered and allowed, and what is not known. There is an example in content-format.md');
   if (topics.length < 10) look('topics', `only ${topics.length}. Most courses need 25 to 45`); const most = Math.max(50, course.chapters.length * 8); if (topics.length > most) look('topics', `${topics.length} is too many for one to three days (${most} would be plenty for ${course.chapters.length} chapters). Merge or drop some`);
   if (!course.ask || course.ask.length < 3) must('course.ask', 'needs three or four starter questions about this course');
   for (const c of course.chapters) { const n = topics.filter(t => t.ch === c.id).length; if (n > 14) look(`chapter ${c.id}`, `has ${n} topics. Split it`); if (!c.blurb) must(`chapter ${c.id}`, 'has no blurb'); }
@@ -124,14 +152,14 @@ export function quality({ course, topics, questions, exams, drills, originals = 
     if (same(t.hook) === same(t.sum) || (t.keys || []).some(k => same(k) === same(t.hook))) must(at, 'the hook repeats the sum or a key');
     if (hooks.has(same(t.hook))) must(at, `has the same hook as ${hooks.get(same(t.hook))}`); hooks.set(same(t.hook), at);
     if (!t.src) must(at, 'has no src. Say which slides or paper it comes from'); if (t.level !== 'extra' && !(t.terms || []).length) look(at, 'has no terms, so no flashcards');
-    if (/<mark>/.test(body + t.keys) && course.similarity === 'none') must(at, 'uses <mark>, but there are no past papers');
+    if (/<mark>/.test(body + t.keys) && (course.similarity === 'none' || course.papers?.length === 0)) must(at, 'uses <mark>, but there are no past papers');
     for (const pre of body.match(/<pre>[\s\S]*?<\/pre>/g) || []) for (const l of pre.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&').split('\n')) if (l.length > 33 && /\S\s+(\/\/|\/\*|# |-- )/.test(l)) look(at, `a phone cuts off the comment at the end of this line of code: "${l.trim().slice(0, 44)}…". Put it on the line above`);
     if (asked && !/<mark>/.test(body) && course.similarity !== 'none') look(at, 'was asked on a past paper, but nothing in its body is marked with <mark>');
     if (!t.drill && questions.filter(q => q.topic === t.id && q.type === 'calc').length && /class="formula/.test(body)) look(at, 'has a formula and calculation questions, but no drill');
     for (const tab of body.match(/<table[\s\S]*?<\/table>/g) || []) if ((tab.match(/<th>/g) || []).length > 2 && [...tab.matchAll(/<tr><td[^>]*>([\s\S]*?)<\/td>/g)].every(m => /^\d+\.?$/.test(bare(m[1]).trim()))) look(at, 'has a table whose first column is only step numbers. On a phone each row becomes a card with the title "1". Put the number and the step in one cell, so that two columns are left, or use steps()');
     for (const svg of body.match(/<svg[\s\S]*?<\/svg>/g) || []) { if (!/viewBox=/.test(svg) || !/aria-label=/.test(svg)) must(at, 'a figure needs viewBox and aria-label'); if (/(fill|stroke)="(?!none|var\(|url\(|currentColor|context-)[^"]+"/.test(svg) || /(fill|stroke):\s*(?!none|var\(|currentColor)[#a-z]/i.test(svg)) must(at, 'a figure has fixed colours, so it breaks in dark mode. Use var(--ink), var(--line), var(--pen)…'); }
   }
-  if (topics.length >= 10 && !topics.some(t => /<figure/.test(t.body))) look('topics', 'no figure() in the whole course. Two to six diagrams help: look for steps, a cycle, kinds, levels, a schedule or a curve (flow, cycle, tree, stairs, timeline, graph in ../app/draw.js)');
+  if (topics.length >= 10 && !topics.some(t => /<figure/.test(t.body))) look('topics', 'no figure() in the whole course. Two to six diagrams help: look for steps, a cycle, kinds, levels, a schedule or a curve (flow, cycle, tree, stairs, timeline, graph, network in ../app/draw.js)');
 
   const seen = new Map();
   for (const q of questions) {
@@ -142,7 +170,8 @@ export function quality({ course, topics, questions, exams, drills, originals = 
     if (q.type === 'fill' && !q.code) blanks(at, String(q.text), original);
     if (q.type === 'fill' && !q.code && /\n\s*(?:\d+[.)]|\p{L}[.)]\s|[^\n:[]{1,40}:\s*\[\[)/u.test(q.text)) must(at, "has line breaks in text that nobody sees: the lines run into each other. Write <br> between them, or add code: 'text' when it is code");
     if (/<svg/.test(q.q) && !/<figcaption>/.test(q.q)) must(at, 'has a picture without a caption. The AI and a screen reader cannot see the picture: write its facts in the caption (names, numbers, addresses), but not the answer');
-    if (seen.has(key)) must(at, `asks the same as ${seen.get(key)}`); seen.set(key, at);
+    const twin = seen.get(key), answer = JSON.stringify([q.answer, q.answers, q.parts?.map(p => p.answer)]), shows = identity(q); seen.set(key, { at, answer, shows, paper: q.paper });
+    if (twin && !(q.paper && twin.paper && q.paper !== twin.paper)) must(at, `asks the same as ${twin.at}`); else if (twin && twin.shows === shows && twin.answer !== answer) must(at, `is the same question as ${twin.at}, but has another answer`);
     if (q.why && (LAZY_WHY.test(bare(q.why)) && words(q.why) < 12 || words(q.why) < 3)) must(at, 'the why only says that it is right. Give the reason, or why the tempting answer is wrong');
     if (words(q.why) > 45) look(at, `the why has ${words(q.why)} words. One or two sentences`);
     if (q.type === 'calc') calc(at, q);
@@ -170,7 +199,7 @@ export function quality({ course, topics, questions, exams, drills, originals = 
     if (asks.has(same(c.q))) must(at, 'is there twice, or also in lists.js'); asks.set(same(c.q), 1);
   }
   if (topics.length >= 10 && !comparisons.length) look('comparisons.js', 'is empty. Exams love “compare X and Y”: collect the pairs that get mixed up there, and the cram sheet gets a tab “Comparisons”. See “comparisons.js” in content-format.md');
-  if (topics.length >= 10 && !lists.length) look('lists.js', 'is empty. Exams love “list the types of X” and “list the steps of Y”: collect them there, and the cram sheet gets a tab “List questions”. See “Lists” in content-format.md');
+  if (topics.length >= 10 && !lists.length) look('lists.js', 'is empty. Collect every “list the types of X” and “list the steps of Y” of the slides there, and the cram sheet gets a tab “List questions”. See “lists.js” in content-format.md');
   const mcq = questions.filter(q => q.type === 'mcq' && !q.paper), tf = questions.filter(q => q.type === 'tf' && !q.paper);
   if (mcq.length >= 12) {
     const places = {}; mcq.forEach(q => { places[q.answer] = (places[q.answer] || 0) + 1; });

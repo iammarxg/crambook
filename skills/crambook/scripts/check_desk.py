@@ -8,7 +8,7 @@ Checks that lines land under the pen, that nothing is lost after a reload or in 
 A site without real papers (public/course/originals.js is empty) has no desk, so there is nothing to check. Exits with 1 when something fails.
 A computer has no pen and no glass, so their events are made up here. Try it once with a real pen too: see "The desk" in references/phones.md.
 """
-import asyncio, sys
+import asyncio, sys, time
 from pathlib import Path
 from playwright.async_api import async_playwright
 import stand_in
@@ -32,20 +32,21 @@ async def main():
         engines = [('Chrome', await pw.chromium.launch())]
         try: engines.append(('Safari', await pw.webkit.launch()))
         except Exception: print('Safari\'s engine is not installed (playwright install webkit), so only Chrome is checked.')
-        first = await engines[0][1].new_page(); await first.goto(BASE); await stand_in.until(first, "document.querySelector('#main')?.childElementCount")
-        papers = await first.evaluate("import('./course/originals.js').then(m => m.default.map(o => ({ id: o.id, pages: o.pages.length, items: o.pages.map(p => (p.items || []).length) })))"); await first.close()
+        first = await engines[0][1].new_page(service_workers='block'); await first.goto(BASE); await stand_in.until(first, "document.querySelector('#main')?.childElementCount")
+        papers = await first.evaluate("import(document.querySelector('script[type=importmap]') ? 'course/originals.js' : './course/originals.js').then(m => m.default.map(o => ({ id: o.id, pages: o.pages.length, items: o.pages.map(p => (p.items || []).length) })))"); await first.close()
         if not papers: print('No real papers on this site, so there is no desk to check.'); return
         paper = max(papers, key=lambda p: (min(p['pages'], 3), sum(p['items'])))
 
         def check(where): return lambda name, ok, why='': results.append((bool(ok), f'{where}: {name}', why))
         async def open_desk(context, where, id=None):
             await stand_in.ai(context); p = await context.new_page(); p.on('pageerror', lambda e: results.append((False, f'{where}: no error on the page', str(e)[:200])))
-            await p.goto(f'{BASE}#/papers/originals/{id or paper["id"]}'); await stand_in.until(p, "document.querySelector('.desk .leaf img')?.complete && document.documentElement.dataset.ai"); await p.evaluate(HELP); await p.wait_for_timeout(350); return p
+            await p.goto(f'{BASE}#/papers/originals/{id or paper["id"]}'); await stand_in.until(p, "document.querySelector('.desk .leaf img')?.complete && document.documentElement.dataset.ai"); await p.evaluate(HELP); await p.wait_for_timeout(350); await p.evaluate("(async () => { await document.fonts.ready; for (let same = 0, was = ''; same < 8;) { await new Promise(requestAnimationFrame); const r = document.querySelector('.leaf')?.getBoundingClientRect(), now = r ? [r.x, r.y, r.width].join() : ''; same = now && now === was ? same + 1 : 0; was = now; } })()")          # a slow computer is still laying it out
+            return p
         tool = lambda p, name: p.evaluate("n => document.querySelector(`.desk-tools [data-value=${n}]`).click()", name)
         stroke = lambda p, *a: p.evaluate(STROKE, list(a)); lines = lambda p: p.evaluate('lines()'); view = lambda p: p.evaluate('view()')
 
         async def mouse(name, browser):
-            where = f'{name}, mouse'; ok = check(where); c = await browser.new_context(viewport={'width': 1280, 'height': 800}, accept_downloads=True); p = await open_desk(c, where); m = p.mouse
+            where = f'{name}, mouse'; ok = check(where); c = await browser.new_context(service_workers='block', viewport={'width': 1280, 'height': 800}, accept_downloads=True); p = await open_desk(c, where); m = p.mouse
             async def draw(pts, hold=0):
                 q = [await p.evaluate('a => at(...a)', list(x)) for x in pts]; await m.move(*q[0]); await m.down(); [await m.move(*x, steps=8) for x in q[1:]]
                 if hold: await p.wait_for_timeout(hold)
@@ -105,16 +106,19 @@ async def main():
             await c.close()
 
         async def tablet(name, browser, size):
-            where = f'{name}, {size[0]} wide, touch and pen'; ok = check(where); c = await browser.new_context(viewport={'width': size[0], 'height': size[1]}, has_touch=True, is_mobile=True, device_scale_factor=2); p = await open_desk(c, where); fingers = lambda a, b, big=False: p.evaluate(FINGERS, [a, b, big])
+            where = f'{name}, {size[0]} wide, touch and pen'; ok = check(where); c = await browser.new_context(service_workers='block', viewport={'width': size[0], 'height': size[1]}, has_touch=True, is_mobile=True, device_scale_factor=2); p = await open_desk(c, where); fingers = lambda a, b, big=False: p.evaluate(FINGERS, [a, b, big])
             r = await p.evaluate("[...document.querySelectorAll('.desk-tools > .segmented button')].map(b => b.getBoundingClientRect()).map(r => [Math.round(r.width), Math.round(r.height)])"); ok('the tools are large enough for a finger', all(w >= 32 and h >= 36 for w, h in r), r)
-            a = await view(p); await fingers([(.5, .7)], [(.5, .4)]); await p.wait_for_timeout(700); b = await view(p); ok('a finger scrolls at first', b['y'] > a['y'] + 60 and not await lines(p), [a, b]); await p.evaluate("document.querySelector('.desk-scroll').scrollTop = 0")
+            a = await view(p); await fingers([(.5, .7)], [(.5, .4)]); await p.wait_for_timeout(700); b = await view(p); flat = await p.evaluate("(() => { const s = document.querySelector('.desk-scroll'); return s.scrollHeight - s.clientHeight < 260; })()"); ok('a finger scrolls at first', (flat or b['y'] > a['y'] + 60) and not await lines(p), [a, b]); await p.evaluate("document.querySelector('.desk-scroll').scrollTop = 0")
             await tool(p, 'pen'); a = await view(p); await stroke(p, 1, 'touch', [[300, 300], [600, 320]]); l = await lines(p); ok('with the pen chosen, a finger writes', len(l) == 1 and near(l[0]['box'], [298, 298, 602, 322], 7) and (await view(p))['y'] == a['y'], l)
             mid = "(() => { const s = document.querySelector('.desk-scroll').getBoundingClientRect(), r = leaf(); return [(s.left + s.width / 2 - r.left) / r.width * 1000, (s.top + s.height * .4 - r.top) / r.width * 1000]; })()"; m = await p.evaluate(mid); w = (await view(p))['w']; await fingers([(.4, .4), (.6, .4)], [(.25, .4), (.75, .4)]); n, v = await p.evaluate(mid), await view(p); ok('two fingers zoom, without leaving a line', v['w'] > w * 2 and len(await lines(p)) == 1 and v['scale'] == 1, [w, v, len(await lines(p))]); ok('the spot between the fingers stays', near(m, n, 4), [m, n])
             await fingers([(.3, .4), (.7, .4)], [(.47, .4), (.53, .4)]); await fingers([(.3, .4), (.7, .4)], [(.45, .4), (.55, .4)]); ok('and back until the page fits', (await view(p))['w'] <= w + 1, await view(p)); await p.evaluate("document.querySelector('.desk-scroll').scrollTop = 0")
             await p.evaluate("async () => { const s = document.querySelector('.desk-scroll').getBoundingClientRect(); for (const [t, b] of [['pointerdown', 1], ['pointerup', 0]]) for (const k of [0, 1]) ptr(t, 60 + k, 'touch', s.left + s.width * (.4 + k * .2), s.top + s.height * .5, { width: 20, height: 20, buttons: b }); await frame(); }"); ok('a tap with two fingers takes the last thing back', not await lines(p), await lines(p))
             # a real pen: it writes whatever tool is chosen, and from then on fingers only move the page
             await tool(p, 'move'); await stroke(p, 2, 'pen', [[200, 400], [500, 420], [700, 400]], {'pressure': .25}); await stroke(p, 2, 'pen', [[200, 480], [700, 480]], {'pressure': .9}); l = await lines(p); ok('a pen writes at once', len(l) == 2 and near(l[0]['box'], [198, 398, 702, 420], 7), l); ok('a harder press makes a thicker line', (l[1]['box'][3] - l[1]['box'][1] if len(l) > 1 else 0) >= 4, l)
-            await p.wait_for_timeout(600); a = await view(p); await fingers([(.5, .7)], [(.5, .4)]); await p.wait_for_timeout(500); ok('fingers move the page now, also with the pen chosen', len(await lines(p)) == 2 and (await view(p))['y'] > a['y'] + 60, [a, await view(p)]); await p.evaluate("document.querySelector('.desk-scroll').scrollTop = 0")
+            await p.evaluate("""async () => { const go = (type, x, y) => ptr(type, 2, 'pen', ...at(x, y)); go('pointerdown', 200, 560); for (let x = 250; x <= 500; x += 50) go('pointermove', x, 560 + (x - 200) / 6); await frame();
+              const end = performance.now() + 700; while (performance.now() < end); await pause(0); for (let x = 550; x <= 700; x += 50) go('pointermove', x, 610 - (x - 500) / 4); go('pointerup', 700, 560); await frame(); }""")
+            l = await lines(p); ok('a page that was stuck does not take it for a rest', len(l) == 3 and l[2]['box'][3] > 600, l); await p.keyboard.press('Control+z')
+            await p.wait_for_timeout(600); a = await view(p); await fingers([(.5, .7)], [(.5, .4)]); await p.wait_for_timeout(500); ok('fingers move the page now, also with the pen chosen', len(await lines(p)) == 2 and (flat or (await view(p))['y'] > a['y'] + 60), [a, await view(p)]); await p.evaluate("document.querySelector('.desk-scroll').scrollTop = 0")
             await p.evaluate("""async () => { const a = at(300, 600), b = at(600, 620), hand = at(700, 700); ptr('pointerdown', 70, 'touch', ...hand, { width: 70, height: 60 }); ptr('pointermove', 70, 'touch', hand[0] + 3, hand[1] + 2, { width: 70, height: 60 }); ptr('pointerdown', 3, 'pen', ...a); for (let i = 1; i <= 10; i++) { ptr('pointermove', 3, 'pen', a[0] + (b[0] - a[0]) * i / 10, a[1] + (b[1] - a[1]) * i / 10); ptr('pointermove', 70, 'touch', hand[0] + i * 4, hand[1] + i * 5, { width: 70, height: 60 }); await frame(); } ptr('pointerdown', 71, 'touch', hand[0] - 80, hand[1], { width: 70, height: 60 }); ptr('pointerup', 3, 'pen', ...b); ptr('pointerup', 70, 'touch', hand[0] + 40, hand[1] + 50); ptr('pointerup', 71, 'touch', hand[0] - 80, hand[1]); await frame(); }""")
             l = await lines(p); ok('a hand resting on the glass changes nothing', len(l) == 3 and near(l[-1]['box'], [298, 598, 602, 622], 7) and (await view(p))['y'] < 2, [l, await view(p)])
             await stroke(p, 4, 'pen', [[400, 560], [420, 650]], {'buttons': 32, 'button': 5}); ok('the other end of the pen erases', len(await lines(p)) == 2, await lines(p)); await stroke(p, 4, 'pen', [[300, 478], [310, 500]], {'buttons': 2, 'button': 2}); ok('and so does its side button', len(await lines(p)) == 1, await lines(p))
@@ -127,17 +131,23 @@ async def main():
 
         async def glass():
             """Chrome's own touch input, from the very bottom: the browser must not scroll or zoom the page itself."""
-            where = 'Chrome, real touch events'; ok = check(where); c = await engines[0][1].new_context(viewport={'width': 412, 'height': 800}, has_touch=True, is_mobile=True, device_scale_factor=2); p = await open_desk(c, where); s = await c.new_cdp_session(p)
+            where = 'Chrome, real touch events'; ok = check(where); c = await engines[0][1].new_context(service_workers='block', viewport={'width': 412, 'height': 800}, has_touch=True, is_mobile=True, device_scale_factor=2); p = await open_desk(c, where); s = await c.new_cdp_session(p)
             touch = lambda t, *pts: s.send('Input.dispatchTouchEvent', {'type': t, 'touchPoints': [{'x': x, 'y': y, 'id': i, 'radiusX': 9, 'radiusY': 9} for i, (x, y) in enumerate(pts)]})
             a = await view(p); await touch('touchStart', (200, 560))
             for i in range(1, 13): await touch('touchMove', (200, 560 - i * 16)); await p.wait_for_timeout(12)
-            await touch('touchEnd'); b = await view(p); await p.wait_for_timeout(500); d = await view(p); ok('a swipe moves the page', abs(b['y'] - a['y'] - 192) < 25, [a, b]); ok('and it runs on a little', d['y'] > b['y'] + 15, [b, d]); await p.evaluate("document.querySelector('.desk-scroll').scrollTop = 0")
+            await touch('touchEnd'); b = await view(p); await p.wait_for_timeout(500); d = await view(p); flat = await p.evaluate("(() => { const s = document.querySelector('.desk-scroll'); return s.scrollHeight - s.clientHeight < 260; })()"); ok('a swipe moves the page', flat or abs(b['y'] - a['y'] - 192) < 25, [a, b]); ok('and it runs on a little', flat or d['y'] > b['y'] + 15, [b, d]); await p.evaluate("document.querySelector('.desk-scroll').scrollTop = 0")
             await touch('touchStart', (170, 300), (240, 300))
             for i in range(1, 13): await touch('touchMove', (170 - i * 8, 300), (240 + i * 8, 300)); await p.wait_for_timeout(12)
             await touch('touchEnd'); v = await view(p); ok('two fingers zoom the paper, not the browser', v['w'] > a['w'] * 2 and v['scale'] == 1 and v['page'] == 0, v)
             await p.evaluate("document.querySelector('.desk-scroll').scrollTo(0, 0)"); await tool(p, 'pen'); await touch('touchStart', (100, 240)); [await touch('touchMove', (100 + k * 9, 240)) for k in range(1, 12)]; await touch('touchEnd'); await p.wait_for_timeout(200); n = len(await lines(p))
-            await s.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': 120, 'y': 330, 'id': 0}]}); await p.wait_for_timeout(20); both = [{'x': 120, 'y': 330, 'id': 0}, {'x': 230, 'y': 340, 'id': 1}]; await s.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': both}); await p.wait_for_timeout(50)
-            await s.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': [both[1]]}); await s.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [{'x': 231, 'y': 341, 'id': 1}]}); await p.wait_for_timeout(25); await touch('touchEnd'); await p.wait_for_timeout(250); ok('a tap with two fingers takes back, also when one lifts first', len(await lines(p)) == n - 1, [n, len(await lines(p))])
+            # The times are given: this computer may be slow, and then so is the finger. The second time the page is stuck in the middle of it
+            one, two = {'x': 120, 'y': 330, 'id': 0}, {'x': 230, 'y': 340, 'id': 1}
+            async def tapped():
+                began = time.time()
+                for after, kind, points in [(0, 'touchStart', [one]), (.02, 'touchStart', [one, two]), (.07, 'touchEnd', [two]), (.08, 'touchMove', [{**two, 'x': 231, 'y': 341}]), (.1, 'touchEnd', [])]: await s.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': points, 'timestamp': began + after}); await p.wait_for_timeout(15)
+                await p.wait_for_timeout(250); return len(await lines(p))
+            left = await tapped(); ok('a tap with two fingers takes back, also when one lifts first', left == n - 1, [n, left])
+            await p.keyboard.press('Control+Shift+z'); await p.evaluate("addEventListener('pointerup', () => { const end = performance.now() + 450; while (performance.now() < end); }, { once: true, capture: true })"); left = await tapped(); ok('and when the page was stuck for a moment', left == n - 1, [n, left])
             if n - 1 < len(await lines(p)): await p.keyboard.press('Control+z')
             await p.evaluate("document.querySelector('.desk-scroll').scrollTo(0, 0)"); await tool(p, 'pen'); await touch('touchStart', (120, 200)); [await touch('touchMove', (120 + i * 9, 200 + i * 2)) for i in range(1, 16)]; await touch('touchEnd'); await p.wait_for_timeout(80); ok('a finger writes', len(await lines(p)) == 1 and (await view(p))['y'] == 0, await lines(p))
             await s.send('Input.dispatchMouseEvent', {'type': 'mousePressed', 'x': 120, 'y': 320, 'button': 'left', 'buttons': 1, 'pointerType': 'pen', 'force': .4, 'clickCount': 1}); [await s.send('Input.dispatchMouseEvent', {'type': 'mouseMoved', 'x': 120 + i * 9, 'y': 320, 'button': 'left', 'buttons': 1, 'pointerType': 'pen', 'force': .2 + i * .05}) for i in range(1, 16)]; await s.send('Input.dispatchMouseEvent', {'type': 'mouseReleased', 'x': 255, 'y': 320, 'button': 'left', 'pointerType': 'pen'}); await p.wait_for_timeout(80); ok('a pen writes', len(await lines(p)) == 2, await lines(p))

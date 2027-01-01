@@ -52,8 +52,9 @@ they don't wobble. Lines of text stay under about 75 characters.
 - **Widths:** page 1240, home 968, practice, papers and cram sheet 808, a topic 720 beside a 264 list with 64 between them.
 - **Space:** 8–14 between things that belong together, 28 between parts, 52 before a new section. Page padding 24, on phones 16.
 - **Steps in width:** 73.75em, or 1180 (below it the AI panel lies over the page), 62.5em, or 1000 (the topic list becomes a dropdown), 47.5em, or 760 (phone: tab bar at the bottom), 23.125em, or 370 (very small). Always in `em`: a student who
-  made the text larger then gets the layout for a narrower screen. In code, ask `roomy()`, never `innerWidth`. A table with three or more columns becomes cards when its own space is under 520.
+  made the text larger then gets the layout for a narrower screen. In code, ask `roomy()`, never `innerWidth`. A table with three or more columns becomes cards when its own space is under 520, unless `table()` marked it as `fit`: short words and numbers.
 - **Icons** are drawn lines: 24 box, 1.8 line, round ends, `icon('name', size)`. No emoji, no icon library.
+- **The icon of a site** is the short name of the course in white on pen, with a marker behind it. `icon.mjs` draws it for the home screen, with more room around the word for Android, which cuts a circle out of it.
 
 ## Motion
 
@@ -91,14 +92,15 @@ How to build them, and what never moves: [motion.md](motion.md).
 
 - Hover styles are inside `@media (hover: hover)`, so nothing stays coloured after a tap on a phone.
 - `:focus-visible` has a 2px pen line, 2px away. Everything works with the keyboard: arrows in dropdowns and segmented controls, Escape closes, letters jump to an option, Ctrl K searches.
-- Fields glow softly (3px, 22% pen) when active. On phones their text is 16px, or Safari zooms in.
+- A mouse that moves onto a row in a dropdown or the search takes the mark with it. Scrolling the list with a finger or under a resting mouse leaves the keys in charge.
+- Fields glow softly (3px, 22% pen) when active. On phones their text is `max(16px, 1rem)`, or Safari zooms in.
 - Dropdowns are our own (`select()`), never the browser's. They open up when there is no room below, are as wide as they need, and have a check beside the chosen row. Never a `<select>`, checkbox or radio in the browser's own style.
 - **Where more than one makes sense, more than one can be chosen**: topics, types, papers, calculations, flashcards, the cram sheet. `multi()` has a tick box before each row and stays open while the student ticks. No tick means no filter, and
   then "All topics" has the tick; ticking everything is the same. A whole chapter is one row, with a dash in its box when only some of its topics are ticked. The button says it in short: the name for one, "2 chapters", "5 topics", with all names as a tooltip.
   Only the colour of a ticked row changes, because a bolder one would make the open menu wider. Ticks of one kind add up (2023 or 2024), and kinds narrow each other (and not answered yet). Pressing beside the menu only closes it: that press must never answer
   the question behind it. `select()` stays for things where only one makes sense, such as how many questions, or an answer.
 - When a choice changes and what is on screen still fits it, it stays: a flashcard on the table, a calculation in progress.
-- Scroll bars are thin and rounded without arrows, and the topic list fades at its edge instead of having one.
+- Scroll bars are thin and rounded without arrows, and the topic list fades at its edge instead of having one. Phones keep their own, also those with a pen.
 - The highlighter has uneven corners (`.5em .15em .45em .2em`), like a real pen stroke.
 - After an answer: the right option is green, the chosen wrong one red, the others fade. The reason is always shown. Wrong text gets a line through it with the right word beside it.
 - Right letters but wrong capitals count as right, with a yellow note about the capitals.
@@ -114,11 +116,13 @@ How to build them, and what never moves: [motion.md](motion.md).
   word also has a line through it, a marked question says "Correct" or "Not quite", and the question numbers say "right" or "wrong" to a screen reader.
 - **Long words don't break the page.** Titles and flashcards may break a word that is wider than the screen, and flashcard words get smaller on very small phones.
 - **The focus goes along.** When what had the focus is replaced, it moves to what came instead (a result is a `div` with `tabindex: '-1'`). A panel that closes gives it back to its button. Pressing Enter twice counts once.
-- **Saving:** a page that is being closed has no time left to wait for a database. What must survive goes into `localStorage` at once (`desk-changes` in `desk.js` is a journal of what is not in the database yet), and `pagehide` finishes what is being typed.
+- **Saving:** a page that is being closed has no time left to wait for a database. What must survive goes into `localStorage` at once (`desk-changes` in `desk.js` is a journal of what is not in the database yet), and `pagehide` finishes what is being typed. Another tab with the paper open picks up changes still in the journal after four seconds.
+- **A phone ends the browser** when it needs the memory, and the last minutes of `localStorage` can be gone. `copy.js` keeps a second copy of this course’s progress, never an AI key. Before the page reads anything, `start.js` brings back missing or damaged entries and copies with a newer time. If storage is full, the student still sees the note and can add to it.
+- After a second of waiting, one quiet line says “Loading your progress”. After eight seconds the page opens without writing to the database. For each change, `saved-at` keeps what was there before the first edit. The next successful start puts the changes together with the copy.
 - **Two tabs are normal.** Never write a whole list back that was read a while ago. Save only what was changed in this tab, on top of what is there now (`tick()` in `papers.js`, `applied()` in `ink.js`, `save()` in `ai.js`).
 - **Marks add up exactly:** full marks for every question must give the total of the paper. Parts are given in steps that fit the question (`earned()` in `data.js`).
 - **A question to the AI is never lost:** when it fails it goes back into the box, and a second click on Send is not Stop.
-- **A panel over the page** makes everything behind it `inert`, and Escape closes it wherever the focus is.
+- **A panel over the page** makes everything behind it `inert`, Escape closes it wherever the focus is, and so does Back on Android (`backCloses()`), instead of leaving the page.
 - **Nothing a student started is lost:** a timed paper with its answers and clock, also after a reload, a practice set while they look at its topic, the place where they were reading after Back or a reload, and what is done in two open tabs.
 - **On a bad connection there is always a way on.** A page that did not arrive says so with "Load again" (the script in `index.html`), the site opens without waiting for a slow server, and the AI panel has "Try again".
 - "Reduce motion" turns all movement off.
@@ -132,7 +136,28 @@ A real paper to write on (`desk.js`, with the drawing itself in `ink.js`). It co
 - **Nothing to learn first:** a pen writes the moment it touches, whatever is chosen. A finger scrolls at first and writes after a tool is chosen. The mouse writes at once.
 - **Every change can be taken back**, also clearing a page. Nothing asks "are you sure" except clearing the whole paper.
 - The line follows the pen on a canvas. When the pen is lifted it becomes an SVG path, so it stays sharp at any zoom. Never keep it as pixels.
-- Answers stand beside the paper (on a phone they come from below), one closed box for each question. "Got it" and "Missed it" count like any other answer.
+- Answers stand beside the paper (on a phone they come from below), one closed box for each question. “Got it” and “Missed it” count like any other answer.
+
+## The notes
+
+A panel beside the page to type and draw on while reading (`notepad.js`; the place it slides into, shared with Ask AI, is `side.js`: only one of the two is open). Each topic has its own note, all other pages share one (“General notes”).
+
+- **Its button is a tab at the right edge**, where the panel comes from: 22px with only the pen, 35px with the word from 80em on, where there is room beside the page. What can be pressed is 36px wide. A dot says that this page has a note. It never lies on text.
+- **The page makes room** from 47.5em on, earlier than for Ask AI, because notes are written while reading. Below that the panel covers the page, which is `inert` then. Its left edge can be dragged, also with the arrow keys.
+- **One sheet for both:** the text is a `textarea`, the drawing an SVG on top of it with the same size and zoom. The words never wrap differently once something is drawn (`wrap`), or a circle would end up around another word.
+- The four pen colours are variables of their own, so a note written in light mode can be read in dark mode.
+- **Text is saved in `localStorage`, drawings in the database** (`kept.js`): one page of handwriting can be 300 KB. Every line has a name, and only lines that came or went are written, so two tabs don't undo each other.
+- The cursor stays in sight above the keyboard and at every zoom (`follow()`).
+
+## The filter
+
+Only when the instructor named what the exam covers (`named` in `course.js`). One `select()` beside the search, and its choice holds for every page, after a reload and in other tabs (`filter.js`). It is quiet while it shows everything and has the colour of the pen when it hides something.
+A practice set that was begun stays as it is.
+
+## Without internet
+
+`build.mjs` writes `public/sw.js` (from `app/sw.js`), the manifest and the icons (`icon.mjs`), and `app/offline.js` starts it. Each build has a number from the content of all files. **A page is never put together from two versions:** it asks the internet first, takes every file from the device when the number is the same, and every file from the internet when it isn't.
+Anything new that the page loads later must be in `public/app/` or `public/course/`, or it is missing without internet. Nothing may be kept that a student wrote or an AI answered. It says so in one quiet line at the end of the home page, and nothing ever asks to be installed.
 
 ## Words on buttons
 

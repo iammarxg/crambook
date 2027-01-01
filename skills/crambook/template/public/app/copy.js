@@ -1,0 +1,50 @@
+// Android can lose the last minute of localStorage when it ends the browser. Keep a second copy, and bring it back before anything reads the progress.
+import course from '../course/course.js';
+import { store } from './util.js';
+import { notes } from './kept.js';
+import { combined } from './merge.js';
+
+const name = course.id + '.', TIMES = 'saved-at', own = k => k !== TIMES && !k.endsWith('ai-key') && (/^[\w-]+$/.test(k) || k.startsWith('pad.'));
+const raw = k => localStorage.getItem(name + k), read = text => { try { if (typeof text === 'string') return JSON.parse(text); } catch { /* damaged */ } };
+const times = () => store.get(TIMES, {}), time = t => Number.isFinite(t) ? t : 0;
+const waiting = new Set(); let ready = false, busy = false, away = false, tries = 0, sent = [];
+const list = keys => { const t = times(); return [...new Set(keys)].map(key => ({ key, raw: raw(key), at: time(t[key]) || 1 })).filter(c => t[c.key]?.base === undefined && read(c.raw) !== undefined); };
+async function put() {
+  if (busy || away || !waiting.size) return;
+  busy = true; const now = sent = list(waiting); waiting.clear(); let ok = true;
+  try { await notes.copy(now); } catch { ok = false; now.forEach(c => waiting.add(c.key)); }
+  busy = false; sent = []; if (ok) { tries = 0; put(); } else if (tries < 9) setTimeout(put, 250 * 2 ** tries++);
+}
+store.changed = (key, old) => {
+  if (!own(key)) return;
+  const t = times(), was = store.spare.get(key)?.at ?? t[key], at = Math.max(Date.now(), time(was?.at ?? was) + 1);
+  const unsure = !ready || was?.base !== undefined;
+  t[key] = unsure ? { at, base: was?.base !== undefined ? was.base : old } : at;
+  store.set(TIMES, t); if (!unsure) { waiting.add(key); put(); }
+};
+function leave() { const last = list([...sent.map(c => c.key), ...waiting]); if (last.length) notes.copy(last, true).catch(() => {}); notes.shut(); }
+addEventListener('pagehide', () => { away = true; }, true);
+addEventListener('pageshow', e => { if (e.persisted) { away = false; put(); } });
+// Chrome calls the window listeners in the order they came, even with capture.
+export function onClose(save) { addEventListener('pagehide', save, true); removeEventListener('pagehide', leave); addEventListener('pagehide', leave); }
+
+/** Another tab may have written while we waited. Read what is here only now. */
+export function restore(copies) {
+  const t = times(), saved = new Map(copies.map(c => [c.key, c])), keys = Object.keys(localStorage).filter(k => k.startsWith(name)).map(k => k.slice(name.length));
+  for (const key of new Set(['chats-gone', ...saved.keys(), ...keys])) {
+    const c = saved.get(key);
+    if (!own(key)) { if (c) notes.drop(key); continue; }
+    const here = raw(key), mine = read(here), theirs = read(c?.raw), was = t[key], at = time(was?.at ?? was) || Number(mine !== undefined), there = time(c?.at);
+    let text = here;
+    if (was?.base !== undefined && mine !== undefined) {
+      if (theirs !== undefined) text = JSON.stringify(combined(key, read(was.base), mine, theirs, key === 'chats' && store.get('chats-gone', [])));
+      t[key] = Math.max(at, there) + 1;
+    } else if (theirs !== undefined && (mine === undefined || there > at)) { text = c.raw; t[key] = Math.max(at, there); }
+    else if (mine === undefined) continue;
+    if (text !== here) try { localStorage.setItem(name + key, text); } catch { store.spare.set(key, { raw: text, at: t[key] }); t[key] = was; continue; }
+    // A tab with an engine from before the copies saves without a time. What it saved is the newer one
+    if (c && text === here && (theirs === undefined || (at === there && here !== c.raw))) t[key] = Math.max(at, there) + 1;
+    if (!c || time(t[key]) > there) waiting.add(key);
+  }
+  store.set(TIMES, t); ready = true; put();
+}

@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+<!-- Required Notice: Made with Crambook, Copyright (c) 2026 iammarxg and contributors (https://crambook.com). Share it for free, don't sell it: https://polyformproject.org/licenses/noncommercial/1.0.0 -->
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -23,7 +24,10 @@
     main.querySelector('button').onclick = function () {
       function again() { location.reload(); }
       setTimeout(again, 4000);
-      Promise.all(performance.getEntriesByType('resource').map(function (r) { return fetch(r.name, { cache: 'reload' }).catch(function () {}); })).then(again);
+      /* everything arrived: also drop what sw.js keeps, in case that is what is broken. It is built again at once */
+      Promise.all(performance.getEntriesByType('resource').map(function (r) { return fetch(r.name, { cache: 'reload' }).then(function (a) { return a.ok; }, function () { return false; }); })).then(function (all) {
+        return window.caches && all.indexOf(false) < 0 ? caches.keys().then(function (names) { return Promise.all(names.filter(function (n) { return n.indexOf('crambook ' + location.href.split(/[?#]/)[0].replace(/index\.html$/, '') + ' ') === 0; }).map(function (n) { return caches.delete(n); })); }) : null;
+      }).then(again, again);
     };
   }, 2000); }
   /* the design or a picture that did not arrive is asked for again, a few times */
@@ -33,7 +37,8 @@
 })();</script>
 <link rel="preload" href="app/fonts/next.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="app/style.css">
-<script type="module" src="app/main.js"></script>
+<link rel="modulepreload" href="app/main.js">
+<script type="module" src="app/start.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -43,6 +48,6 @@
 <aside class="ai" id="ai" aria-label="AI helper" inert></aside>
 <div class="scrim" id="scrim"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<noscript><p style="padding:2rem">This study guide needs JavaScript.</p></noscript>
+<noscript><p style="padding:2rem">Turn on JavaScript in your browser to open this study guide.</p></noscript>
 </body>
 </html>

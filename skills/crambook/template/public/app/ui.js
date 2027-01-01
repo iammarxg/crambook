@@ -1,5 +1,5 @@
 // Controls: dropdown, dropdown with tick boxes, menu, disclosure, segmented control, switch, dialog, toast.
-import { h, icon, plural, rtl, way, reduced, $, $$ } from './util.js';
+import { h, icon, plural, rtl, way, reduced, backCloses, $, $$, moved } from './util.js';
 import { grow, light } from './motion.js';
 import { floor } from './keyboard.js';
 
@@ -10,8 +10,8 @@ const place = (button, menu, most = 380) => {
   const r = button.getBoundingClientRect(), all = menu.scrollHeight + 2, need = all <= most ? all : most - 60;
   const below = (button.closest('.ai') ? innerHeight : floor()) - r.bottom, above = r.top - 104, up = below < need && above > below;
   menu.classList.toggle('up', up);
-  menu.style.maxHeight = Math.max(120, Math.min(need, up ? above : below)) + 'px';
-  const wide = menu.offsetWidth, edge = (button.closest('main')?.getBoundingClientRect().right ?? innerWidth) - 8, over = r.left + wide > edge;
+  menu.style.maxHeight = Math.max(72, Math.min(need, up ? above : below)) + 'px';                    // never behind the tab bar, also on a page that is zoomed to 400%
+  const wide = menu.offsetWidth, edge = (button.closest('main, .bar')?.getBoundingClientRect().right ?? innerWidth) - 8, over = r.left + wide > edge;
   menu.classList.toggle('end', (over || r.left > innerWidth / 2) && r.right - wide >= 8);
   if (over && r.right - wide < 8) menu.style.left = edge - wide - r.left + 'px';
   menu.offsetWidth; menu.style.display = '';   // seen once where it opens, so it moves from there
@@ -26,7 +26,8 @@ const outside = (root, close, calm) => {
     if (!calm || !root.isConnected || !e.target.closest?.('main') || root.closest('.setup, .sheet-tools')?.contains(e.target)) return;
     addEventListener('click', stop, true); for (const end of ['pointerup', 'pointercancel']) addEventListener(end, forget, { once: true, capture: true });
   };
-  return { on() { document.addEventListener('pointerdown', out, true); addEventListener('blur', close); }, off() { document.removeEventListener('pointerdown', out, true); removeEventListener('blur', close); } };
+  const back = backCloses(), gone = () => close();
+  return { on() { document.addEventListener('pointerdown', out, true); addEventListener('blur', close); addEventListener('hashchange', gone); back.on(close); }, off() { document.removeEventListener('pointerdown', out, true); removeEventListener('blur', close); removeEventListener('hashchange', gone); back.off(); } };
 };
 
 /** What select() and multi() share: the button, the menu and the keyboard. rows: [{ el, label, group }]. With many, the menu stays open while choosing. */
@@ -40,7 +41,7 @@ function listbox({ label, rows, many, compact, start, pick }) {
   const away = outside(root, () => hide(), many);
   let group = null;
   rows.forEach(({ el, group: g }, i) => {
-    el.id = `${id}-${i}`; el.addEventListener('pointermove', () => { if (active !== i) mark(i, false); }); el.addEventListener('click', () => choose(i));
+    el.id = `${id}-${i}`; for (const type of ['pointerover', 'pointermove']) el.addEventListener(type, e => { if (active !== i && moved(e)) mark(i, false); }); el.addEventListener('click', () => choose(i));
     if (g && g !== group) { group = g; menu.append(h('li.group', { role: 'presentation' }, h('bdi', g))); } menu.append(el);
   });
   function mark(i, scroll = true) {

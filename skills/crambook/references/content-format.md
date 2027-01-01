@@ -9,7 +9,7 @@ How to fill the fields well, with examples: [writing.md](writing.md).
 
 Files in `public/course/` are public. Files in `knowledge/` are only read by the AI on the server, except when each student uses their own key (`"ai": "own"`): then they are public too.
 
-All text fields (`q`, `options`, `why`, `steps`, `sum`, `body`, `keys`, `hook`, `terms`, `label` and so on) are HTML strings: write `&lt;p&gt;` to show a tag, and `&amp;` for `&`. **Plain text**, shown exactly as you write it: every `title`, `label` of a paper and `blurb`, `ask`, `credit`, the choices of a `match`,
+All text fields (`q`, `options`, `why`, `steps`, `sum`, `body`, `keys`, `hook`, `terms`, `label` and so on) are HTML strings: write `&lt;p&gt;` to show a tag, and `&amp;` for `&`. **Plain text**, shown exactly as you write it: every `title`, `label` of a paper and `blurb`, the `src` of a topic, `ask`, `credit`, everything in `named`, the choices of a `match`,
 the answers in a blank, `pre` and `unit`. Write `<` there, not `&lt;`, and no tags.
 
 **Powers** are `10<sup>8</sup>` and small letters below `x<sub>1</sub>`, never `10^8`. In plain text use the signs themselves: `10⁸`, `m/s²`. In a past paper that came as a text file, set the signs right too
@@ -25,7 +25,7 @@ Shared helpers come from `../app/kit.js`:
 |---|---|
 | `frac(a, b)` | a stacked fraction |
 | `formula(html, caption?)` | a formula on its own line, large |
-| `table(['Head', …], [['cell', …], …])` | a table that turns into cards on phones |
+| `table(['Head', …], [['cell', …], …])` | a table. On a phone, two columns and tables of short words and numbers stay a table by themselves. Others with three or more columns become one card for each row |
 | `steps(['…', '…'])` | a numbered worked solution |
 | `code(source, lang)` | a highlighted, copyable code block (`js html css php sql python java c text`). An iPhone shows 33 characters in a line. A line that is only a little longer looks broken there: break it where the language allows, such as inside brackets, or put its comment on the line above. Never leave code out for this |
 | `bullets(['…', '…'])` | the parts of an answer, one line each, when the order does not count. With an order: `steps()` |
@@ -42,14 +42,33 @@ Shared helpers come from `../app/kit.js`:
 export default {
   id: 'se301',                      // used for saved progress; never change it after launch
   code: 'SE-301', name: 'Software Economics', short: '301', exam: 'Final',
-  similarity: 'high',               // high | some | none: how much past papers repeat (from the questionnaire)
+  similarity: 'high',               // high | some | none: how much past papers repeat (from the questionnaire). none when there is no past paper
   chapters: [{ id: 'risk', title: 'Risk management', blurb: 'One plain sentence.' }],
   papers: [{ id: '2023', label: 'Final 2023' }],     // oldest first
+  named: [ … ],                     // optional: what the instructor named for this exam, see below
   ask: ['Three or four', 'starter questions', 'for the AI panel'],
   explainIn: 'Arabic',              // optional: adds "Explain it in …" buttons for the AI, in any language. Leave it out for none
   credit: 'Where the material comes from.'                // no names of people: the site is public
 };
 ```
+
+**What the instructor named.** When the instructor told the students what the exam covers (an email, a post, a slide), put it into `named`. The bar at the top then gets a dropdown beside the search, and one choice there
+holds for the whole site: home page, topic list, practice, cram sheet and the table of old papers. One or two groups, the widest first. Without `named` there is no dropdown.
+
+```js
+named: [
+  { id: 'list', label: 'Professor’s notes', said: 'Professor’s email', note: 'The topics the professor’s email lists for the final.',
+    lines: { 'Risk analysis and exposure': ['risk-exposure', 'risk-table'], 'Cost estimation': ['cocomo'] } },
+  { id: 'bold', label: 'In bold', said: 'In bold in the professor’s email', note: 'What the professor’s email has in bold.', lines: { 'COCOMO': ['cocomo'] } }
+]
+```
+
+- `lines` has the instructor's **own words**, letter for letter, and the topics that belong to each. The words stand on the page of the topic, after `said`.
+- **Be strict.** Students trust that the instructor wrote everything they see there. A topic belongs to a line only when the line names it, or when a slide lists it as a member of the group that the line names ("Project selection methods": the slide with that heading lists NPV). Ask "does the line name this?", never "which line does this belong to?": the second question lets everything in.
+- Not enough: the same chapter, the next slide, related, useful, or needed to understand a named thing. A wide word ("project environments") brings in the page that teaches exactly that word, not everything that could fall under it. Can't prove it with a slide: leave the topic out.
+- **One topic is one thing.** The filter shows whole topics. When the line says "Tangible and intangible costs" and the page also teaches sunk costs, split the page: the named part keeps its id, the rest gets a topic of its own with its questions, flashcards and lists.
+- Every line needs a topic: the instructor named it, so the site must teach it. The build stops otherwise.
+- `label` has at most 18 letters. Tell the user which topics are in no line.
 
 ## topics.js
 
@@ -105,30 +124,30 @@ The number of marks a topic is worth is **not** written here. The site works it 
 questions that point at the topic, so tag those carefully.
 
 - `must`: asked on a past paper, or the instructor singled it out.
-- `likely`: same shape as something asked, or a definition or list an exam would ask for.
+- `likely`: same shape as something asked, or a definition or list of the slides that belongs to the subject. Students see “Good to know”.
 - `extra`: read once.
 
 ## questions.js
 
 An array. Every question has `id` (unique), `type`, `topic` (a topic id), `q` (the question) and `why`
 (one or two sentences: why the answer is right, or why the tempting one is wrong).
-Questions from a past paper also have `paper: '2023'`, `n: 'Q8.4'`, `marks: 0.5`.
+Questions from a past paper also have `paper: '2023'`, `n: 'Q8.4'`, `marks: 0.5` (the printed marks; none when the paper is `unmarked`). The `marks` of your own written questions are only used to mark them: students don't see them.
 
 | type | Extra fields |
 |---|---|
 | `tf` | `answer: true` |
 | `mcq` | `options: ['…', '…']`, at most 8, `answer: 2` (index from 0). An option that is a tag is written `&lt;p&gt;`, or nothing shows |
 | `multi` | `options`, `answer: [0, 2]` |
-| `fill` | `text: 'EV is also called [[BCWP]].'` Each `[[answer]]` is a blank; other accepted answers after a bar: `[[ACWP\|AC]]`. The first one is shown in the sentence, so it must fit there: `the [[transmission\|transmission delay]] delay`. **One line for each blank:** write `<br>` between them (`1. [[Listen]]<br>2. [[Send]]`); a line break in the file is not shown. Add `code: 'js'` when the text is code, or `code: 'text'` for commands: line breaks are kept, and every `<` outside a blank is written `&lt;`. Where capitals don’t matter, such as Cisco commands or SQL, also `capitals: false`, or the site warns about them. See “Blanks” below |
+| `fill` | `q: 'Complete the sentence.'`, `text: 'EV is also called [[BCWP]].'` `q` only says what to do: the sentence stands once, in `text`. Each `[[answer]]` is a blank; other accepted answers after a bar: `[[ACWP\|AC]]`. The first one is shown in the sentence, so it must fit there: `the [[transmission\|transmission delay]] delay`. **One line for each blank:** write `<br>` between them (`1. [[Listen]]<br>2. [[Send]]`); a line break in the file is not shown. Add `code: 'js'` when the text is code, or `code: 'text'` for commands: line breaks are kept, and every `<` outside a blank is written `&lt;`. Where capitals don’t matter, such as Cisco commands or SQL, also `capitals: false`, or the site warns about them. See “Blanks” below |
 | `match` | `rows: [['prompt', 'answer'], …]`, `choices: ['…', …]` (every answer, plus distractors if wanted) |
-| `calc` | `parts: [{ label: 'Risk exposure', answer: 20160, pre: '$', unit: '' }]`, `steps: steps([...])`. Optional `layout`: HTML with `{{0}}`, `{{1}}`… where the input boxes go (for "fill the table" questions). Make it with `table()`, one box in a cell and nothing beside it: `$` goes in `pre`, a unit in `unit` or in the row's name, and the site lines the boxes up. Optional `tol` on a part: how far off is still right (default: 0.5%, at least 0.01; 5% for an answer under 0.05). It must be smaller than the answer, or 0 counts as right. Very small or very large: put the power of ten in the unit, `answer: 1.6, unit: '× 10⁻¹⁹ C'`. Optional `first`, see “Hidden steps”. Ask only for what the exam asks for: a box labelled “Components to build” tells the student the step they had to find |
+| `calc` | `parts: [{ label: 'Risk exposure', answer: 20160, pre: '$', unit: '' }]`, `steps: steps([...])`. Optional `layout`: HTML with `{{0}}`, `{{1}}`… where the input boxes go (for "fill the table" questions). Make it with `table()`, one box in a cell and nothing beside it: `$` goes in `pre`, a unit in `unit` or in the row's name, and the site lines the boxes up. Optional `tol` on a part: how far off is still right (default: 0.5%, at least 0.01; 5% for an answer under 0.05; and exact for a whole number of addresses, bytes, pages, hosts and other things that are counted). It must be smaller than the answer, or 0 counts as right. Very small or very large: put the power of ten in the unit, `answer: 1.6, unit: '× 10⁻¹⁹ C'`. Optional `first`, see “Hidden steps”. Ask only for what the exam asks for: a box labelled “Components to build” tells the student the step they had to find |
 | `short` | `model`: the model answer, `points: ['what earns a mark', …]`, `marks`. **An answer with parts has a line for each part**: `bullets(['<b>Hub</b>: …', '<b>Switch</b>: …'])`, or `steps([…])` when the order counts. See “Model answers” in writing.md |
 
 Numbers may have a unit of their own: with `unit: 'ms'`, `0.008 s` counts and `8 seconds` does not. A sum is worked out, so `7 + 1` is 8. In a blank, an address such as `10.0.3.2` must be exact, and a short word is never a spelling mistake
 for another one: `router E` is wrong for `router D`. So write down every form a marker would accept, such as `router D (3.3.3.3)` or `serial 0/1/0` beside `serial0/1/0`.
 
 Plurals (`defect` for `defects`), British and American spelling, the ways to write a number, and one wrong letter in a word of six letters or
-more are accepted by themselves; after a spelling mistake the site shows the correct word. In Arabic answers, vowel signs and
+more are accepted by themselves; after a spelling mistake the site shows the correct word. Another word of the course is never a spelling mistake: `interval` is wrong for `internal`. In Arabic answers, vowel signs and
 ال never matter, and a wrong hamza, ة or ى counts as a spelling mistake. Code must be exact. Everything else a fair marker
 would accept has to be listed after a bar: other forms of the word (`[[identify|identification|identifying]]`), synonyms from the slides
 (`[[probability|likelihood]]`), and the full name beside the abbreviation, unless the question asks for the abbreviation.
@@ -157,7 +176,18 @@ export default [{
 }];
 ```
 
-The marks of the items in a section must add up to the section, and the sections to `total`. A question can be on one paper only. Only real papers belong here: everything in this file counts as "asked before" on the whole site.
+**Only what is printed.** Marks, totals and minutes are copied from the paper, never chosen:
+
+| The paper | Write | The site then |
+|---|---|---|
+| is complete | `total`, `marks`, `minutes` | counts it in the marks tracker on the home page |
+| is only partly there, such as three photographed pages | `part: true`, and the `total` of what is there. No `minutes`: the printed time is for the whole paper | shows its marks, but doesn't count them in the tracker |
+| has no printed marks, such as questions that students remembered | `unmarked: true`, no `total`, no `minutes`, no `marks` in sections and questions | shows a ✓ for "asked" and no marks |
+| has a mark that can't be read, but the printed totals leave only one number | that number | the same. Say in the paper's `note` that it was worked out |
+| gives one mark for two things from two topics | one question, whole, in the topic it asks about most | shows the mark that is printed. Half of it would be a mark that nobody printed |
+| shows no time | no `minutes` | has no clock for it. The time of this semester's exam may be used if the user knows it: say so in the `note` |
+
+The marks of the items in a section must add up to the section, and the sections to `total`. Every question belongs to one paper. **The same question came on two papers:** write it once for each, with the same words and the same answer, such as `{ ...old, id: 'wait-2024', paper: '2024', n: 'Q3', marks: 4 }`. The site knows that they are the same: each paper is complete, the marks count for both, and topics and practice show it once. Only real papers belong here: everything in this file counts as "asked before" on the whole site.
 
 ## lists.js: "list the types of X"
 
@@ -226,6 +256,8 @@ of the picture, as on the grid of `papers.py look`:
 
 - A sheet that bends needs three to five points along its top and bottom edge. Read them off a printed line when the edge itself is hidden, and move it up or down by the same distance everywhere.
 - `--grey` for a paper printed in black: takes yellow light and shadows out. `blank` makes a thumb or a name white, in thousandths of the finished page.
+- `"write": [[880, 30, "resolve conflicts"]]` puts words that the photo cut off on the finished page, in blue: left edge and middle of the line in thousandths, then the words. A fourth number is the size of the letters, in thousandths of the width (24 if there is none).
+  `"room": 150` makes the page wider on the right first, by thousandths of its width, and the positions count on the wider page. Only words you are more than 90% sure of (step 5 of SKILL.md), and no marks such as "[cut off]" for the others.
 - Then open every page. Text that still climbs or falls: correct the points and run it again. A page that nobody can read stays out.
 - About 0.1 MB for each page. With `--host file` they go into the one file, so 30 pages make it 4 MB larger.
 
@@ -249,7 +281,7 @@ export default [{
 
 ## Large courses
 
-With more than about 30 topics, split the files by part of the course. `topics.js` and `questions.js` only join them, in the order of the chapters:
+With more than about 25 topics, split the files by part of the course. `topics.js` and `questions.js` only join them, in the order of the chapters:
 
 ```js
 import security from './topics-security.js';
@@ -265,6 +297,7 @@ export const mcq = (id, topic, q, options, answer, why, x = {}) => ({ id, type: 
 export const open = (id, topic, q, model, points, why, x = {}) => ({ id, type: 'short', topic, q, model, points, marks: 1, why, ...x });
 export const calc = (id, topic, q, parts, s, why, x = {}) => ({ id, type: 'calc', topic, q, parts, steps: steps(s), why, ...x });
 export const p25 = (n, marks) => ({ paper: '2025', n: 'Q' + n, marks });
+export const older = n => ({ paper: 'older', n: 'Q' + n, marks: undefined });          // a paper that is unmarked: takes the marks of open() away again
 // in questions-security.js: mcq('e25-15', 'port-security', 'Which …?', ['…', '…', '…'], 1, 'Because …', p25(15, 0.5))
 ```
 
@@ -280,4 +313,17 @@ automatically by the build, so don't copy them here.
 **Only right answers.** The AI believes what is written here. When an answer key has mistakes, correct them in the file or leave the key out.
 Equations you left out on purpose go in `not-on-past-papers.md`, one line for each, so the AI doesn't quiz on them.
 
-**`exam-format.md`** says what this semester's exam looks like, in the user's words: kinds of questions, how many, marks, what is covered, what is out, and what the instructor said will not be asked in depth. The AI then writes its questions like that. Say in it that it beats the old papers when they differ.
+**`exam-format.md`** says what this semester's exam looks like, in the user's words. The AI then writes and marks its questions like that. Copy this, one line for each, and write "not known" instead of leaving one out:
+
+```md
+# This semester's exam
+
+What the student said about it. When it differs from an old paper, this counts.
+
+- Kinds of questions: 16 open questions (list, compare, explain) and about 20 multiple choice.
+- Time and marks: 90 minutes, 30 marks. One mark for each open question.
+- Covered: chapters 2, 4, 5, 6, 7 and 9. Out: chapter 3.
+- Stressed by the instructor: "particularly the PERT and Critical Path Method calculations". Not in depth: IPv6.
+- Allowed: a calculator. Formulas are not given.
+- Not known: how many calculations there are.
+```

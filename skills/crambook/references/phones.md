@@ -42,7 +42,7 @@ In Safari the keyboard does not make the page shorter. A box fixed to the bottom
 
 ## The rest
 
-- On its side, a phone has a notch at the left or right. Use `var(--left)` and `var(--right)` for the sides of anything full width.
+- On its side, a phone has a notch or the Dynamic Island at the left or right. Use `var(--left)` and `var(--right)` for the sides of anything full width.
 - `:hover` goes inside `@media (hover: hover)`. On a phone it stays on after a tap and looks like a chosen answer.
 - Things to tap are at least 32px high, and 44px for the main controls. Extra padding with the same negative margin does it without moving anything.
 - **Small and large at once.** The narrowest phone is a folding one, 280 wide when shut, and many people make the text larger. So sizes are in `rem`, widths in `@media` in `em`, a row of buttons may wrap, and a long
@@ -50,15 +50,25 @@ In Safari the keyboard does not make the page shorter. A box fixed to the bottom
 
 ## What only a real Safari on a phone does
 
-Measured in the simulators of Xcode (iOS 18.3) in December 2026. No test browser on a computer shows any of it.
+Measured in the simulators of Xcode (iOS 18.3) in December 2026. No test browser on a computer shows any of it. In January 2027 the whole site was tried again in iOS 27.3, on the iPhone SE, 13 Pro Max, 16 and 17 Pro Max and on an iPad.
 
 - **`scrollBy()` on a box moves twice as far.** Set `scrollTop` instead. Otherwise the text that is brought into sight flies past, and correcting it makes the page flicker.
 - **A tap makes no click when the page changes under it.** An answer that is written piece by piece blocks Stop and Close. While a finger is on the panel, and 350 ms after, `writer()` in `ai.js` doesn't draw.
 - **It scrolls by itself** when the keyboard comes and after each letter, often too far. Look again after its scroll events, but only for a moment, so that a finger can still move the paper.
 - **`getBoundingClientRect()` begins at what can be seen**, so `visualViewport.offsetTop` must not be added to it. `seenFrom()` in `keyboard.js` is right on every phone.
 - **`innerHeight` changes while the keyboard is coming up.** Measure something that is fixed to both edges.
-- **A page that was left is frozen, not closed.** An open database transaction in it blocks the next page. Close the database in `pagehide`.
+- **A page that was left is frozen, not closed.** An open database transaction in it blocks the next page. Close the database in `pagehide` (`leave()` in `copy.js`). Use `onClose()` to save the last words. It puts `leave()` last again each time. In Chrome, capture alone does not put a listener first on the window.
 - The first letter after a line break has two boxes in `getClientRects()`: the last one is right.
+
+## What only a real Chrome on Android does
+
+Seen in the emulator with Android 17 in January 2027:
+
+- **It ends the browser in the background** when it needs the memory, and what `localStorage` took can be gone, even after a minute. The database has it at once: `copy.js` keeps a second copy there. Tabs take turns reading it at startup. If it takes longer than eight seconds, the page opens and the next visit picks up the changes. To try it: change something, go to the home screen, `adb shell am kill com.android.chrome`, open the site again.
+- **A phone with a pen has a fine pointer** (`any-pointer: fine`), but its main pointer is the finger. Ask for `(pointer: fine)`, or it gets the scroll bars of a computer.
+- **Sizes have fractions.** `clientHeight` is rounded up, and a sheet that is a quarter of a pixel too tall gets a scroll bar.
+- **Only the middle two thirds of an icon are shown**, in a circle. `icon-maskable.png` has more room around the word.
+- Back closes what is open (`backCloses()`), and leaves the page only when nothing is.
 
 ## The desk: pens, fingers and a resting hand
 
@@ -80,6 +90,7 @@ Measured in the simulators of Xcode (iOS 18.3) in December 2026. No test browser
 
 - **Never the browser's own bar**, which on Windows is thick, with arrow buttons. The rules at the top of `style.css` cover everything. Do not
   write `scrollbar-width: thin` or `scrollbar-color` on an element: in Chrome and Edge that brings the system bar back.
+- **None on a phone.** The rules ask for `(pointer: fine)`, not `any-pointer`: a phone with a pen has a fine pointer too, and showed bars that took up room.
 - **Lists beside or above the text show no bar**: they fade at the edge while there is more (`.side`).
 - **No bar for a few pixels.** Make it fit. Measure a pop-up (`scrollHeight`) instead of guessing from the number of rows.
 - A short page does not scroll, and no page has empty space at its end. A closed menu is `display: none`: hidden any other way it still makes the

@@ -20,7 +20,7 @@ export function chatOptions(env, body) {
   const picked = text(body.selection, 3000).trim();
   if (picked) messages.at(-1).content = `[I highlighted: """${picked}"""]\n\n${messages.at(-1).content || 'Explain this.'}`;
   const page = `The student is on: ${text(body.page, 200) || 'the site'}.\nWhat that page shows:\n${text(body.context, 12000) || '(nothing)'}${body.around ? `\n\nAround the highlight:\n${text(body.around, 2000)}` : ''}`;
-  return { system: [MATERIAL, CHAT, page], messages, max: 2500 };
+  return { system: [MATERIAL, CHAT, page], messages, max: 2500, talk: text(body.talk, 40) };
 }
 
 /* ---------- practice questions ---------- */
@@ -80,12 +80,14 @@ export function quizOptions(body) {
   const topics = [...new Set(Array.isArray(body.topics) ? body.topics : [])].filter(t => TOPICS.has(t));               // several chapters can be ticked at once
   const lines = (v, n) => (Array.isArray(v) ? v : []).filter(x => typeof x === 'string').slice(-n).map(x => '- ' + x.slice(0, 200)).join('\n');
   const ask = [`Write ${count} question${count > 1 ? 's' : ''}.`,
-    body.custom ? `Topic asked for by the student: ${text(body.custom, 200)}` : topics.length ? `Cover: ${topics.map(t => `${TOPICS.get(t)} (${t})`).join('; ')}` : 'Cover what the exam is most likely to ask.',
+    body.custom ? `Topic asked for by the student: ${text(body.custom, 200)}` : topics.length ? `Cover: ${topics.map(t => `${TOPICS.get(t)} (${t})`).join('; ')}` : 'Cover the most important topics of the course.',
     types.length ? `Use only these types: ${types.join(', ')}.` : COURSE.similarity === 'none' ? 'Mix the types.' : 'Mix the types the way the past papers do.',
     body.like ? `Write new versions of this past-paper section: same skills, same style and difficulty, new numbers or details:\n${text(body.like, 6000)}` : '',
     lines(body.missed, 12) && `The student got these wrong. Test the same ideas in a new way:\n${lines(body.missed, 12)}`,
     lines(body.seen, 40) && `Already seen:\n${lines(body.seen, 40)}`, 'Reply with the JSON object only.'].filter(Boolean).join('\n\n');
-  return { count, options: { system: [MATERIAL, QUIZ], messages: [{ role: 'user', content: ask }], max: 6000, temperature: 0.8 } };
+  /** What was asked for: the AI sometimes adds other topics or types. With one topic there is no doubt where a question without one belongs. */
+  const fits = q => { if (!q.topic && topics.length === 1) q.topic = topics[0]; return (!topics.length || topics.includes(q.topic)) && (!types.length || types.includes(q.type)); };
+  return { count, fits, options: { system: [MATERIAL, QUIZ], messages: [{ role: 'user', content: ask }], max: 6000, temperature: 0.8 } };
 }
 
 /* ---------- marking ---------- */
@@ -99,7 +101,8 @@ export function gradeOptions(env, body) {
     content: `Question:\n${text(body.q, 3000)}\n\nModel answer:\n${text(body.model, 4000)}\n\nWhat earns marks:\n${points || '(use the model answer)'}\n\nMarks available: ${marks}\n\nThe student's answer:\n"""${answer || '(see the photo)'}"""` }] } };
 }
 export function cleanGrade(g, marks) {
-  if (!g || !Number.isFinite(Number(g.score))) return null;
+  // a missing score is not zero: null, "" and false would all become 0
+  if (!g || !(typeof g.score === 'number' || (typeof g.score === 'string' && g.score.trim())) || !Number.isFinite(Number(g.score))) return null;
   const step = marks >= 1 && Number.isInteger(marks * 2) ? 2 : 4;                    // the same steps as earned() in data.js
   const list = v => (Array.isArray(v) ? v : []).slice(0, 8).map(x => text(String(x), 300)).filter(Boolean);
   return { score: Math.min(marks, Math.round(Math.max(0, Number(g.score)) * step) / step), max: marks, got: list(g.got), missing: list(g.missing), tip: text(g.tip, 400) };

@@ -22,6 +22,11 @@ npm test            checks the course and everything else
 
 To change your mind later, change `settings.json`, build, and put the site online again.
 
+## Without internet
+
+After the first visit the site also opens without internet, on every host with `https` (and on this computer). Only the AI needs a connection. There is nothing to set up: the build writes `sw.js`, `manifest.webmanifest` and the icons into `public/`, so upload the whole folder.
+A new version shows at the next visit, as before. Students can put the site on the home screen like an app: the end of the home page says how. On an iPhone that is best done before learning, because the app and Safari keep their progress apart.
+
 ## Cloudflare
 
 You need a free Cloudflare account. The first command opens the browser to sign in.
@@ -57,7 +62,7 @@ After the build, everything students need is in `public/`. **Upload only that fo
 
 ## One HTML file
 
-The build writes `dist/<course>.html`, about half a megabyte. Send it by e-mail, chat or USB stick. It opens in a browser, also without internet (the AI needs internet).
+The build writes `dist/<course>.html`, about one megabyte, and more with the pages of real papers. Send it by e-mail, chat or USB stick. It opens in a browser, also without internet (the AI needs internet).
 
 - On an iPhone, a file from a chat may open in a preview where buttons don't work. Then put the file on any website host and send the link.
 - Progress is saved in the browser for that file, so a new version may start from zero if it is opened from another place.
@@ -65,8 +70,8 @@ The build writes `dist/<course>.html`, about half a megabyte. Send it by e-mail,
 
 ## After every deploy
 
-Open the site on your phone, and one topic. With the Crambook skill at hand, `python <skill>/scripts/check_live.py https://your-address/` in this folder opens every page online, checks that the newest version is there, that the AI answers,
-and that nobody can download the course material.
+Open the site on your phone, and one topic. With the Crambook skill at hand, `python <skill>/scripts/check_live.py https://your-address/` in this folder opens every page online, checks that the newest version is there, that the AI is switched on
+(it asks nothing, so it costs nothing: ask it one question yourself), and that nobody can download the course material.
 
 ## The API key
 
@@ -83,7 +88,10 @@ In `settings.json`: `"providers": ["deepseek"]`. One for `shared`, one or more f
 | Name | Needs |
 |---|---|
 | `deepseek`, `openai`, `anthropic`, `gemini` | nothing more, they have a default model |
-| `openrouter`, `groq`, `mistral`, `xai` | a model: `"models": { "groq": "model-name" }` |
+| `xai`, `mistral`, `moonshot` (Kimi), `qwen`, `minimax`, `cohere` | a model: `"models": { "mistral": "model-name" }` |
+| `zai` (GLM) | a model, and `"ai": "shared"`: it refuses calls from a web page |
+| `openrouter`, `vercel`, `huggingface`, `together`, `fireworks`, `deepinfra`, `groq`, `cerebras` | a model. One key opens many models, so names look like `maker/model-name` |
+| `opencode` (pay as you go), `opencode-go` (the monthly plan) | a model, and `"ai": "shared"`. OpenCode's terms only allow your own use: fine for a site that only you open, not for one that classmates use |
 | `custom` | any address in the OpenAI format: `"baseUrl": "https://…/v1"` and `"models": { "custom": "model-name" }`. For `own`, it must allow requests from web pages (CORS) |
 
 `"models"` can also replace a default model. `"photos"`: `"auto"`, or `"on"` or `"off"` when the site is wrong about whether the AI can read photos.

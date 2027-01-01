@@ -8,12 +8,14 @@ fields exist. This file says how to fill them. A complete finished course to ope
 
 ## Where the facts come from
 
+**Never guess.** What you can't prove from the material, a paper or the instructor's own words stays out. The build stops at sentences such as "often asked", "the favorite trick" or "usually half the marks".
+
 1. Only from the course material. Do not add facts from memory. If an explanation needs something the slides don't say, write it in a
    `note()` that starts with "Not in the slides:".
 2. Write a topic with its source text **open in front of you**. Read the slides again, write, then compare each sentence and number with them.
 3. Keep the exact terms of the slides, even odd ones. The exam uses them. Explain the odd ones in simple words beside them.
 4. Two sources disagree → use the one the past papers or the instructor used, and say so in a `note()`.
-5. You are not sure → say so in a `note()` and in your last message to the user. Never hide a guess.
+5. You are not sure → say so in a `note()` and in your last message to the user. Never write a guess.
 
 ## A topic, field by field
 
@@ -43,10 +45,10 @@ the detail as a table, list, steps or diagram → what earns or loses marks. Lea
 | Code | `code()`, then one line about the part that is easy to get wrong |
 | A definition the exam asks for word by word | one `<p>` with exactly that sentence |
 
-**Two columns stay a table on a phone.** With three or more, each row becomes a card with the headings repeated, which is good for a comparison and long for everything else. So put a step number or a small fact in the same cell:
+**Two columns stay a table on a phone,** and so does a table of short words and numbers, whatever its columns. Others with three or more columns become one card for each row with the headings repeated, which is good for a comparison and long for everything else. So put a step number or a small fact in the same cell:
 `['1 <b>Enable</b> it', '<code>ip dhcp snooping</code>']`, not `['1', 'Enable it', '<code>…</code>']`. Two procedures side by side are two `steps()` lists, not a table with a column for each.
 
-**Commands** that are longer than about 35 characters are cut off in a `code()` block on a phone, often exactly where they differ. A few of them go in a table or a list with `<code>`, which wraps. Leave prompts such as `R1(config-if)#` out and say in words where the command belongs.
+**Commands** that are longer than 33 characters are cut off in a `code()` block on a phone, often exactly where they differ. A few of them go in a table or a list with `<code>`, which wraps. Leave prompts such as `R1(config-if)#` out and say in words where the command belongs.
 
 `<b>` is for the two to five words in a paragraph that carry it, and for results. A whole bold sentence helps nobody.
 Say each thing once: not in a table and again in a list below it.
@@ -225,7 +227,7 @@ Choose steps for `r.int(from, to, step)` that give whole numbers or at most two 
 
 ## Diagrams
 
-Draw only what a picture explains better than words: usually two to six in a whole course. **Do not write SVG by hand.** These fit their own
+Draw only what a picture explains better than words: usually two to six in a whole course. **Do not write SVG by hand** when one of these fits. These fit their own
 text, work in dark mode and on phones, and look like the rest. For every topic ask: are there steps, a cycle, kinds, levels, a schedule or a curve in it? A course with none at all is rare:
 
 ```js
@@ -261,4 +263,4 @@ Labels have one to three words. The caption says what to notice, not what the pi
 - [ ] Every answer with several parts has a line for each part.
 - [ ] Every list, set of types and row of steps of this chapter is in `lists.js`, and every pair that gets mixed up is in `comparisons.js`.
 - [ ] I read each `sum` aloud, and it sounds like a person.
-- [ ] `node build.mjs` shows no problem and no `FIX` line for this chapter.
+- [ ] `node build.mjs --check` shows no `FIX` and no `ERROR` line for this chapter, except about papers that are not in `exams.js` yet.

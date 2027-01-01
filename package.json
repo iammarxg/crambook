@@ -1,14 +1,16 @@
 {
   "name": "crambook",
   "private": true,
-  "license": "MIT",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "type": "module",
   "scripts": {
     "build": "node tools/build.mjs",
-    "test": "node tools/build.mjs && node --test tools/update.test.js && cd demo && npm test",
+    "test": "node tools/build.mjs && node --test \"tools/*.test.js\" && cd demo && npm test",
+    "check": "node tools/check.mjs",
     "example": "cd demo && node --env-file=../tools/example.env server.mjs",
-    "website": "cd site && npx wrangler dev --port 8798",
+    "website": "cd site && npx -y wrangler@^4.177.0 dev --port 8798",
     "pictures": "python tools/pictures.py && node tools/build.mjs",
-    "deploy": "node tools/build.mjs --release && cd demo && npx wrangler deploy && cd ../site && npx wrangler deploy && cd redirect && npx wrangler deploy"
+    "tips": "node tools/tips.mjs",
+    "deploy": "node tools/build.mjs --release && cd demo && npx -y wrangler@^4.177.0 deploy && cd ../site && npx -y wrangler@^4.177.0 deploy && cd redirect && npx -y wrangler@^4.177.0 deploy"
   }
 }

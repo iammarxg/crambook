@@ -1,0 +1,18 @@
+name: Something is wrong
+description: A fault in a study site, in the skill or on crambook.com
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes: { label: "What did you do, and what happened?", description: "Step by step, so that we can see it too. A picture helps. No keys, no names and no exam papers, please.", placeholder: "1. I opened a past paper on my phone\n2. I wrote an answer and turned the phone\n3. The answer was gone" }
+    validations: { required: true }
+  - type: textarea
+    id: instead
+    attributes: { label: 'What should have happened?' }
+  - type: input
+    id: where
+    attributes: { label: 'On which device and browser?', placeholder: "iPhone 15, Safari" }
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes: { label: 'Which version of Crambook?', description: "Your agent knows it: the first number in version.json of the skill" }

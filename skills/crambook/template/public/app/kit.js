@@ -15,7 +15,16 @@ export const frac = (a, b) => `<span class="frac"><span>${a}</span><span>${b}</s
 export const formula = (html, caption) => `<div class="formula"><div>${html}</div>${caption ? `<small>${caption}</small>` : ''}</div>`;
 
 const plain = s => String(s).replace(/<[^>]+>/g, '').replace(/"/g, '&quot;');
-export const table = (head, rows) => `<div class="tablewrap"><table><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${
+/** On a phone a table with three or more columns turns into cards, one for each row. A table of short words and numbers is much better as a table there, so it is marked
+ *  when it surely fits: the columns, with about half an em for a letter, are narrower than the smallest place it can stand in (style.css lets the letters shrink a little). */
+const FIT = 20.5, LETTER = .54, GAP = .8;
+function fits(head, rows) {
+  if (head.length < 3 || rows.length < 2 || rows.flat().some(c => /\{\{\d+\}\}|<(ul|ol|svg|br)\b/.test(c))) return false;
+  const text = s => plain(s).replace(/&\w+;/g, 'x').trim(), word = s => Math.max(0, ...text(s).split(/\s+/).map(w => w.length));
+  const wide = head.map((h, i) => { const cells = rows.map(r => r[i] ?? ''); return Math.max(word(h), ...cells.map(c => (i ? text(c).length : Math.max(word(c), text(c).length / 3)))); });
+  return wide.slice(1).every(w => w <= 14) && wide.reduce((sum, w) => sum + w * LETTER + GAP, -GAP) <= FIT;
+}
+export const table = (head, rows) => `<div class="tablewrap"><table${fits(head, rows) ? ' class="fit"' : ''}><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${
   rows.map(r => `<tr>${r.map((c, i) => `<td${head[i] ? ` data-label="${plain(head[i])}"` : ''}>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 
 export const steps = list => `<ol class="steps">${list.map(s => `<li>${s}</li>`).join('')}</ol>`;
@@ -27,7 +36,7 @@ export const trap = html => `<div class="trap"><b>Easy to lose marks.</b> ${html
 export const slot = s => `<span class="slot">${s}</span>`;
 /** A topic's `first` as numbered steps that end in the formula. With numbers, each step shows the course's example. */
 export const firstSteps = (first, numbers) => { const line = s => { const [how, eg] = [].concat(s); return `<span>${how}</span>${numbers && eg ? `<small>${eg}</small>` : ''}`; };
-  return `<ol class="steps first-steps">${first.steps.map(s => `<li>${line(s)}</li>`).join('')}<li>Put it in the formula: <div class="formula"><div>${[].concat(first.into)[0]}</div>${numbers && Array.isArray(first.into) && first.into[1] ? `<small>${first.into[1]}</small>` : ''}</div></li></ol>`; };
+  return `<ol class="steps first-steps">${first.steps.map(s => `<li>${line(s)}</li>`).join('')}<li><bdi dir="ltr">Put it in the formula:</bdi> <div class="formula"><div>${[].concat(first.into)[0]}</div>${numbers && Array.isArray(first.into) && first.into[1] ? `<small>${first.into[1]}</small>` : ''}</div></li></ol>`; };
 export const figure = (svg, caption) => `<figure>${svg}${caption ? `<figcaption>${caption}</figcaption>` : ''}</figure>`;
 
 const KEYWORDS = {

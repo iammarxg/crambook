@@ -1,10 +1,12 @@
 // Everything that talks to the AI, and the chat panel.
-import { h, icon, md, inline, store, plain, number, touch, roomy, photoData, plural, turn, rtl, $, $$ } from './util.js';
+import { onClose } from './copy.js';
+import { h, icon, md, inline, store, plain, number, touch, roomy, photoData, plural, turn, rtl, $ } from './util.js';
 import { floor } from './keyboard.js';
 import { joined } from './ink.js';
 import { menuButton, dialog, toast, confirmBox, select, field, toggle } from './ui.js';
 import { course, exams, mine } from './data.js';
-import { enter, glide, show, stretch } from './motion.js';
+import { enter, show } from './motion.js';
+import { sidePanel } from './side.js';
 
 // mode: 'off' no AI anywhere, 'shared' one key on the server, 'own' every student uses their own key (settings.json, through build.mjs)
 export const ai = { mode: $('meta[name=ai]')?.content || 'shared', on: false, vision: false, rooms: false, problem: '' };
@@ -16,10 +18,10 @@ async function ask() {
   if (ai.mode === 'off') return;
   waiting = true; lost = false; if ($('.ai-empty:not(.key-form)', log)) empty();
   if (ai.mode === 'own') {
-    try { const [{ SETTINGS }, { PRESETS, provider }] = await Promise.all([import('../ai/settings.js'), import('../ai/ai.js')]); own = { list: SETTINGS.providers.map(id => ({ id, ...PRESETS[id] })), provider, ...readKey(SETTINGS.providers) }; ai.on = true; ai.vision = !!provider(ownEnv()).vision; }
+    try { const [{ SETTINGS }, { PRESETS, provider, modelsOf }] = await Promise.all([import('../ai/settings.js'), import('../ai/ai.js')]); own = { list: SETTINGS.providers.map(id => ({ id, ...PRESETS[id], models: modelsOf(id), at: provider({ AI_PROVIDER: id }).url })), provider }; Object.assign(own, readKey()); ai.on = true; ai.vision = !!provider(ownEnv()).vision; }
     catch { ai.problem = 'The AI could not be loaded. Load the page again.'; }
   } else {
-    try { const r = await fetch('api/config'); if (r.ok) { const c = await r.json(); Object.assign(ai, { on: !!c.ai, vision: !!c.vision, rooms: !!c.rooms, problem: c.problem }); } else { ai.problem = 'The AI needs the site’s server. This page is running without it.'; lost = r.status >= 500; } }
+    try { const r = await fetch('api/config'); if (r.ok) { const c = await r.json(); Object.assign(ai, { on: !!c.ai, vision: !!c.vision, rooms: !!c.rooms, problem: c.problem }); } else { ai.problem = 'Ask AI doesn’t work here. Open the site at its web address to use it.'; lost = r.status >= 500; } }
     catch { ai.problem = 'The AI needs an internet connection.'; lost = true; }
   }
   waiting = false;
@@ -30,42 +32,52 @@ async function ask() {
 /* ---------- the student's own key ----------
    It is kept in this browser only: until the tab closes, or on this device if the student asks for that. It goes straight to the
    AI provider, never to the site, a chat, a link or a log. The page's security policy (build.mjs) lets it connect to nobody else. */
-let own = null;                                    // { list, provider, id, key }
+let own = null;                                    // { list, provider, id, key, model }: model is empty for the usual one
 const KEY = course.id + '.ai-key', places = () => [sessionStorage, localStorage];
-function readKey(known) {
-  for (const place of [0, 1]) try { const k = JSON.parse(places()[place].getItem(KEY)); if (k?.key && known.includes(k.id)) return { ...k, kept: !!place }; } catch { /* storage is off */ }
-  return { id: known[0], key: '' };
+/** A key only goes to the service it was made for: the address of "custom" can change with a new version of the site. */
+function readKey() {
+  const known = own.list.map(p => p.id), fits = k => k?.key && known.includes(k.id) && (k.id !== 'custom' || k.at === own.list.find(p => p.id === 'custom').at);
+  for (const place of [0, 1]) try { const k = JSON.parse(places()[place].getItem(KEY)); if (fits(k)) return { id: k.id, key: k.key, model: k.model || '', kept: !!place }; } catch { /* storage is off */ }
+  return { id: known[0], key: '', model: '' };
 }
 function forgetKey() { for (const place of [0, 1]) try { places()[place].removeItem(KEY); } catch { /* storage is off */ } own.key = ''; }
-function saveKey(id, key, keep) { forgetKey(); Object.assign(own, { id, key }); ai.vision = !!own.provider(ownEnv()).vision; try { places()[keep ? 1 : 0].setItem(KEY, JSON.stringify({ id, key })); } catch { /* it still works until the page closes */ } }
-const ownEnv = () => ({ AI_PROVIDER: own.id, AI_API_KEY: own.key, OWN_KEY: true });
+function saveKey(id, key, keep, model) { forgetKey(); Object.assign(own, { id, key, model, kept: !!keep }); ai.vision = !!own.provider(ownEnv()).vision; try { places()[keep ? 1 : 0].setItem(KEY, JSON.stringify({ id, key, model, at: own.list.find(p => p.id === id).at })); } catch { /* it still works until the page closes */ } }
+const ownEnv = () => ({ AI_PROVIDER: own.id, AI_API_KEY: own.key, AI_MODEL: own.model || '', OWN_KEY: true });
+const OFFLINE = 'No connection. Check your internet and try again.';
 async function ownTask(name, ...args) {
   if (!own.key) { openAI(); throw new Error('Put in your AI key first, in the Ask AI panel.'); }
-  const tasks = await import('../ai/tasks.js');
-  try { return await tasks[name](ownEnv(), ...args); } catch (e) { if (e.status === 401) forgetKey(); throw e; }
+  try { const tasks = await import('../ai/tasks.js'); return await tasks[name](ownEnv(), ...args); } catch (e) { if (e.status === 401) forgetKey(); throw navigator.onLine || e.name === 'AbortError' ? e : new Error(OFFLINE); }
 }
 /** Asks for the key where the chat is. then() runs once it is saved. */
 function keyForm(then) {
-  let id = own.id, keep = false; const at = () => own.list.find(p => p.id === id);
+  let id = own.id, keep = !!own.kept, model = own.model || '', free = false; const at = () => own.list.find(p => p.id === id);
   const box = h('input.blank.key-in', { type: 'password', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', 'aria-label': 'Your API key', placeholder: 'Paste your key' });
   const about = h('p'), get = h('a.link', { target: '_blank', rel: 'noopener noreferrer' }), problem = h('p.msg-error', { role: 'alert', hidden: true });
-  const paint = () => { about.textContent = `The AI runs on your own ${at().name} account. Your key goes straight from this browser to ${at().name}. This site never receives it.`; get.textContent = `Get a key from ${at().name}`; get.hidden = !at().keys; if (at().keys) get.href = at().keys; };
+  const paint = () => { about.textContent = `The AI runs on your own ${at().name} account. Your key goes straight from this browser to ${at().name}. This site never receives it.`; get.textContent = `Get a key from ${at().name}`; get.hidden = !at().keys; if (at().keys) get.href = at().keys; box.placeholder = own.key && id === own.id ? 'Leave empty to keep your key' : 'Paste your key'; };
+  // which model: the ones the site offers, and any other name where one key opens many
+  const which = h('div.key-model'), typed = h('input.blank.key-in', { autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', 'aria-label': 'Name of the model', placeholder: 'maker/model', oninput: () => { model = typed.value.trim(); } });
+  const pickModel = () => {
+    const { models, many } = at(), other = !!model && !models.includes(model); free = other; if (model === models[0]) model = ''; typed.value = other ? model : '';
+    const line = field('Name of the model', typed); line.hidden = !other;
+    which.replaceChildren(...(models.length > 1 || many ? [field('Model', select({ label: 'Model', value: other ? '*' : model || models[0], options: [...models.map((m, i) => ({ value: m, label: m, hint: i ? '' : 'The usual one' })), ...(many ? [{ value: '*', label: 'Another one', hint: `Any model of ${at().name}` }] : [])], onchange: v => { free = v === '*'; model = free ? typed.value.trim() : v; show(line, free); } })), line] : []));
+  };
   const back = () => { log.replaceChildren(); if (talk.items.length) talk.items.forEach(m => bubble(m, true)); else empty(); awake(); enter(log); if (!touch()) input.focus({ preventScroll: true }); };
-  paint(); input.disabled = sendBtn.disabled = attach.disabled = true;
+  paint(); pickModel(); input.disabled = sendBtn.disabled = attach.disabled = true;
   log.replaceChildren(h('form.ai-empty.key-form', { onsubmit: e => {
-    e.preventDefault(); const key = box.value.trim();
+    e.preventDefault(); const key = box.value.trim() || (id === own.id ? own.key : '');          // only another model: the key stays
     if (!/^[\x21-\x7e]{12,400}$/.test(key)) { problem.textContent = 'That does not look like a key. Copy the whole key and paste it again.'; show(problem, true); return; }
-    box.value = ''; saveKey(id, key, keep); back(); then?.();
-  } }, h('p', h('b', 'Use your own AI key')), about, own.list.length > 1 ? field('AI', select({ label: 'AI', options: own.list.map(p => ({ value: p.id, label: p.name })), value: id, onchange: v => { id = v; paint(); } })) : null,
-    field('API key', box), problem, get, location.protocol === 'file:' ? null : toggle('Remember it on this device', false, v => { keep = v; }),
-    h('div.row', h('button.btn', { type: 'submit' }, 'Save key'), own.key ? h('button.btn.ghost', { onclick: back }, 'Cancel') : null), h('p.muted', `Make a key just for this, with a low spending limit if you can. On a shared computer, ${location.protocol === 'file:' ? 'close the tab when you finish' : 'don’t let it be remembered'}.`)));
+    if (free && !model) { problem.textContent = `Type the name of the model as ${at().name} writes it, or choose one from the list.`; show(problem, true); typed.focus(); return; }
+    box.value = ''; saveKey(id, key, keep, model); back(); then?.();
+  } }, h('p', h('b', 'Use your own AI key')), about, own.list.length > 1 ? field('AI', select({ label: 'AI', options: own.list.map(p => ({ value: p.id, label: p.name })), value: id, onchange: v => { id = v; model = ''; box.value = ''; paint(); pickModel(); } })) : null,
+    which, field('API key', box), problem, get, location.protocol === 'file:' ? null : toggle('Remember it on this device', keep, v => { keep = v; }),
+    h('div.row', h('button.btn', { type: 'submit' }, 'Save key'), own.key ? h('button.btn.ghost', { onclick: back }, 'Cancel') : null), h('p.muted', `Make a key just for this, with a low spending limit if you can. On a shared computer, ${location.protocol === 'file:' ? 'close the tab when you finish' : 'leave “Remember it on this device” off'}.`)));
 }
 const awake = () => { input.disabled = sendBtn.disabled = attach.disabled = false; attach.hidden = !ai.vision || !!room; };
 
 async function post(path, body, signal) {
   let res;
   try { res = await fetch('api/' + path, { method: 'POST', signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); }
-  catch (e) { if (signal?.aborted) throw e; throw new Error('No connection. Check your internet and try again.'); }
+  catch (e) { if (signal?.aborted) throw e; throw new Error(OFFLINE); }
   if (!res.ok) { const said = await res.json().catch(() => ({})); throw Object.assign(new Error(said.error || `The server answered with an error (${res.status}). Try again.`), { wait: said.wait || 0 }); }
   return res;
 }
@@ -75,7 +87,7 @@ export const writeQuestions = async body => (own ? await ownTask('quiz', body) :
 /* ---------- the panel ---------- */
 let page = () => ({ page: '', context: '' });       // main.js tells us what the student is looking at
 export const setPage = fn => { page = fn; };
-const panel = $('#ai'), scrim = $('#scrim');
+const panel = $('#ai'), side = sidePanel(panel, 'ai');
 const log = h('div.ai-log', { role: 'log' });
 const input = h('textarea', { rows: 1, 'aria-label': 'Your question', placeholder: 'Ask about the course', dir: 'auto' });
 const sendBtn = h('button.send', { type: 'submit', 'aria-label': 'Send' }, icon('send'), icon('stop'));
@@ -88,7 +100,7 @@ let chats = store.get('chats', []); const saved = () => (chats = store.get('chat
 
 const history = menuButton(h('button.icon-btn', { 'aria-label': 'Your chats' }, icon('history')), () => [...rooms().map(r => ({ label: `Shared chat ${r.code}`, hint: r.owner ? 'You started it' : 'You joined it', on: room?.code === r.code, icon: 'share', run: () => backTo(r.code), remove: () => { forgetRoom(r.code); if (room?.code === r.code) newChat(); } })), ...saved().map(c => ({
   label: c.title, hint: new Date(c.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), on: c.id === talk.id, run: () => openChat(c),
-  remove: () => { chats = saved().filter(x => x.id !== c.id); store.set('chats', chats); if (c.id === talk.id) { talk.gone = true; newChat(); } }
+  remove: () => { chats = saved().filter(x => x.id !== c.id); store.set('chats', chats); store.set('chats-gone', [c.id, ...store.get('chats-gone', [])].slice(0, 60)); if (c.id === talk.id) { talk.gone = true; newChat(); } }
 }))], 'Your chats will be listed here.');
 const backTo = async code => { if (room?.code === code) return; const error = await join(code); if (error) { toast(error); if (/No chat has that code/.test(error)) forgetRoom(code); } };
 // the shared chats of this browser, so that nobody needs the code again after a reload
@@ -99,7 +111,7 @@ const share = menuButton(h('button.icon-btn', { 'aria-label': 'Study together' }
 
 const newKey = () => { busy?.stop(); keyForm(); enter(log); };
 const keys = menuButton(h('button.icon-btn', { 'aria-label': 'Your AI key' }, icon('key')), () => own.key
-  ? [{ label: 'Change the key', hint: `${own.list.find(p => p.id === own.id).name}, ends in ${own.key.slice(-4)}`, icon: 'key', run: newKey }, { label: 'Remove the key', hint: 'Deletes it from this browser', icon: 'trash', run: () => { forgetKey(); newKey(); toast('Your key was removed.'); } }]
+  ? [{ label: own.list.some(p => p.many || p.models.length > 1) ? 'Change key or model' : 'Change the key', hint: `${own.list.find(p => p.id === own.id).name}, ends in ${own.key.slice(-4)}`, icon: 'key', run: newKey }, { label: 'Remove the key', hint: 'Deletes it from this browser', icon: 'trash', run: () => { forgetKey(); newKey(); toast('Your key was removed.'); } }]
   : [], 'You have not put in a key yet.');
 panel.append(h('div.ai-head', h('h2', 'Ask AI'), h('button.icon-btn', { 'aria-label': 'New chat', onclick: () => { newChat(); input.focus(); } }, icon('plus')), history, share, keys, h('button.icon-btn', { 'aria-label': 'Close', onclick: () => closeAI() }, icon('x'))),
   roomBar, log, h('form.ai-form', { onsubmit: e => { e.preventDefault(); submit(); } }, quote, thumbs, h('div.ai-row', attach, input, sendBtn), h('p.fine', 'It can be wrong. Check it against the slides.'), file));
@@ -107,31 +119,13 @@ panel.append(h('div.ai-head', h('h2', 'Ask AI'), h('button.icon-btn', { 'aria-la
 export function openAI(focus = true) {
   attach.hidden = !ai.vision || !!room;
   if (own && !own.key) { if (!$('.key-form', log)) keyForm(); } else if (!log.childElementCount) empty();
-  dock(true); panel.inert = false; cover(!roomy());
-  $$('[data-ai-toggle]').forEach(b => b.setAttribute('aria-expanded', 'true'));
+  side.show();
   const ready = setupAI();                                                           // asks again after a bad connection
-  if (focus && !touch()) setTimeout(() => ready.then(() => { if (ai.on && !panel.inert) input.focus({ preventScroll: true }); }), 60);
-  else if (!roomy()) panel.focus({ preventScroll: true });
+  if (focus || !roomy()) panel.focus({ preventScroll: true });                        // at once: the button that opened it goes, and the focus must not get lost with it
+  if (focus && !touch()) setTimeout(() => ready.then(() => { if (!panel.inert) (input.disabled ? $('.key-form .key-in', log) || panel : input).focus({ preventScroll: true }); }), 60);
 }
-// where the panel lies over the page, nothing behind it can be reached with Tab or by a screen reader
-let covered = [];
-function cover(on) {
-  for (const el of covered) el.inert = false;
-  covered = on ? [...document.body.children].filter(el => ![panel, scrim, bar, $('#toast')].includes(el) && !el.inert && !el.matches('dialog, [popover], script')) : [];
-  for (const el of covered) el.inert = true;
-}
-matchMedia('(min-width: 73.75em)').addEventListener('change', () => cover(document.body.classList.contains('ai-open') && !roomy()));
-// the page makes room for the panel: its columns slide over instead of jumping
-const dock = on => { if (document.body.classList.contains('ai-open') === on) return; const change = () => document.body.classList.toggle('ai-open', on); !roomy() ? change() : stretch($('.progress'), () => glide([...$('.bar').children, ...($('.reader') ? $('.reader').children : $('#main').children)], change)); };
-export function closeAI() {
-  const inside = panel.contains(document.activeElement), toggles = $$('[data-ai-toggle]');
-  dock(false); panel.inert = true; cover(false); toggles.forEach(b => b.setAttribute('aria-expanded', 'false'));
-  if (inside) toggles.find(b => b.getClientRects().length)?.focus({ preventScroll: true });            // someone with a keyboard goes on from the button
-}
-export const toggleAI = () => (document.body.classList.contains('ai-open') ? closeAI() : openAI());
-scrim.addEventListener('click', closeAI);
-panel.tabIndex = -1; panel.addEventListener('keydown', e => { if (e.key === 'Escape') closeAI(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && (covered.length || (document.activeElement === document.body && document.body.classList.contains('ai-open'))) && !$('dialog[open]')) closeAI(); });
+export const closeAI = () => side.hide();
+export const toggleAI = () => (side.open ? closeAI() : openAI());
 
 function empty() {
   if (own && !own.key) return keyForm();
@@ -148,7 +142,7 @@ function setPicked(p) { picked = p; show(quote, !!p); if (p) quote.replaceChildr
 function paintPhotos() { thumbs.replaceChildren(...photos.map((u, i) => h('div.thumb', h('img', { src: u, alt: '' }), h('button', { type: 'button', 'aria-label': 'Remove photo', onclick: () => { photos.splice(i, 1); paintPhotos(); } }, icon('x', 14))))); }
 let adding = null;                                 // a photo that is still being made smaller: sending waits for it
 const addPhotos = files => { const last = adding, now = adding = (async () => { await last; await takePhotos(files); if (adding === now) adding = null; })(); return now; };
-async function takePhotos(files) { for (const f of files) { if (photos.length >= 4) { toast('Four photos at most.'); break; } if (f.type.startsWith('image/')) try { const data = await photoData(f); photos.push(data); } catch { toast('That photo could not be opened.'); } } paintPhotos(); }
+async function takePhotos(files) { for (const f of files) { if (photos.length >= 4) { toast('Four photos at most.'); break; } if (f.type.startsWith('image/')) try { const data = await photoData(f); photos.push(data); } catch { toast('That photo could not be opened. Try another one.'); } } paintPhotos(); }
 file.addEventListener('change', () => { addPhotos([...file.files]); file.value = ''; });
 input.addEventListener('paste', e => { const f = [...e.clipboardData.files]; if (f.length && ai.vision && !room) { e.preventDefault(); addPhotos(f); } });
 const grow = () => { input.style.height = 'auto'; input.style.height = Math.min(160, input.scrollHeight + 2) + 'px'; };
@@ -168,8 +162,8 @@ function bubble(m, still) {
   const body = h('div.msg-body');
   const el = h('div.msg', { class: `${m.role}${other ? ' other' : ''}` }, other ? h('small', 'A friend') : null, m.selection ? h('small.msg-about', { dir: rtl(m.label || m.selection) }, m.label || `About: ${m.selection}`) : null, m.images?.length ? h('div.msg-photos', m.images.map(u => h('img', { src: u, alt: 'Photo you sent' }))) : null, body);
   if (mine) { body.textContent = m.content; turn(body, m.content); } else write(body, m.content);
-  if (mine && !m.content) body.hidden = true;
-  $('.ai-empty', log)?.remove(); log.append(el); m.el = el; m.body = body; toEnd(); if (still !== true) enter(el, { y: 8 });
+  if (mine && !m.content) body.hidden = true; if (m.cut) el.append(h('p.msg-error', CUT));
+  const start = $('.ai-empty', log); if (start?.contains(document.activeElement)) (touch() || input.disabled ? panel : input).focus({ preventScroll: true }); start?.remove(); log.append(el); m.el = el; m.body = body; toEnd(); if (still !== true) enter(el, { y: 8 });
   return m;
 }
 function setBusy(b) { busy = b; panel.classList.toggle('busy', !!b); sendBtn.setAttribute('aria-label', b ? 'Stop' : 'Send'); }
@@ -192,6 +186,7 @@ async function submit(textArg) {
   if (!ai.on || (!content && !photos.length)) return;
   if (content.length > LONGEST) return toast(`That is ${number(content.length)} characters. The AI reads ${number(LONGEST)} at most, so send it in parts.`);
   if (own && !own.key) { openAI(false); return keyForm(() => submit(textArg)); }
+  if (removed(talk)) talk.id = talk.title = undefined;             // it goes on, so it is a new chat
   const at = page(), sel = picked;
   const body = { page: at.page, context: at.context, ...(sel ? { selection: sel.text, around: sel.around } : {}) };
   if (room) { if (!say({ t: 'ask', content, ...body })) return; room.sent = content; room.same = timesAsked(room, talk.items); room.check(); }
@@ -203,13 +198,13 @@ async function submit(textArg) {
   const control = new AbortController(), now = { stop: () => control.abort(), at: Date.now() }; setBusy(now);
   const w = writer(); let error = '';
   const answered = () => (i => [...t.items.slice(0, i), w.m, ...t.items.slice(i)])(t.items.indexOf(mine) + 1);                                             // right after its question
-  const leaving = () => { if (w.m.content.trim()) save({ ...t, items: answered() }); }; addEventListener('pagehide', leaving);          // the page closes while it writes
+  const leaving = () => { if (w.m.content.trim()) { w.m.cut = true; save({ ...t, items: answered() }); } }; onClose(leaving);          // the page closes while it writes
   try {
     // an earlier highlight stays with its question, so follow-ups still make sense
     // up to this question, and without one that another tab is still waiting for
-    const until = t.items.slice(0, t.items.indexOf(mine) + 1), messages = until.filter((m, i) => m === mine || m.role !== 'user' || until[i + 1]?.role === 'assistant').map(m => ({ role: m.role, content: m.selection && m !== mine ? `[About: """${m.selection}"""]\n${m.content}` : m.content, images: m.images }));
-    if (own) await ownTask('chat', { messages, ...body }, piece => w.add(piece), control.signal); else {
-    const res = await post('chat', { messages, ...body }, control.signal);
+    const until = t.items.slice(0, t.items.indexOf(mine) + 1), messages = until.filter((m, i) => m === mine || m.role !== 'user' || until[i + 1]?.role === 'assistant').map(m => ({ role: m.role, content: (m.selection && m !== mine ? `[About: """${m.selection}"""]\n${m.content}` : m.content) + (m.cut ? '\n[This answer was cut off.]' : ''), images: m.images }));
+    if (own) await ownTask('chat', { messages, talk: 'c' + t.id, ...body }, piece => w.add(piece), control.signal); else {
+    const res = await post('chat', { messages, talk: 'c' + t.id, ...body }, control.signal);
     const reader = res.body.pipeThrough(new TextDecoderStream()).getReader(); let buffer = '';
     for (;;) {
       const { value, done } = await reader.read(); if (done) break;
@@ -217,8 +212,9 @@ async function submit(textArg) {
       for (const e of events) { const d = JSON.parse(e.slice(6)); if (d.t) w.add(d.t); if (d.error) error = d.error; }
     } }
   } catch (e) { if (!control.signal.aborted) error = e.message; }
+  w.m.cut = !!w.m.content.trim() && (!!error || control.signal.aborted) || undefined;                                  // it says so again after a reload, and the AI knows that it was not finished
   w.end(error || (w.m.content.trim() ? '' : control.signal.aborted ? 'Stopped.' : NOTHING)); if (busy === now) setBusy(null);
-  removeEventListener('pagehide', leaving);
+  removeEventListener('pagehide', leaving, true);
   if (w.m.content.trim()) t.items = answered(); else {
     t.items = t.items.filter(m => m !== mine); (t.out ||= new Set()).add(mine.n);
     if (t === talk && !input.value && !photos.length) { input.value = content; grow(); photos = mine.images || []; paintPhotos(); if (sel) setPicked(sel); }        // back in the box, to send again
@@ -228,23 +224,25 @@ async function submit(textArg) {
 /** How often this student already asked what was just sent. */
 const timesAsked = (r, items) => items.filter(x => x.by === r.you && x.content === r.sent).length;
 const LONGEST = 6000;                              // what worker/chat.js lets through
-const NOTHING = 'No answer came back. Try again.';
+const NOTHING = 'No answer came back. Try again.', CUT = 'This answer was cut off. Ask it to go on.';
 /** Asks a ready-made question about something on the page. */
 export function askAbout(question, text, label) { if (busy) { openAI(false); return toast('Wait for the answer to finish.'); } openAI(false); setPicked({ text, label: 'About ' + label }); submit(question); }
 export function startAsk(text, around) { openAI(); setPicked({ text, around, label: text }); }
 export function askPlain(question) { openAI(false); submit(question); }
 
 /* ---------- saved chats (in this browser) ---------- */
+/** Deleted, perhaps in another tab, while an answer was still coming. */
+const removed = t => !!t.id && store.get('chats-gone', []).includes(t.id);
 /** Chats from before the names: the place is the name. */
 const numbered = items => items.map((m, i) => (m.n ? m : { ...m, n: 'o' + i }));
 function save(t) {
-  if (t.gone) return;
+  if (t.gone || removed(t)) return;
   // the same chat may go on in another tab: what was added there stays
   for (const m of t.items) m.n ||= Math.random().toString(36).slice(2, 9);
   const there = t.id && saved().find(c => c.id === t.id); if (there) t.items = joined(numbered(there.items), t.items, t.out);
   if (!t.items.length) { if (t.id) { chats = saved().filter(c => c.id !== t.id); store.set('chats', chats); t.id = t.title = undefined; } return; }
   t.id ||= Date.now(); t.title ||= (t.items[0].content || 'A photo').slice(0, 60);
-  const chat = { id: t.id, title: t.title, at: Date.now(), items: t.items.map(({ n, role, content, selection, label }) => ({ n, role, content, selection, label })) };       // photos are not kept: they would fill the browser's storage
+  const chat = { id: t.id, title: t.title, at: Date.now(), items: t.items.map(({ n, role, content, selection, label, cut }) => ({ n, role, content, selection, label, cut })) };       // photos are not kept: they would fill the browser's storage
   chats = [chat, ...saved().filter(c => c.id !== t.id)].slice(0, 25);
   const fit = [...chats]; while (!store.set('chats', fit) && fit.length > 1) fit.pop();
 }
@@ -294,7 +292,7 @@ function connect(code, fresh) {
   // Wi-Fi that looks connected and is not: a question that got no answer in time, or a ping without a pong, means connecting again
   let heard = true; const again = () => { const old = r.ws; old.onclose = old.onmessage = null; try { old.close(); } catch { /* closed */ } lostIt(); };
   r.check = () => { const ws = r.ws, asked = r.sent; setTimeout(() => { if (r === room && r.ws === ws && r.sent === asked && asked) again(); }, 8000); };
-  const lostIt = () => { if (r.over || r !== room) return; status.textContent = 'Reconnecting'; if (++r.tries > 6) { leave(); toast('Lost the connection to the shared chat.'); } else setTimeout(() => { if (r === room) open(); }, 600 * r.tries); };
+  const lostIt = () => { if (r.over || r !== room) return; status.textContent = 'Reconnecting'; if (++r.tries > 6) { leave(); toast('Lost the connection to the shared chat. Open “Study together” to join again.'); } else setTimeout(() => { if (r === room) open(); }, 600 * r.tries); };
   const back = () => { if (r.sent && !input.value) { input.value = r.sent; grow(); } r.sent = ''; };
   r.done = error => { if (w) { w.end(error || (w.m.content.trim() ? '' : NOTHING)); if (w.m.content.trim()) talk.items.push(w.m); } w = null; setBusy(null); };
   const open = () => {

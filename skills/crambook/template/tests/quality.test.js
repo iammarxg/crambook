@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { quality, wrongSums } from '../quality.mjs';
+import { table } from '../public/app/kit.js';
 
 test('finds sums that do not add up', () => {
   for (const s of ['C = 22 × 200 × 12 = $52,900', '40% × 100,000 = 4,000', 'SV = 40 − 50 = 10', '<span class="frac"><span>134</span><span>12.1</span></span> = 12.07', 'FP = 200 × (0.65 + 0.01 × 45) = 200 × 1.10 = 230', '2 × 10<sup>3</sup> = 200', '300 × 400 = 1.3 × 10⁵']) assert.equal(wrongSums(s).length, 1, s);
@@ -60,4 +61,20 @@ test('comparisons: short cells, real differences, no question twice', () => {
   const one = more => ({ topic: 'a', q: 'Compare a hub and a switch.', sides: ['Hub', 'Switch'], rows: [['Sends to', 'all ports', 'one port'], ['Layer', '1', '2']], ...more }), said = comparisons => run({}, {}, { comparisons }).join('\n');
   assert.equal(said([one()]), ''); assert.equal(said([one({ rows: [['Command', '<code>show a</code>', '<code>show b</code>'], ['Layer', '1', '2']] })]), ''); assert.match(said([one(), one()]), /there twice/); assert.match(said([one({ rows: [['Layer', '1', '2']] })]), /only one difference/);
   assert.match(said([one({ rows: [['Layer', '1', '2'], ['Cable', 'copper', 'Copper']] })]), /no difference/); assert.match(said([one({ rows: [['Layer', '1', '2'], ['Job', 'word '.repeat(15), 'none']] })]), /At most 14/);
+});
+test('claims about the exam in other words and languages, and honest sentences that sound alike', () => {
+  const said = s => run({ body: `${topic.body}<p>${s}</p>` }).some(f => f.includes('nobody can prove'));
+  for (const s of ['This question is guaranteed to appear on the exam.', 'It is sure to come up.', 'The name alone usually earns half.', 'This is often tested in the final.', 'غالبًا ما يُسأل هذا السؤال في الامتحان.', 'Cette question revient souvent à l’examen.', 'Esta pregunta siempre sale en el examen.', 'Das wird oft gefragt.', 'The 2023 final gave half a mark each. This question is guaranteed to appear on the exam.', 'It is likely to come up on the exam.']) assert.ok(said(s), s);
+  for (const s of ['An operating system is often tested under load.', 'The instructor will provide a formula sheet, as confirmed by email.', 'The 2023 paper awards half a mark each for the two definitions.', 'Software is usually tested by another team.', 'يعمل النظام غالبًا بسرعة.', 'Le système répond souvent vite.', 'Frequently asked questions', 'The next page is likely to be on disk.', 'A fair die is equally likely to come up six as one.', 'Nothing is guaranteed to appear on the exam.', 'El sol siempre sale por el este.', 'Le prix revient souvent au niveau initial.']) assert.ok(!said(s), s);
+});
+test('claims about the exam that nobody can prove are caught, and facts pass', () => {
+  const found = s => run({ body: `${topic.body}<p>${s}</p>` }).some(f => f.includes('nobody can prove'));
+  for (const s of ['This is often asked.', 'It is the favorite trick in multiple choice.', 'The name alone is usually half the marks.', 'The exam loves this list.', 'This will probably be asked.', 'Two reasons earn full marks.', 'A number alone often loses the last mark.']) assert.ok(found(s), s);
+  for (const s of ['It was asked on the 2023 final.', 'The instructor’s email names it.', 'Requirements are often unclear at the start.', 'Changes are often beneficial.', 'It was worth 1 mark on that paper.', 'A car usually costs more.']) assert.ok(!found(s), s);
+});
+test('a table of short words stays a table on a phone, and a long one that does not is pointed out', () => {
+  const short = table(['Activity', 'Predecessor', 'Duration (days)'], [['A', '–', '3'], ['B', 'A', '4']]), five = table(['Activity', 'Predecessor', 'Optimistic', 'Most likely', 'Pessimistic'], Array.from({ length: 8 }, (_, i) => ['ABCDEFGH'[i], '–', '3', '4', '5']));
+  assert.match(short, /class="fit"/); assert.doesNotMatch(five, /class="fit"/); assert.doesNotMatch(table(['Kind', 'Meaning'], [['a', 'b'], ['c', 'd']]), /class="fit"/); assert.doesNotMatch(table(['Kind', 'Meaning', 'Example'], [['Tangible', 'Easily measured in dollars', 'Rent'], ['Sunk', 'Spent in the past', 'Old']]), /class="fit"/); assert.doesNotMatch(table(['A', 'B', 'C'], [['x', '{{0}}', '1'], ['y', '{{1}}', '2']]), /class="fit"/);
+  const said = body => quality({ course: { chapters: [{ id: 'c', title: 'C', blurb: 'One.' }], ask: ['a', 'b', 'c'], similarity: 'some' }, topics: [{ ...topic, body: topic.body + body }], questions: [question], exams: [], drills: [], knowledge: ['slides.md'], random: () => ({}) }).note.some(n => n.includes('8 cards on a phone'));
+  assert.ok(said(five)); assert.ok(!said(short));
 });

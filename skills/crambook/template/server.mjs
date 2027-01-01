@@ -19,6 +19,7 @@ import { Limiter } from './worker/limits.js';
 const root = path.dirname(fileURLToPath(import.meta.url)), files = path.join(root, 'public');
 for (const f of ['.env', '.dev.vars']) try { process.loadEnvFile(path.join(root, f)); } catch { /* not there */ }
 const settings = JSON.parse(await readFile(path.join(root, 'settings.json'), 'utf8').catch(() => '{}'));
+if (process.env.TRUST_PROXY && !/^\d+$/.test(process.env.TRUST_PROXY.trim())) { console.error(`TRUST_PROXY must be a number: how many proxies stand in front of this server, such as 1. It is "${process.env.TRUST_PROXY}".`); process.exit(1); }
 const proxies = Number(process.env.TRUST_PROXY) || 0, port = Number(process.env.PORT) || 8787, host = process.env.HOST || (process.env.PORT ? '0.0.0.0' : '127.0.0.1');
 
 /* ---------- counting requests, in memory ---------- */
@@ -36,7 +37,7 @@ const names = ['AI_API_KEY', 'AI_PROVIDER', 'AI_MODEL', 'AI_BASE_URL', 'AI_VISIO
 const env = { ...Object.fromEntries(names.filter(n => process.env[n]).map(n => [n, process.env[n]])), LIMITER: { idFromName: n => n, get: counter } };
 
 /* ---------- files: only what is in public/ ---------- */
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8', '.woff2': 'font/woff2', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.jpeg': 'image/jpeg' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8', '.woff2': 'font/woff2', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.jpeg': 'image/jpeg' };
 const cache = new Map();
 async function file(req, res, pathname) {
   let name; try { name = decodeURIComponent(pathname); } catch { name = '/'; }
@@ -76,4 +77,4 @@ http.createServer(async (req, res) => {
     else if (req.method === 'GET' || req.method === 'HEAD') await file(req, res, url.pathname);
     else res.writeHead(405).end();
   } catch (e) { console.error('error', e?.message); if (!res.headersSent) res.writeHead(400, { 'content-type': 'text/plain' }); res.end(); }
-}).listen(port, host, () => console.log(`The site is on http://${host === '0.0.0.0' ? 'localhost' : host}:${port}/`));
+}).listen(port, host, () => console.log(`The site is on http://${host === '0.0.0.0' ? 'localhost' : host.includes(':') ? `[${host}]` : host}:${port}/`));

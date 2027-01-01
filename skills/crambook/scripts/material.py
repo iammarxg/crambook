@@ -99,7 +99,7 @@ def numbers(pages):
         if p is not None: out.append((p, True))
         elif a is None: out.append((there_is[b] - (b - i), False))                            # before the first one
         else: out.append((there_is[a] + i - a, b is not None and there_is[b] - there_is[a] == b - a))          # between 14 and 16 there is only one that it can be
-    return out if min(n for n, _ in out) > 0 else [(n if n > 0 else i, sure and n > 0) for i, (n, sure) in enumerate(out, 1)]
+    return [(max(n, 0), sure) for n, sure in out]                                              # 0: before slide 1, such as two pages with a title
 
 def tidy(pages):
     """pages: [(number, [lines])], all of them. Gives back the same list without headers, footers and page numbers, and with the numbers that are printed on the slides: those are what students see."""
@@ -134,7 +134,7 @@ def draft(title, pages, kind):
             elif own or not text or (re.search(r'[.:;?!]$', text[-1]) and not l[0].islower()) or (len(text[-1]) < 45 and l[0].isupper() and not text[-1].startswith('- ')): text.append(l)
             else: text[-1] += ' ' + l
             dot = False
-        out.append(f'## {kind} {n}{": " + head if head else ""}\n' + '\n'.join(text))
+        out.append(f'## {f"{kind} {n}" if n else f"Before {kind.lower()} 1"}{": " + head if head else ""}\n' + '\n'.join(text))
     return '\n\n'.join(out) + '\n'
 
 def pdf(path, pages):

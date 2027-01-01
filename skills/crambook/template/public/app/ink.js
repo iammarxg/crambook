@@ -25,9 +25,9 @@ export function simplify(pts, close = 0.25) {
 /* ---------- what is on a page, as a list of things with a name (i) of their own. A change says which ones went and which ones came, so two tabs can change the same page and nothing of either is lost. ---------- */
 /** Pages from before the names: the place in the list is the name. */
 export const withNames = list => list.map((it, n) => (it.i ? it : { ...it, i: 'o' + n }));
-/** Doing the same changes a second time makes no difference. */
+/** Doing the same changes a second time makes no difference, and neither does one that was changed again since (was). */
 export const applied = (list, changes) => {
-  for (const { gone, come } of changes) { const out = new Set(gone); list = list.filter(it => !out.has(it.i)); const there = new Set(list.map(it => it.i)); list.push(...come.filter(it => !there.has(it.i))); }
+  for (const { gone, come } of changes) { const out = new Set(gone); list = list.filter(it => !out.has(it.i)); const there = new Set(list.map(it => it.i)); const past = new Set(list.flatMap(it => it.was || [])); list.push(...come.filter(it => !there.has(it.i) && !past.has(it.i))); }
   return list;
 };
 /** A conversation that went on in two tabs: what is saved, with this tab's own items (n is their name) in it. What is new stands right after the item it follows here, so an answer stays with its question. */
@@ -96,9 +96,20 @@ export function straight(from, to) {
 export function rowsOf(el) { const rows = [], range = document.createRange(), walk = document.createTreeWalker(el, 4); for (let t; (t = walk.nextNode());) for (let i = 0; i < t.length; i++) { range.setStart(t, i); range.setEnd(t, i + 1); const boxes = [...range.getClientRects()], r = boxes.findLast(b => b.width) || boxes.at(-1) || { height: 0 }, row = rows.at(-1);      /* Safari also counts the end of the line before */ if (t.data[i] === '\n' || !r.height) continue; if (row && Math.abs(row[1].top - r.top) < r.height / 2) { row[0] += t.data[i]; row[1] = { left: Math.min(row[1].left, r.left), top: row[1].top, bottom: row[1].bottom }; } else rows.push([t.data[i], { left: r.left, top: r.top, bottom: r.bottom }]); } return rows; }
 
 /* ---------- a PDF of pictures, one on each page ---------- */
-const RIGHT = /([\u0590-\u08ff\ufb1d-\ufefc](?:[^\p{L}\p{N}]*[\u0590-\u08ff\ufb1d-\ufefc])*)/u;
-/** The letters from the left to the right, as they stand on the page: that is how a PDF has Arabic, and a reader turns it round again. turned: the whole line begins on the right. */
-export const asSeen = (text, turned) => { const parts = text.split(RIGHT).map((s, i) => (i % 2 ? [...s].reverse().join('') : s)); return (turned ? parts.reverse() : parts).join(''); };
+const MIRROR = { '(': ')', ')': '(', '[': ']', ']': '[', '{': '}', '}': '{', '<': '>', '>': '<' };
+/** The letters of a line from the left to the right, as they stand on the page: that is how a PDF has Arabic, and a reader turns it round again. turned: the whole line begins on the right.
+ *  It follows the rules of Unicode as far as a note needs them: words and numbers in Latin letters keep their order, and what stands between two words of one direction goes along with them. */
+export function asSeen(text, turned) {
+  const signs = text.match(/\P{M}\p{M}*|\p{M}+/gu) || [], n = signs.length, base = turned ? 'R' : 'L';
+  const kind = signs.map(c => (/^[\u0590-\u08ff\ufb1d-\ufefc]/.test(c) && /^\p{L}/u.test(c) ? 'R' : /^\p{N}/u.test(c) ? 'N' : /^\p{L}/u.test(c) ? 'L' : 'O'));
+  for (let i = 1; i < n - 1; i++) if ('.,:/'.includes(signs[i]) && kind[i - 1] === 'N' && kind[i + 1] === 'N') kind[i] = 'N';
+  let last = base; for (let i = 0; i < n; i++) if (kind[i] === 'N') kind[i] = last === 'R' ? 'E' : 'L'; else if (kind[i] !== 'O') last = kind[i];          // E: a number among Arabic words
+  const side = k => (k < 0 || k >= n ? base : kind[k] === 'E' ? 'R' : kind[k]);
+  for (let i = 0; i < n; i++) if (kind[i] === 'O') { let end = i; while (kind[end] === 'O') end++; const as = side(i - 1) === side(end) ? side(end) : base; for (; i < end; i++) kind[i] = as; }
+  const level = kind.map(k => (k === 'R' ? 1 : turned || k === 'E' ? 2 : 0)); let order = signs.map((_, i) => i);
+  for (const l of [2, 1]) for (let i = 0; i < n; i++) if (level[order[i]] >= l) { let end = i; while (end < n && level[order[end]] >= l) end++; order = [...order.slice(0, i), ...order.slice(i, end).reverse(), ...order.slice(end)]; i = end; }
+  return order.map(i => (kind[i] === 'R' ? [...signs[i]].reverse().map(c => MIRROR[c] || c).join('') : signs[i])).join('');
+}
 /** pages: [{ jpeg: Uint8Array, w, h, words }]. words: what can be read on it, [{ text, x, y, size, wide }] in widths of the page. They lie behind the picture, unseen, so that the text can be searched and copied. Returns the parts of the file. */
 export function pdf(pages) {
   const words = pages.some(p => p.words?.length);

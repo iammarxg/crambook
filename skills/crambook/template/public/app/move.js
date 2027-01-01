@@ -8,6 +8,7 @@ import { notes } from './kept.js';
 import { settled, UNIT } from './notepad.js';
 import { united, unitedList, onePad, merged } from './merge.js';
 import { withNames, applied } from './ink.js';
+import { BLANK, answersOf } from './check.js';
 import { ai, chatsNow } from './ai.js';
 
 const LISTS = ['learned', 'answers', 'mistakes', 'cards', 'papers'], DAY = 864e5, MARK = 'progress of Crambook', TITLE = `${course.code} ${course.exam}`;
@@ -34,11 +35,11 @@ const chat = c => ({ id: c.id, title: String(c.title ?? ''), at: Number(c.at) ||
 const text = v => typeof v === 'string' && v.trim(), texts = (v, least) => Array.isArray(v) && v.length >= least && v.every(text), place = (v, list) => Number.isInteger(v) && v >= 0 && v < list.length;
 const KINDS = {
   tf: q => typeof q.answer === 'boolean', mcq: q => texts(q.options, 2) && place(q.answer, q.options), multi: q => texts(q.options, 2) && Array.isArray(q.answer) && q.answer.length > 0 && q.answer.every(a => place(a, q.options)),
-  fill: q => text(q.text) && /\[\[[^[\]]+\]\]/.test(q.text), match: q => texts(q.choices, 1) && Array.isArray(q.rows) && q.rows.length > 0 && q.rows.every(r => texts(r, 2) && q.choices.includes(r[1])),
+  fill: q => text(q.text) && q.text.split(BLANK).length > 1 && q.text.split(BLANK).every((x, i) => i % 2 === 0 || answersOf(x).every(text)), match: q => texts(q.choices, 1) && Array.isArray(q.rows) && q.rows.length > 0 && q.rows.every(r => texts(r, 2) && q.choices.includes(r[1])),
   calc: q => text(q.steps) && Array.isArray(q.parts) && q.parts.length > 0 && q.parts.every(p => text(p?.label) && Number.isFinite(p.answer)), short: q => text(q.model) && texts(q.points, 1)
 };
 const FIELDS = ['q', 'why', 'options', 'answer', 'text', 'code', 'capitals', 'rows', 'choices', 'parts', 'steps', 'model', 'points', 'marks'];
-const whole = q => q && Object.hasOwn(KINDS, q.type) && text(q.id) && topicOf.has(q.topic) && text(q.q) && KINDS[q.type](q), question = q => ({ id: q.id, type: q.type, topic: q.topic, ...tame(Object.fromEntries(FIELDS.filter(k => q[k] !== undefined).map(k => [k, q[k]]))) });
+const whole = q => Object.hasOwn(KINDS, q.type) && text(q.id) && topicOf.has(q.topic) && text(q.q) && KINDS[q.type](q), question = q => ({ id: q.id, type: q.type, topic: q.topic, ...tame(Object.fromEntries(FIELDS.filter(k => q[k] !== undefined).map(k => [k, q[k]]))) });
 /** What can be used of it, or the sentence that says why not. */
 function open(text) {
   let f; try { f = JSON.parse(text); } catch { /* something else */ } if (f?.is !== MARK || !f.saved) return 'This is not a file with progress, or not all of it arrived. Save a new one on the other device.';
@@ -47,7 +48,7 @@ function open(text) {
   const ink = Object.entries(object(f.drawn)).map(([k, all]) => [k, k.startsWith('note:') ? list(all).filter(l => named(l, 'n') && points(l) && typeof l.c === 'string') : withNames(list(all).filter(it => (it?.k === 'text' ? typeof it.text === 'string' && Number.isFinite(it.x) && Number.isFinite(it.y) : points(it)) && typeof it.c === 'string' && Number.isFinite(it.s)))]);
   return { at: time(f.at) ? f.at : 0, drawn: new Map(ink.filter(([k, all]) => all.length && !/^(copy|sitting):/.test(k))),
     saved: { learned: only(s.learned, time), answers: only(s.answers, v => typeof v?.ok === 'boolean' && count(v.n)), cards: only(s.cards, v => [0, 1, 2, 3].includes(v?.box) && time(v.at)), papers: only(s.papers, v => Number.isFinite(v?.total) && v.total > 0 && Number.isFinite(v.score) && time(v.at)),
-      mistakes: Object.fromEntries(Object.entries(only(s.mistakes, (v, k) => questionOf.has(k) || whole(v))).map(([k, v]) => [k, questionOf.has(k) ? 1 : question(v)])) },
+      mistakes: only(Object.fromEntries(Object.entries(only(s.mistakes, (v, k) => questionOf.has(k) || object(v) === v)).map(([k, v]) => [k, questionOf.has(k) ? 1 : question(v)])), v => v === 1 || whole(v)) },
     chats: list(f.chats).filter(c => id(c?.id) && Array.isArray(c.items)).map(c => ({ ...chat(c), at: time(c.at) ? c.at : 1 })),
     pads: only(f.pads, v => typeof v?.text === 'string') };
 }
@@ -71,7 +72,7 @@ async function putNote(k, theirs, others) {
     const back = () => { const here = pad(); store.set('pad.' + k, here.text || was.text || was.drawn ? { ...was, text: merged(one.text, here.text, was.text), at: Date.now() } : null); };
     if (!store.set('pad.' + k, { ...was, text: one.text, wrap: one.lines.length ? one.wrap || was.wrap || 390 : 0, drawn: one.lines.length, at: Date.now() })) { store.set('pad.' + k, was.text || was.drawn ? was : null); return false; }
     if (same) return true;
-    let still = true; const r = await notes.alter('note:' + k, now => ((still = names(now) === names(mine)) ? one.lines : now));
+    let still = true; const r = await notes.alter('note:' + k, (now, waiting) => ((still = names(waiting || now) === names(mine)) ? one.lines : now));
     if (r.ok && still) return true; back(); if (!r.ok) { await notes.alter('note:' + k, () => mine); return false; }
   }
   return false;
@@ -86,7 +87,7 @@ async function put(f) {
   for (const k of pads) if (!await putNote(k, { text: '', wrap: 0, ...f.pads[k] }, f.drawn.get('note:' + k) || [])) ok = false;
   let channel = null; try { channel = new BroadcastChannel(course.id + '.papers'); } catch { /* old browser */ }
   for (const [k, theirs] of f.drawn) if (!k.startsWith('note:')) {
-    const at = k.indexOf('/'), paper = k.slice(0, at), file = k.slice(at + 1), late = store.get('desk-changes', []).filter(c => c?.key === k), r = await notes.alter(k, list => unitedList(applied(withNames(list), late), theirs)); if (!r.ok) ok = false;
+    const at = k.indexOf('/'), paper = k.slice(0, at), file = k.slice(at + 1), late = store.get('desk-changes', []).filter(c => c?.key === k), r = await notes.alter(k, list => unitedList(applied(withNames(list), late), theirs)); if (!r.ok) ok = false; else if (late.length) { const done = new Set(late.map(c => c.n)); store.set('desk-changes', store.get('desk-changes', []).filter(c => !done.has(c?.n))); }          // they are in the database now, and must not come a second time
     const inked = store.get('inked', {}); set('inked', { ...inked, [paper]: { ...inked[paper], [file]: r.items.length } }); channel?.postMessage({ key: k });
   }
   channel?.close(); for (const k of [...LISTS, 'chats', ...[...pads].map(k => 'pad.' + k)]) tell(k);                                     // everything on this page hears of it in the same way as from another tab

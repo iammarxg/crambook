@@ -93,9 +93,10 @@ export function onePad(mine, theirs, lines, others, size, unit) {
   // the first ones stay where they are. New ones of the other device go along with a line that both have
   const keep = (text, wrap, first, second) => { const at = new Map(first.map(l => [l.n, l])), both = second.find(l => at.has(l.n)), by = both ? at.get(both.n).pts[1] - both.pts[1] : 0; return { text, wrap, lines: [...first, ...second.filter(l => !at.has(l.n)).map(l => lower(l, by))] }; };
   const met = others.some(l => lines.some(x => x.n === l.n)), begins = (short, long) => !!short.trim() && `${long}\n`.startsWith(`${short.replace(/\n+$/, '')}\n`);
-  if (within(b, a) && (met || !others.length || begins(b, a))) return keep(a, mine.wrap, lines, others);
-  if (within(a, b) && (met || !lines.length || begins(a, b))) return keep(b, theirs.wrap, others, lines);
-  if (met) return keep(unitedText(a, b), mine.wrap, lines, others);
+  if (within(b, a) && (met || !others.length || begins(b, a))) return keep(a, mine.wrap || theirs.wrap, lines, others);
+  if (within(a, b) && (met || !lines.length || begins(a, b))) return keep(b, theirs.wrap || mine.wrap, others, lines);
+  // both went on after they met. A line that both have stands lower where the notes stand below each other already, so that one is right
+  if (met) { const one = lines.find(l => others.some(x => x.n === l.n)), lowest = others.find(x => x.n === one.n).pts[1] > one.pts[1]; return lowest ? keep(unitedText(a, b), theirs.wrap || mine.wrap, others, lines) : keep(unitedText(a, b), mine.wrap || theirs.wrap, lines, others); }
   const wide = mine.wrap || theirs.wrap || 390, { rows, high } = size(a, wide), low = Math.max(0, ...lines.flatMap(l => l.pts.filter((_, i) => i % 3 === 1))) / 10 * unit, above = Math.max(rows, Math.ceil((low - 12) / high)) + 1;
   return { text: a + '\n'.repeat(above - rows + 1) + b, wrap: wide, lines: [...lines, ...others.map(l => lower(l, above * high / unit * 10))] };
 }

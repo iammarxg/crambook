@@ -33,7 +33,8 @@ async def shots(browser, address):
             await p.goto('about:blank'); await p.goto(f'{address}#/{route}')
             try: await p.wait_for_function("document.querySelector('#main')?.childElementCount > 0 && document.documentElement.dataset.ai && document.fonts.status === 'loaded'", timeout=9000)
             except Exception: pass
-            await p.wait_for_timeout(250); out[(page, name)] = Image.open(io.BytesIO(await p.screenshot())).convert('RGB')
+            # a busy computer may still draw the first moment of the page
+            await p.wait_for_timeout(250); await p.evaluate("(async () => { const end = performance.now() + 4000; while (document.getAnimations().length && performance.now() < end) await new Promise(r => setTimeout(r, 30)); })()"); out[(page, name)] = Image.open(io.BytesIO(await p.screenshot())).convert('RGB')
         await c.close()
     await asyncio.gather(*[layout(*l) for l in LAYOUTS]); return out
 

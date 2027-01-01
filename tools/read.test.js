@@ -47,7 +47,15 @@ for name, more in (('Chapter 2 Hubs', 2), ('Chapter 12 Switches', 0), ('Chapter 
   // what it can't know it asks, and then nothing is changed
   for (const [src, what, ...more] of [['Ch 2, slide 4', /Ch 2, slide 4: not in Chapter 2/], ['Week 3, slide 1', /--deck "Week 3=…"/], ['Ch 1, slide 1', /--deck "Ch 1=…"/], ['Ch 2, slide 3', /no file with this name/, '--deck', 'Ch 2=Chapter 9']]) { await topics(['a', src]); const no = go(...more); assert.notEqual(no.status, 0, src); assert.match(no.stderr, what); assert.deepEqual(await there(), ['ch-2/03.webp', 'ch-2/10.webp'], src); }
   await topics(['a', 'Week 3, slide 1']); assert.equal(go('--deck', 'Week 3=Chapter 12 Switches.pdf').status, 0); assert.deepEqual(await there(), ['week-3/01.webp']);
+  // one file alone is the whole course only when several chapters are wanted, and its name is not one of them
+  const alone = path.join(dir, 'alone'); await mkdir(alone); await cp(path.join(dir, 'decks/Chapter 12 Switches.pdf'), path.join(alone, 'Lecture 3.pdf')); const one = () => run(path.join(scripts, 'slides.py'), alone, site, path.join(dir, 'look'));
+  for (const all of [[['a', 'Ch 2, slide 1']], [['a', 'Ch 2, slide 1; Ch 3, slide 2']]]) { await topics(...all); assert.match(one().stderr, /--deck "Ch 2=…"/); } await cp(path.join(alone, 'Lecture 3.pdf'), path.join(alone, 'All slides.pdf')); await rm(path.join(alone, 'Lecture 3.pdf')); await topics(['a', 'Ch 2, slide 1; Ch 3, slide 2']); assert.equal(one().status, 0); await topics(['a', 'Ch 2, slides 5–4']); assert.match(one().stderr, /5–4/);
   await topics(['a', 'Ch 4, slides 3, 9']); const twice = go(); assert.equal(twice.status, 0, twice.stderr); assert.match(twice.stdout, /Ch 4, slide 9: page 9 of the file, which prints 4/); assert.doesNotMatch(twice.stdout, /Ch 4, slide 3: page/);
+});
+test('the number of a slide is the printed one, also with a bullet before it, and a number in the text stays', { skip: !has('import sys') && 'no Python' }, () => {
+  const r = run('-c', `import sys, json; sys.path.insert(0, sys.argv[1]); import material as m
+print(json.dumps([[n for n, _ in m.numbers([(1, ['A', '• 11']), (2, ['B', '• 12']), (3, ['C']), (4, ['D', '• 14'])])], m.tidy([(1, ['Sample values', '1', 'is the first value'])])[0][1], [x[1] for x in m.tidy([(1, ['A', '• 11']), (2, ['B', '• 12'])])], m.numbers([(1, ['A', '1']), (2, ['B', '2']), (3, ['C', '1']), (4, ['D', '2'])])]))`, scripts);
+  assert.deepEqual(JSON.parse(r.stdout || `"${r.stderr}"`), [[11, 12, 13, 14], ['Sample values', '1', 'is the first value'], [['A'], ['B']], [[1, true], [2, true], [3, false], [4, false]]]);
 });
 test('even with a day left, all topics and requested photos come before handover', async () => {
   const guide = await readFile(path.join(scripts, '../SKILL.md'), 'utf8');

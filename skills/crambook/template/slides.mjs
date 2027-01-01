@@ -7,13 +7,16 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const WORD = '(slides?|pages?|(?:ال)?شرائح|(?:ال)?شريحة|(?:ال)?صفحات|(?:ال)?صفحة)', NUMBERS = '\\d+(?:\\s*[-–—]\\s*\\d+)?';
 const PART = new RegExp(`^(.+?)[,،:]?\\s+${WORD}\\s+(${NUMBERS}(?:\\s*(?:[,،&]|and\\b|و)\\s*${NUMBERS})*)(.*)$`, 'i');
-/** [{ deck: 'Ch 2', page: false, n: [4, 5, 19] }]. page: it names pages, as in "Handout 1, page 3". A part without numbers, such as "Final A Q3", is no slide. */
+/** [{ deck: 'Ch 2', page: false, n: [4, 5, 19] }]. page: it names pages, as in "Handout 1, page 3". wrong: what can't be a range, such as 5–4 or 1–500. A part without numbers, such as "Final A Q3", is no slide. */
 export function slidesIn(src) {
   const out = [];
   for (const part of String(src || '').split(/[;؛]/)) {
     const m = part.trim().match(PART); if (!m) continue;
     const deck = m[1].trim(), page = /page|صفح/i.test(m[2]), had = out.find(x => x.deck === deck) || (out.push({ deck, page, n: [] }), out.at(-1));
-    for (const [, a, b] of m[3].matchAll(/(\d+)(?:\s*[-–—]\s*(\d+))?/g)) for (let n = Number(a); n <= Math.min(Number(b || a), Number(a) + 200); n++) if (!had.n.includes(n)) had.n.push(n);
+    for (const [all, a, b] of m[3].matchAll(/(\d+)(?:\s*[-–—]\s*(\d+))?/g)) {
+      const from = Number(a), to = Number(b || a); if (to < from || to - from > 200) { (had.wrong ||= []).push(all); continue; }
+      for (let n = from; n <= to; n++) if (!had.n.includes(n)) had.n.push(n);
+    }
   }
   return out;
 }

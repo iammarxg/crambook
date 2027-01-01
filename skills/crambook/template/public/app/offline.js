@@ -1,5 +1,5 @@
 // The site without internet, and on the home screen. The work is done by sw.js; this starts it, and tells the student at the end of the home page.
-import { h, icon, touch } from './util.js';
+import { h, icon, store, touch } from './util.js';
 import { dialog } from './ui.js';
 import { grow } from './motion.js';
 import { ai } from './ai.js';
@@ -31,18 +31,18 @@ else if (!build && /^http/.test(location.protocol) && 'serviceWorker' in navigat
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); ask = e; paint(); });          // Chrome and Edge offer it themselves, at a moment that nobody asked for
 addEventListener('appinstalled', () => { ask = null; paint(); });
 
-/** Then the real slides, some at a time while the page is seen. Not on a connection that the student wants to spare. What is missing shows its words instead. */
-let asked = false;
+/** Then the real slides, some at a time while the page is seen. Only for a student who has opened one before, because there can be 15 MB of them, and not on a connection that is to be spared. What is missing shows its words instead. */
+let asked = false, more = false, last = null;
 async function slides() {
-  if (asked || !decks.length || navigator.connection?.saveData) return; asked = true;
+  if (!decks.length || navigator.connection?.saveData || store.get('slides-open', null) === null) return; if (asked) { more = true; return; } asked = true; more = false;
   for (let tries = 0; tries < 5;) {
     if (document.hidden) { await new Promise(done => document.addEventListener('visibilitychange', done, { once: true })); continue; }
     const { active } = await navigator.serviceWorker.ready, left = await new Promise(done => { const { port1, port2 } = new MessageChannel(); port1.onmessage = e => done(e.data); setTimeout(done, 60_000, -1); active.postMessage({ slides: build }, [port2]); });
-    if (left === 0) return; if (left < 0) break; tries = left === last ? tries + 1 : 0; last = left; await new Promise(done => setTimeout(done, tries ? 4000 * tries : 300));
+    if (left === 0 && !more) { asked = false; return; } if (left <= 0) break; tries = left === last ? tries + 1 : 0; last = left; await new Promise(done => setTimeout(done, tries ? 4000 * tries : 300));
   }
-  asked = false; addEventListener('online', slides, { once: true });                    // and again when the worker of this version takes over (look)
+  asked = false; if (more) return slides(); addEventListener('online', slides, { once: true });                    // more: another worker took over meanwhile (look)
 }
-let last = null;
+addEventListener('slides', () => { if (ready) slides(); });
 
 const apple = 'standalone' in navigator && touch();                  // an iPhone or iPad has no button for it, so it says where to tap
 // the words of iOS 27.3, tried in the simulator

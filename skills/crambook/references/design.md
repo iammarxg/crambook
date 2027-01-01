@@ -170,7 +170,7 @@ A practice set that was begun stays as it is.
 ## Without internet
 
 `build.mjs` writes `public/sw.js` (from `app/sw.js`), the manifest and the icons (`icon.mjs`), and `app/offline.js` starts it. Each build has a number from the content of all files. **A page is never put together from two versions:** it asks the internet first, takes every file from the device when the number is the same, and every file from the internet when it isn't.
-Anything new that the page loads later must be in `public/app/` or `public/course/`, or it is missing without internet. The real slides come last, a few at a time while the page is seen (`more()` in `sw.js`): a course can have 15 MB of them. A new version takes over those that are still the same. Nothing may be kept that a student wrote or an AI answered. It says so in one quiet line at the end of the home page, and nothing ever asks to be installed.
+Anything new that the page loads later must be in `public/app/` or `public/course/`, or it is missing without internet. The real slides come last, a few at a time while the page is seen (`more()` in `sw.js`), and only after a student has opened one: a course can have 15 MB of them. A new version takes over those that are still the same. Nothing may be kept that a student wrote or an AI answered. It says so in one quiet line at the end of the home page, and nothing ever asks to be installed.
 
 ## Words on buttons
 

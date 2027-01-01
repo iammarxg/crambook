@@ -30,9 +30,10 @@ async function whole() {
 /** The real slides of the topics: a course can have 15 MB of them, so the site doesn't wait for them. The page asks again and again for some more, in its quiet moments, and hears how many are missing.
  *  A new version mostly has the same slides: those are taken over from the version before, without loading them again. */
 async function more() {
-  const cache = await caches.open(CACHE), there = new Set((await cache.keys()).map(r => r.url.slice(scope.length))), left = Object.keys(SLIDES).filter(f => !there.has(f)), until = Date.now() + 4000;
-  while (left.length && Date.now() < until) { const some = left.splice(0, 3), got = await Promise.all(some.map(f => get(cache, f).then(() => true, () => false))); if (!got.every(Boolean)) return left.length + some.length; }
-  return left.length;
+  const cache = await caches.open(CACHE), there = new Set((await cache.keys()).map(r => r.url.slice(scope.length))), left = Object.keys(SLIDES).filter(f => !there.has(f)), until = Date.now() + 4000; let missed = 0, row = 0;
+  // one that can't be loaded must not hold up the others. Three times nothing at all: there is no connection
+  while (left.length && row < 3 && Date.now() < until) { const some = left.splice(0, 3), got = (await Promise.all(some.map(f => get(cache, f).then(() => 1, () => 0)))).reduce((a, b) => a + b); missed += some.length - got; row = got ? 0 : row + 1; }
+  return left.length + missed;
 }
 async function takeOver() {
   const cache = await caches.open(CACHE), there = new Set((await cache.keys()).map(r => r.url.slice(scope.length)));

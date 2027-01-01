@@ -36,26 +36,27 @@ def named(deck, file):
     """Does this file have every word of the name, and each number right behind its word? "Module 1" is not Module_10 and not "Module 2, part 1"."""
     want, have = tokens(deck), tokens(file); pairs = {(a, b) for a, b in zip(have, have[1:])}
     return bool(want) and all((want[i - 1], w) in pairs if isinstance(w, int) and i and isinstance(want[i - 1], str) else w in have for i, w in enumerate(want))
-def other(deck, file):
-    """Does the name of the file say that it is another chapter?"""
-    want, have = tokens(deck), tokens(file); return any(a == c and isinstance(a, str) and isinstance(b, int) and isinstance(d, int) and b != d for a, b in zip(want, want[1:]) for c, d in zip(have, have[1:]))
+def part(file):
+    """Is this file only one chapter or lecture? Its name says so: "Lecture 3", "07 Memory"."""
+    have = tokens(file); return isinstance((have or [0])[0], int) or any(a in {*SAME.values(), 'topic', 'session', 'deck', 'set'} and isinstance(b, int) for a, b in zip(have, have[1:]))
 
 def office():
     """LibreOffice, where it usually is."""
     return next((p for p in (shutil.which('soffice'), shutil.which('libreoffice'), '/Applications/LibreOffice.app/Contents/MacOS/soffice', r'C:\Program Files\LibreOffice\program\soffice.exe', r'C:\Program Files (x86)\LibreOffice\program\soffice.exe') if p and Path(p).exists()), None)
 
 def read(path, wide, temp):
-    """Every slide of a file, in order: ([lines of text], a function that draws it, its paragraphs from the top down: [(place, [lines])])."""
+    """Every slide of a file, in order: ([lines of text], a function that draws it, its paragraphs from the top down: [(place, [lines])], the number that can be seen on it)."""
     def opened(file):
         try: doc = pymupdf.open(file)
         except Exception as e: raise RuntimeError(f'{Path(file).name} could not be opened: {e}')
         if doc.needs_pass: raise RuntimeError(f'{Path(file).name} needs a password. Ask the user to save it without one.')
         return doc
     def text(page): return page.get_text().strip().split('\n')
+    def number(page): return material.printed([l.strip() for l in text(page) if l.strip()])
     def draw(page): pic = page.get_pixmap(matrix=pymupdf.Matrix(wide / page.rect.width, wide / page.rect.width), alpha=False); return Image.frombytes('RGB', (pic.width, pic.height), pic.samples)
     def parts(page): w, h = page.rect.width / 1000, page.rect.height / 1000; return [((b[0] / w, b[1] / h, b[2] / w, b[3] / h), b[4].strip().split('\n')) for b in page.get_text('blocks', sort=True) if b[6] == 0]          # a PDF may have the title last
     kind = path.suffix.lower()
-    if kind == '.pdf': return [(text(page), lambda page=page: draw(page), parts(page)) for page in opened(path)]
+    if kind == '.pdf': return [(text(page), lambda page=page: draw(page), parts(page), number(page)) for page in opened(path)]
     words = []
     if kind == '.pptx': material.pptx(path, None, words); words = [lines for _, lines in words]
     beside = next((p for p in path.parent.iterdir() if p.stem.lower() == path.stem.lower() and p.suffix.lower() == '.pdf'), None)
@@ -65,11 +66,11 @@ def read(path, wide, temp):
         if not made and office(): made = libre(path, temp); print(f'{path.name}: drawn with LibreOffice. Where a font is missing it can put boxes in place of signs, so look closely.')
         if not made: raise RuntimeError(f'{path.name}: there is no PowerPoint (Windows) and no LibreOffice here to draw it. Ask the user to save it as PDF and to put that beside it, with the same name: File, Export or Save as, PDF in PowerPoint or Keynote, or File, Download, PDF in Google Slides. Then run this again.')
         pages = opened(made)
-    if not words: return [(text(page), lambda page=page: draw(page), parts(page)) for page in pages]
+    if not words: return [(text(page), lambda page=page: draw(page), parts(page), number(page)) for page in pages]
     shown = [i for i in range(len(words)) if i not in unseen(path)]                                            # a PDF is often without the hidden slides
     places = range(len(words)) if len(pages) == len(words) else shown if len(pages) == len(shown) else None
     if places is None: raise RuntimeError(f'{path.name} has {len(words)} slides, but its PDF has {len(pages)} pages, so nobody can say which is which. Save it as PDF again, one slide on each page, put that beside it with the same name, and run this again.')
-    at = dict(zip(places, pages)); return [(lines, (lambda page=at[i]: draw(page)) if i in at else None, parts(at[i]) if i in at else []) for i, lines in enumerate(words)]
+    at = dict(zip(places, pages)); return [(lines, (lambda page=at[i]: draw(page)) if i in at else None, parts(at[i]) if i in at else [], number(at[i]) if i in at else None) for i, lines in enumerate(words)]
 
 def libre(path, temp):
     """A PDF of the slides, made with LibreOffice."""
@@ -85,7 +86,7 @@ def unseen(path):
     import posixpath, zipfile
     from xml.etree import ElementTree as ET
     with zipfile.ZipFile(path) as z:
-        rels = {r.get('Id'): posixpath.normpath(posixpath.join('ppt', r.get('Target', ''))) for r in ET.fromstring(z.read('ppt/_rels/presentation.xml.rels'))}
+        rels = {r.get('Id'): posixpath.normpath(posixpath.join('/ppt', r.get('Target', ''))).lstrip('/') for r in ET.fromstring(z.read('ppt/_rels/presentation.xml.rels'))}
         order = [rels.get(s.get(material.R + 'id')) for s in ET.fromstring(z.read('ppt/presentation.xml')).iter() if s.tag.endswith('}sldId')]
         return {i for i, n in enumerate(order) if n in z.namelist() and ET.fromstring(z.read(n)).get('show') in ('0', 'false')}
 
@@ -115,6 +116,8 @@ def main(source, site, look, *rest):
     if asked.returncode: sys.exit(f'The topics could not be read. Run node build.mjs --check first.\n{asked.stderr[-600:]}')
     course = json.loads(asked.stdout); wide = int((flag(rest, '--wide') or [1100 if course['host'] == 'file' else 1600])[0]); quality = 65 if wide < 1400 else 72
 
+    wrong = [f'{t["title"]}: {t["src"]} ({", ".join(s["wrong"])})' for t in course['topics'] for s in t['slides'] if s.get('wrong')]
+    if wrong: sys.exit('These numbers in `src` can\'t be right. Nothing was changed:\n  ' + '\n  '.join(wrong))
     # which file does each name mean?
     decks = {}
     for t in course['topics']:
@@ -132,7 +135,7 @@ def main(source, site, look, *rest):
     for name in decks:
         if name in chosen: continue
         hits = [p for p in files if named(name, p.stem)]
-        if not hits and len(files) == 1 and not other(name, files[0].stem): hits = files                     # the whole course in one file
+        if not hits and len(files) == 1 and len(decks) > 1 and not part(files[0].stem): hits = files                     # several chapters and one file: it is the whole course
         if len(hits) == 1: chosen[name] = hits[0]
     open_ = [n for n in decks if n not in chosen]
     if open_: sys.exit('Which file is it? Nothing was changed. Say it for each name, and "-" for one without slides:\n  ' + '\n  '.join(f'--deck "{n}=…"' for n in open_) + '\nThe files:\n  ' + '\n  '.join(str(p.relative_to(source)) if source.is_dir() else p.name for p in files))
@@ -154,9 +157,9 @@ def main(source, site, look, *rest):
                 except RuntimeError as e: shutil.rmtree(fresh, ignore_errors=True); sys.exit(f'{e}\nNothing was changed.')
                 count = material.numbers([(i, [l.strip() for l in lines if l.strip()]) for i, (lines, *_) in enumerate(slides, 1)]); clean = material.tidy([(i, lines) for i, (lines, *_) in enumerate(slides, 1)])
                 ready[file] = {}
-                for place, ((n, sure), (_, kept), (lines, draw, parts)) in enumerate(zip(count, clean, slides), 1):
+                for place, ((n, sure), (_, kept), (lines, draw, parts, seen)) in enumerate(zip(count, clean, slides), 1):
                     own = {re.sub(r'\s+', ' ', l).strip() for l in kept}; drop = {re.sub(r'\s+', ' ', l).strip() for l in lines} - own                                      # headers, footers and numbers
-                    ready[file].setdefault(n, []).append({'sure': sure, 'place': place, 'prints': material.printed([l.strip() for l in lines if l.strip()]), 'draw': draw, 'kept': kept, 'parts': [(box, ' '.join(l for l in (re.sub(r'\s+', ' ', l).strip() for l in part) if l not in drop)) for box, part in parts]})
+                    ready[file].setdefault(n, []).append({'sure': sure and seen in (None, n), 'place': place, 'prints': seen, 'draw': draw, 'kept': kept, 'parts': [(box, ' '.join(l for l in (re.sub(r'\s+', ' ', l).strip() for l in part) if l not in drop)) for box, part in parts]})
             there = ready[file]; id = short(name); id = id if id and id not in ids.values() else f'{id or "deck"}-{len(ids) + 1}'; ids[name] = id; (fresh / id).mkdir(); listed = []
             for n in sorted(deck['n']):
                 found = there.get(n, [])

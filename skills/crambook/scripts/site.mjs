@@ -76,6 +76,7 @@ if (action === 'new') {
   }
   for (const f of [...(await readdir(template)).filter(f => f.endsWith('.mjs')), 'Dockerfile', '.dockerignore', 'engine.json', 'public/index.html', '.gitignore', '.env.example', 'DEPLOY.md']) await cp(path.join(template, f), path.join(to, f));
   if (!existsSync(path.join(to, 'public/_headers'))) await cp(path.join(template, 'public/_headers'), path.join(to, 'public/_headers'));          // the site's owner may have changed it
+  else { const at = path.join(to, 'public/_headers'), was = await readFile(at, 'utf8'); if (!was.includes('/course/slides/')) await writeFile(at, was.replace(/\s*$/, '\n/course/slides/*\n  X-Robots-Tag: noindex\n')); }          // new in version 11
   const pkg = path.join(to, 'package.json'), own = JSON.parse(await readFile(pkg, 'utf8')); own.scripts = { ...own.scripts, ...JSON.parse(await readFile(path.join(template, 'package.json'), 'utf8')).scripts }; await writeFile(pkg, JSON.stringify(own, null, 2) + '\n');
   console.log(`Updated the engine in ${to}. Run: node build.mjs`);
 }

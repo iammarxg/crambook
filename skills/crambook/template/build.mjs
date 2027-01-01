@@ -231,13 +231,14 @@ for (const d of decks) {
     if (numbers.has(s.n)) bad(where, 'is there twice'); numbers.add(s.n); shownSlides.add(s.file); slideWeight += raw?.length || 0;
     if (!Array.isArray(s.topics) || !s.topics.length) bad(where, 'belongs to no topic. Only slides of a topic may be on the site'); for (const id of s.topics || []) if (!topicIds.has(id)) bad(where, `has the unknown topic "${id}". ${AGAIN}`);
     if (!real) bad(where, raw ? `${s.file} is not a picture. ${AGAIN}` : `there is no public/course/slides/${s.file}. ${AGAIN}`); else if (!Array.isArray(s.size) || s.size[0] !== real.w || s.size[1] !== real.h) bad(where, `size must be [${real.w}, ${real.h}]. ${AGAIN}`); else if (real.tells) bad(where, `${s.file} holds data about a camera or a person. Make it with scripts/slides.py, which leaves that out`);
-    if (typeof s.words !== 'string' || !s.words.trim()) warn(where, 'has no words. Write into words what the picture shows, for the search and for students who can\'t see it or have no internet');
+    if (typeof s.words !== 'string') bad(where, `has no words: '…'. ${AGAIN}`); else if (!s.words.trim()) warn(where, 'has no words. Write into words what the picture shows, for the search and for students who can\'t see it or have no internet');
   }
 }
 // every file in the folder can be opened by everybody, so nothing may lie there that no topic needs
-for (const f of await readdir(path.join(root, 'public/course/slides'), { recursive: true }).catch(() => [])) { const file = f.split(path.sep).join('/'); if (/\.\w+$/.test(file) && !shownSlides.has(file)) bad(`public/course/slides/${file}`, `is not in slides.js, and everybody with the link could open it. Delete it, or ${AGAIN[0].toLowerCase()}${AGAIN.slice(1)}`); }
+for (const f of await readdir(path.join(root, 'public/course/slides'), { recursive: true, withFileTypes: true }).catch(() => [])) { const file = path.relative(path.join(root, 'public/course/slides'), path.join(f.parentPath ?? f.path, f.name)).split(path.sep).join('/'); if (!f.isDirectory() && !shownSlides.has(file)) bad(`public/course/slides/${file}`, `is not in slides.js, and everybody with the link could open it. Delete it, or ${AGAIN[0].toLowerCase()}${AGAIN.slice(1)}`); }
 // the line under the title says "slides 4–5", so these have to be there, and no others
 if (decks.length) for (const t of topics) {
+  for (const x of slidesIn(t.src)) if (x.wrong) bad(`topic ${t.id}`, `src has ${x.wrong.join(' and ')}, which can't be a range of slides`);
   const want = new Set(slidesIn(t.src).flatMap(x => (named.has(x.deck) ? x.n.map(n => `${x.deck}, slide ${n}`) : []))), has = new Set(decks.flatMap(d => (d.slides || []).filter(s => s.topics?.includes(t.id)).map(s => `${d.title}, slide ${s.n}`)));
   const less = [...want].filter(x => !has.has(x)), more = [...has].filter(x => !want.has(x)); if (less.length || more.length) warn(`topic ${t.id}`, `the slides beside it are not those of its src (${[less.length ? `missing: ${less.slice(0, 4).join('; ')}` : '', more.length ? `too many: ${more.slice(0, 4).join('; ')}` : ''].filter(Boolean).join('. ')}). ${AGAIN}`);
 }

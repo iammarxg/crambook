@@ -17,7 +17,7 @@ export const questionOf = new Map(questions.map(q => [q.id, q]));
 export const drillOf = new Map(drills.map(d => [d.id, d]));
 export const paperOf = new Map(course.papers.map(p => [p.id, p]));
 /** The real slides of a topic: [{ n, file, size, words, name: 'Ch 2, slide 4' }]. Only topics that have some are in it. */
-export const slidesOf = new Map(); for (const d of decks) for (const s of d.slides) for (const t of s.topics) { if (!slidesOf.has(t)) slidesOf.set(t, []); slidesOf.get(t).push({ ...s, name: `${d.title}, ${d.page ? 'page' : 'slide'} ${s.n}` }); }
+export const slidesOf = new Map(); for (const d of decks) for (const s of d.slides) for (const t of s.topics) { if (!slidesOf.has(t)) slidesOf.set(t, []); slidesOf.get(t).push({ ...s, words: String(s.words || ''), name: `${d.title}, ${d.page ? 'page' : 'slide'} ${s.n}` }); }
 export const LEVELS = { must: 'Must know', likely: 'Good to know', extra: 'Read once' };
 export const TYPE_NAMES = { tf: 'True or false', mcq: 'Multiple choice', multi: 'Choose several', fill: 'Fill in the blank', match: 'Matching', calc: 'Calculation', short: 'Written answer' };
 

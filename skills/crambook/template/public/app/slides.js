@@ -1,6 +1,6 @@
 // The real slides of a topic, one at a time: beside the text where there is room, else in it. Closed at first, and then as the student left it. A press makes them large (viewer.js).
 // The words of each slide are always there, for a screen reader, and instead of a picture that can't be loaded.
-import { h, icon, store, rtl, reduced } from './util.js';
+import { h, icon, store, plural, rtl, reduced } from './util.js';
 import { slidesOf } from './data.js';
 import { appear, enter, glide, show, roll } from './motion.js';
 import { viewer } from './viewer.js';
@@ -44,13 +44,13 @@ export function slideBox(t) {
   const line = track(row, items, at => { paint(at); pics[at].load(); });
   const paint = at => { if (name.textContent !== all[at].name) { name.textContent = all[at].name; enter(name, { y: 4 }); } count.paint(at); items.forEach((el, i) => { el.tabIndex = i === at ? 0 : -1; i === at ? el.removeAttribute('aria-hidden') : el.setAttribute('aria-hidden', 'true'); }); };
   const el = h('section.slides', { id: 'slides', 'aria-label': 'Slides', hidden: !open }, row, h('div.slide-bar', name, count.el, h('button.icon-btn', { 'aria-label': 'Make it large', title: 'Make it large', onclick: e => large(line.at, e.currentTarget) }, icon('larger'))));
-  const named = t.src.split(/\s*[;؛]\s*/), ours = named.filter(x => all.some(s => x.startsWith(s.name.slice(0, s.name.lastIndexOf(','))))), src = ours.join('; ') || t.src, rest = ours.length ? named.filter(x => !ours.includes(x)).join('; ') : '';
+  const named = (t.src || '').split(/\s*[;؛]\s*/), ours = named.filter(x => all.some(s => x.startsWith(s.name.slice(0, s.name.lastIndexOf(','))))), src = ours.join('; ') || t.src || plural(all.length, 'slide'), rest = ours.length ? named.filter(x => !ours.includes(x)).join('; ') : '';
   const button = h('button.slides-btn', { 'aria-expanded': String(open), 'aria-controls': 'slides', onclick: () => set(!open) }, icon('slides', 18), h('span', { dir: rtl(src) }, src), icon('chev', 16));
   /** The one that is seen first, then the others, so that they are there when the student goes on, or prints. */
   async function load() { if (loading) return; loading = true; const first = line.at; await pics[first].load(); if (!navigator.connection?.saveData) for (const p of pics) if (open) await p.load(); loading = false; }
   const large = (i, by) => viewer(all, i, pics[i].img, now => { if (now !== line.at) line.go(now, true); return pics[now].img; }).addEventListener('close', () => (by.tabIndex < 0 ? items[line.at] : by).focus({ preventScroll: true }));          // Safari gives the focus to nobody
   function set(to) {
-    if (to === open) return; open = to; store.set('slides-open', open); button.setAttribute('aria-expanded', String(open));
+    if (to === open) return; open = to; store.set('slides-open', open); dispatchEvent(new Event('slides')); button.setAttribute('aria-expanded', String(open));
     const reader = el.closest('.reader'), beside = () => getComputedStyle(el).position === 'sticky';
     // beside the text the columns make room, as for the notes. In the text it opens to its height
     if (open) { el.hidden = false; reader.classList.add('with-slides'); const side = beside(); reader.classList.remove('with-slides'); el.hidden = true; if (side) { glide([...reader.children, ...el.parentNode.children], () => { el.hidden = false; reader.classList.add('with-slides'); }); } else { reader.classList.add('with-slides'); show(el, true); } load(); }

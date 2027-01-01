@@ -87,7 +87,7 @@ def highlights(lines):
 
 def printed(lines):
     """The number that is printed on a slide: a number alone in its first or last line."""
-    return next((int(l) for l in lines[:1] + lines[-1:] if l.isdigit() and int(l) < 2000), None)
+    return next((int(l) for l in (l.strip(f' {BULLET}') for l in lines[:1] + lines[-1:]) if l.isdigit() and int(l) < 2000), None)
 
 def numbers(pages):
     """The number of each slide, as students see it: the one that is printed on it. [(number, sure)]. Not sure: nothing is printed there, and its place leaves more than one. Without printed numbers, or when they begin again in the middle, it is the place in the file, and not sure where another one is printed."""
@@ -106,9 +106,9 @@ def tidy(pages):
     pages = [(n, [l.strip() for l in lines if l.strip()]) for n, lines in pages]; same = lambda l: re.sub(r'\d+', '#', l)
     # a footer or a header stands on many pages. The same words with another number are one only when that is the number of the page: "Question 3" stays
     exact = Counter(l for _, lines in pages for l in set(lines)); often = Counter(l for _, lines in pages for l in {same(l) for l in lines}); limit = max(4, len(pages) * .35)
-    count = numbers(pages); shown = [printed(lines) or (n if sure else None) for (_, lines), (n, sure) in zip(pages, count)]
+    count = numbers(pages); shown = [printed(lines) for _, lines in pages]
     def drop(l, i, p, n):
-        if (l.isdigit() and int(l) == p) or re.search(r'©|\bcopyright\b|all rights reserved', l, re.I): return True
+        if (l.strip(f' {BULLET}').isdigit() and int(l.strip(f' {BULLET}')) == p) or re.search(r'©|\bcopyright\b|all rights reserved', l, re.I): return True
         if l in BULLET or '[notes]' in l or '. ' in l: return False                         # a footer is not a sentence, and what the instructor said is never one
         many = max(4, len(pages) * .8) if i < 4 else limit                                 # near the top it is a title or a section, which may repeat
         counted = {str(x) for x in (p, n) if x is not None} & set(re.findall(r'\d+', l)) and not re.search(r'\b(question|problem|exercise|task|example|topic|chapter|part|q)\b|سؤال|تمرين', l, re.I)

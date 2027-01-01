@@ -276,7 +276,7 @@ src: 'Ch 2, slides 4–5, 19; Ch 6, slide 210; Final 2023 Q3'          // these 
 - Name the slides that teach the topic, mostly one to six. Not the title slide, and not the outline of the lecture.
 - You only write `words` by hand, for a slide that is nothing but a picture: what it shows, in a sentence or two. It is read to students who can't see it, shown while the picture can't be loaded, and found by the search. Running the script again keeps it.
 - Changed a `src`? Run the script again. The build tells you when the slides and `src` don't fit together any more.
-- About 0.06 MB for each slide, 12 MB for 200. Nothing of it is loaded before a student opens the slides. After that first visit the site loads them quietly, so they are there without internet. With `--host file` they go into the one file: 200 slides make it about 10 MB larger.
+- About 0.06 MB for each slide, 12 MB for 200. Nothing of it is loaded before a student opens the slides for the first time. From then on the site loads the others quietly, so they are all there without internet. With `--host file` they go into the one file: 200 slides make it about 10 MB larger.
 
 ## drills.js
 

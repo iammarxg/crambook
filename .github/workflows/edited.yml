@@ -1,0 +1,14 @@
+# Only notices that the title or the description of a pull request was changed. When it is done, answer.yml looks at the last checks again. It has no rights and does nothing.
+# answer.yml could hear of it directly with pull_request_target, but GitHub blocks that in public projects, for good reasons.
+name: Edited
+on:
+  pull_request:
+    types: [edited]
+permissions: {}
+jobs:
+  edited:
+    if: github.event.changes.body || github.event.changes.title
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: echo 'The text was changed.'

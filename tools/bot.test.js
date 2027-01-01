@@ -6,7 +6,7 @@ import { crc32, deflateSync } from 'node:zlib';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { results, gist, answer, plain, faults, which, latest, unread } from './bot.mjs';
+import { results, gist, answer, plain, faults, which, latest, runOf, unread } from './bot.mjs';
 import { choose, clean, put } from './shown.mjs';
 import { missing } from './form.mjs';
 
@@ -118,6 +118,16 @@ test('the bot says nothing when two pull requests have the same head', () => {
   assert.equal(which([b], 'a', 11), undefined);
   assert.equal(which([a], 'a', 11), a);
   assert.equal(which([a], 'b'), undefined);
+});
+test('after an edit the last checks of this pull request count, also for a fork', async () => {
+  const home = { full_name: 'alice/crambook', owner: { login: 'alice' } }, run = { id: 7, name: 'Edited', head_sha: 'abc', head_branch: 'fix', head_repository: home }, pull = (number, state) => ({ number, state, head: { sha: 'abc' } }), check = (id, more) => ({ id, status: 'completed', conclusion: 'failure', head_branch: 'fix', head_repository: home, pull_requests: [], ...more });
+  const hub = (pulls, runs, asked = []) => async (method, where) => { asked.push(where); return where.startsWith('pulls') ? pulls.filter(p => !where.includes('state=open') || p.state === 'open') : { workflow_runs: runs }; };
+  assert.equal(await runOf({ workflow_run: { ...run, name: 'Check' } }, null), 7); const asked = [];
+  assert.equal(await runOf({ workflow_run: run }, hub([pull(5, 'open')], [check(90), check(200, { conclusion: 'success', head_repository: { full_name: 'eve/crambook' } })], asked)), 90); assert.ok(asked.some(w => w.includes('head=alice%3Afix')));
+  assert.ok(!await runOf({ workflow_run: run }, hub([pull(5, 'open'), pull(4, 'closed')], [check(90)]))); assert.ok(!await runOf({ workflow_run: run }, hub([], [check(90)]))); assert.equal(await runOf({ workflow_run: run }, hub([pull(5, 'open'), pull(4, 'closed')], [check(90, { pull_requests: [{ number: 5 }] })])), 90);
+});
+test('the workflows that hear of an edit fit together, and none uses what GitHub blocks', () => {
+  const at = f => readFileSync(new URL('../.github/workflows/' + f, import.meta.url), 'utf8').replace(/^ *#.*$/gm, ''); assert.match(at('edited.yml'), /^name: Edited$/m); assert.match(at('edited.yml'), /^permissions: \{\}$/m); assert.match(at('answer.yml'), /workflows: \[Check, Edited\]/); assert.doesNotMatch(at('answer.yml'), /pull_request_target|event\.pull_request\b/);
 });
 test('the author hears how to ask CodeRabbit, once and only when it left the change out', () => {
   const rabbit = body => ({ user: { login: 'coderabbitai[bot]' }, body }), skipped = rabbit('<!-- This is an auto-generated comment: skip review by coderabbit.ai -->\n- [ ] Trigger review'), me = body => ({ user: { login: 'somebody' }, body });

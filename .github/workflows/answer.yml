@@ -3,20 +3,18 @@
 name: Answer
 on:
   workflow_run:
-    workflows: [Check]
+    workflows: [Check, Edited]                       # Edited: only the title or the description was changed, so the results of the last checks are looked at again
     types: [completed]
-  pull_request_target:                               # only the title or the description was changed: the results of the last run, looked at again. Nothing of the pull request is run here either
-    types: [edited]
 permissions:
   contents: write                                    # only for the pictures in the answer (tools/shown.mjs), which lie beside the branches. main is protected
   actions: read
   pull-requests: write
   issues: write                                      # comments and labels of a pull request belong to its issue
 concurrency:
-  group: answer-${{ github.event.workflow_run.head_repository.full_name || github.event.pull_request.head.repo.full_name }}-${{ github.event.workflow_run.head_branch || github.event.pull_request.head.ref }}
+  group: answer-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
 jobs:
   answer:
-    if: github.event.workflow_run.event == 'pull_request' || github.event.changes.body || github.event.changes.title
+    if: github.event.workflow_run.event == 'pull_request' && (github.event.workflow_run.name == 'Check' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -45,6 +43,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           RUN_ID: ${{ steps.run.outputs.id }}
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha }}
-          HEAD_OWNER: ${{ github.event.workflow_run.head_repository.owner.login || github.event.pull_request.head.repo.owner.login }}
-          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch || github.event.pull_request.head.ref }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_OWNER: ${{ github.event.workflow_run.head_repository.owner.login }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}

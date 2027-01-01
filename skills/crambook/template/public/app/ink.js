@@ -92,19 +92,28 @@ export function straight(from, to) {
   return [[from[0], from[1], 0.5], [x, y, 0.5]];
 }
 
+/** The lines of a text exactly as the browser broke them. */
+export function rowsOf(el) { const rows = [], range = document.createRange(), walk = document.createTreeWalker(el, 4); for (let t; (t = walk.nextNode());) for (let i = 0; i < t.length; i++) { range.setStart(t, i); range.setEnd(t, i + 1); const boxes = [...range.getClientRects()], r = boxes.findLast(b => b.width) || boxes.at(-1) || { height: 0 }, row = rows.at(-1);      /* Safari also counts the end of the line before */ if (t.data[i] === '\n' || !r.height) continue; if (row && Math.abs(row[1].top - r.top) < r.height / 2) { row[0] += t.data[i]; row[1] = { left: Math.min(row[1].left, r.left), top: row[1].top, bottom: row[1].bottom }; } else rows.push([t.data[i], { left: r.left, top: r.top, bottom: r.bottom }]); } return rows; }
+
 /* ---------- a PDF of pictures, one on each page ---------- */
-/** pages: [{ jpeg: Uint8Array, w, h }]. Returns the parts of the file. */
+const MARKS = '€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ';                         // what a PDF has at the places 128 to 159
+/** pages: [{ jpeg: Uint8Array, w, h, words }]. words: what can be read on it, [{ text, x, y, size, wide }] in widths of the page. They lie behind the picture, unseen, so that the text can be searched and copied. Returns the parts of the file. */
 export function pdf(pages) {
+  const words = pages.some(p => p.words?.length);
   const text = new TextEncoder(), parts = [], at = []; let size = 0;
   const put = x => { const b = typeof x === 'string' ? text.encode(x) : x; parts.push(b); size += b.length; }, object = (n, ...body) => { at[n] = size; put(`${n} 0 obj\n`); body.forEach(put); put('\nendobj\n'); };
+  const font = 3 + pages.length * 3, code = c => { const n = c.codePointAt(0), at = MARKS.indexOf(c); return at >= 0 ? 128 + at : n < 127 || (n > 160 && n < 256) ? n : 63; }, hex = s => [...s].map(c => code(c).toString(16).padStart(2, '0')).join('');
   put('%PDF-1.4\n%'); put(new Uint8Array([226, 227, 207, 211, 10]));
   object(1, '<< /Type /Catalog /Pages 2 0 R >>'); object(2, `<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((_, i) => `${3 + i * 3} 0 R`).join(' ')}] >>`);
   pages.forEach(({ jpeg, w, h }, i) => {
-    const n = 3 + i * 3, tall = Math.round(5950 * h / w) / 10, show = `q 595 0 0 ${tall} 0 0 cm /P Do Q`;
-    object(n, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 ${tall}] /Resources << /XObject << /P ${n + 1} 0 R >> >> /Contents ${n + 2} 0 R >>`);
+    const n = 3 + i * 3, tall = Math.round(5950 * h / w) / 10, n1 = v => Math.round(v * 5950) / 10;
+    const readable = (pages[i].words || []).filter(x => x.wide > 0 && !/[\u0590-\u08ff]/.test(x.text));          // the letters that every reader has. Arabic stays a picture
+    const show = `${readable.length ? `BT 3 Tr ${readable.map(x => `/F ${n1(x.size)} Tf ${Math.round(x.wide / (x.size * .5 * [...x.text].length) * 100)} Tz 1 0 0 1 ${n1(x.x)} ${Math.round((tall - n1(x.y) - n1(x.size) * .35) * 10) / 10} Tm <${hex(x.text)}> Tj`).join(' ')} ET ` : ''}q 595 0 0 ${tall} 0 0 cm /P Do Q`;
+    object(n, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 ${tall}] /Resources << /XObject << /P ${n + 1} 0 R >>${words ? ` /Font << /F ${font} 0 R >>` : ''} >> /Contents ${n + 2} 0 R >>`);
     object(n + 1, `<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`, jpeg, '\nendstream');
     object(n + 2, `<< /Length ${show.length} >>\nstream\n${show}\nendstream`);
   });
+  if (words) object(font, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
   const start = size; put(`xref\n0 ${at.length}\n0000000000 65535 f \n${at.slice(1).map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size ${at.length} /Root 1 0 R >>\nstartxref\n${start}\n%%EOF\n`);
   return parts;
 }

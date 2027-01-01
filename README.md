@@ -59,7 +59,7 @@ The build refuses a shared key on a file host or in a single file, because visit
 - **Fair marking**: capitals, plurals and small spelling mistakes are accepted, and you see the exact spelling
 - **Cram sheet** for the night before: the key points, only the equations, every “list the types of…” question with its answer, or every “compare X and Y” as a table
 - **Only what was named**: when the instructor told you what the exam covers, one dropdown shows only that, on the whole site
-- **Notes** beside every topic, to type or draw on, with a pen, a finger or the mouse
+- **Notes** beside every topic, to type or draw on, with a pen, a finger or the mouse, and all of them as one PDF
 - **AI helper**, if you want one, that knows the course material. Works with DeepSeek, OpenAI, Claude, Gemini, OpenRouter and 16 more services, with the model you choose
 - **Works without internet**, and can be put on the home screen like an app. Only the AI helper needs a connection
 - Light and dark, made for phones, no tracking. Progress stays in the browser, also when a phone closes it to save memory, and an exam with a running clock goes on

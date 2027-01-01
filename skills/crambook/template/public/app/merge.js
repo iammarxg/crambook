@@ -87,7 +87,7 @@ export function united(key, mine, theirs, gone = []) {
 /** What is written on a page of a paper. The same thing under another name is there once, and two things with the same name are both there. Something that was changed on one device takes the place of what it was (was, from).
  *  also: the other names of a thing that both devices wrote in the same way. When one of them changes it later, it is still known which one that was. */
 export function unitedList(mine, theirs) {
-  const look = x => JSON.stringify({ ...x, i: 0, from: 0, was: 0, also: 0 }), sure = i => !/^o\d+$/.test(i), names = (x, ...of) => of.flatMap(k => x[k] || []).filter(sure);          // o3 is only a place in an old list
+  const look = x => JSON.stringify(['k', 'c', 's', 'x', 'y', 'text', 'pts'].map(k => x[k])), sure = i => !/^o\d+$/.test(i), names = (x, ...of) => of.flatMap(k => x[k] || []).filter(sure);          // o3 is only a place in an old list
   const before = list => new Set(list.flatMap(x => names(x, 'from', 'was'))), replaced = (x, past, list) => [x.i, ...names(x, 'also')].some(i => past.has(i)) && !list.some(y => y.i === x.i);
   const gone = before(theirs), past = before(mine), out = mine.filter(x => !replaced(x, gone, theirs)), here = new Map(out.map((x, n) => [look(x), n])), taken = new Set(out.map(x => x.i));
   for (const x of theirs) {

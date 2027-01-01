@@ -6,6 +6,22 @@ the user about these lines, so write them in plain words.
 Since version 10 the lines stand under these headings, always in this order: **Added**, **Changed**, **Deprecated**, **Removed**, **Fixed**, **Security**. Leave out a heading that has no lines. Whoever made it is named with a link, and so is the pull request or issue: `By [@name](https://github.com/name) in [#12](https://github.com/iammarxg/crambook/pull/12).`
 A line that everybody must know before they update, such as a new licence, begins with `**Important:**`.
 
+## 11 (2027-01-01)
+
+### Added
+
+- The real slides beside each topic, if you allow it: on a computer the slide stays in sight while you read, on a phone it lies in the text, and a press makes it as large as the screen. They come from a PDF or PowerPoint file, the search finds their words, and they are there without internet. Everybody with the link can see them, so the agent asks you first. By [@iammarxg](https://github.com/iammarxg) in [#19](https://github.com/iammarxg/crambook/pull/19).
+- All your notes as one PDF, typed and drawn, to print or to keep. The printer button is at the top of the notes. By [@iammarxg](https://github.com/iammarxg) in [#20](https://github.com/iammarxg/crambook/pull/20).
+- Your progress on another device, in one file and without an account: save it at the end of the home page, and open it there. Both devices are put together, and nothing is overwritten. By [@iammarxg](https://github.com/iammarxg) in [#21](https://github.com/iammarxg/crambook/pull/21).
+- Helping is easier: the bot shows pictures of what a pull request changes, there are short forms for pull requests and issues, and each release has the skill in it. By [@iammarxg](https://github.com/iammarxg) in [#3](https://github.com/iammarxg/crambook/pull/3), [#4](https://github.com/iammarxg/crambook/pull/4), [#5](https://github.com/iammarxg/crambook/pull/5), [#6](https://github.com/iammarxg/crambook/pull/6), [#7](https://github.com/iammarxg/crambook/pull/7), [#8](https://github.com/iammarxg/crambook/pull/8), [#13](https://github.com/iammarxg/crambook/pull/13), [#15](https://github.com/iammarxg/crambook/pull/15), [#16](https://github.com/iammarxg/crambook/pull/16), [#17](https://github.com/iammarxg/crambook/pull/17).
+
+### Fixed
+
+- With a full storage, your last changes are kept, and a topic that you took back stays taken back, also with two tabs open. By [@iammarxg](https://github.com/iammarxg) in [#9](https://github.com/iammarxg/crambook/pull/9).
+- Zooming with two fingers on a real paper rubs nothing out while the eraser is chosen. By [@iammarxg](https://github.com/iammarxg) in [#10](https://github.com/iammarxg/crambook/pull/10).
+- A hand that trembles can hold the pen still at the end of a line, and the line becomes straight. By [@iammarxg](https://github.com/iammarxg) in [#11](https://github.com/iammarxg/crambook/pull/11).
+- In a dropdown or the search, the marked row follows the mouse in every browser. By [@iammarxg](https://github.com/iammarxg) in [#12](https://github.com/iammarxg/crambook/pull/12).
+
 ## 10 (2027-01-01)
 
 ### Added

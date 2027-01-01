@@ -229,17 +229,17 @@ for (const type of ['touchstart', 'touchmove']) ink.addEventListener(type, e => 
 export async function settled() { finish(true); flush(); await saved; for (let i = 0; onWay.length && i < 40; i++) await new Promise(done => setTimeout(done, 50)); return Object.fromEntries([...unsaved].map(([k, v]) => [k, v.text])); }
 /** Every note there is, the general one first, then as the topics stand in the course. One whose topic is gone from the course comes last. */
 async function everyNote() {
-  finish(true); flush(); await saved; const start = `${course.id}.pad.`; let here = []; try { here = Object.keys(localStorage).filter(k => k.startsWith(start)).map(k => k.slice(start.length)); } catch { /* private window */ }
-  const keys = new Set(['general', ...ordered.map(t => 'topic.' + t.id), ...here, ...unsaved.keys()]), out = [];
+  finish(true); flush(); await saved; const drawings = new Map(await notes.drawn()), start = `${course.id}.pad.`; let here = []; try { here = Object.keys(localStorage).filter(k => k.startsWith(start)).map(k => k.slice(start.length)); } catch { /* private window */ }
+  const keys = new Set(['general', ...ordered.map(t => 'topic.' + t.id), ...here, ...unsaved.keys(), ...[...drawings.keys()].filter(k => k.startsWith('note:')).map(k => k.slice(5))]), out = [];
   for (const k of keys) {
-    const e = entry(k), text = k === key ? area.value : unsaved.get(k)?.text ?? e.text, late = onWay.filter(x => x.key === k); if (!text.trim() && !e.drawn && !late.length && !(k === key && lines.length)) continue;
-    const drawn = k === key && !loading ? lines : late.reduce((items, it) => apply(it)(items), await notes.get('note:' + k) || []).filter(l => l.pts?.length >= 3).map(l => ({ c: l.c, pts: unpack(l.pts) })); if (!text.trim() && !drawn.length) continue;
+    const e = entry(k), text = k === key ? area.value : unsaved.get(k)?.text ?? e.text, late = onWay.filter(x => x.key === k); 
+    const drawn = k === key && !loading ? lines : late.reduce((items, it) => apply(it)(items), drawings.get('note:' + k) || []).filter(l => l.pts?.length >= 3).map(l => ({ c: l.c, pts: unpack(l.pts) })); if (!text.trim() && !drawn.length) continue;
     out.push({ title: k === 'general' ? 'General notes' : topicOf.get(k.slice(6))?.title || 'A topic that is not on the site any more', text, wrap: k === key ? wrap : Number(e.wrap) || 0, lines: drawn });
   }
   return out;
 }
 let making = false;                                                                 // the button was pressed twice
-async function saveAll() { if (making) return; making = true; const all = await everyNote().finally(() => { making = false; }); if ($('dialog[open]')) return; if (!all.length) return toast('There is no note yet. Write one first.'); return offerPdf(`${course.code} ${course.exam}, my notes`, 1, tell => notePages(all, { unit: UNIT, thick: THICK }, tell)); }
+async function saveAll() { if (making) return; making = true; const all = await Promise.race([everyNote(), new Promise(done => setTimeout(done, 9000, null))]).finally(() => { making = false; }); if ($('dialog[open]')) return; if (!all) return toast('The drawings can’t be read right now. Load the page again, then try once more.'); if (!all.length) return toast('There is no note yet. Write one first.'); return offerPdf(`${course.code} ${course.exam}, my notes`, 1, tell => notePages(all, { unit: UNIT, thick: THICK }, tell)); }
 
 /* ---------- the panel ---------- */
 const dots = h('div.dots-row', { role: 'radiogroup', 'aria-label': 'Colour' }, Object.entries(COLORS).map(([name, token]) => {

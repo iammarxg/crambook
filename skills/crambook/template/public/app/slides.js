@@ -4,6 +4,7 @@ import { h, icon, store, plural, rtl, reduced, $ } from './util.js';
 import { slidesOf } from './data.js';
 import { appear, enter, glide, show, roll } from './motion.js';
 import { viewer } from './viewer.js';
+import { floor } from './keyboard.js';
 
 /** In a site that is one file the pictures are in the page itself (pack.mjs). */
 const source = file => { const inside = document.getElementById('slide:' + file); return inside ? 'data:image/webp;base64,' + inside.textContent : 'course/slides/' + file; };
@@ -49,11 +50,13 @@ export function slideBox(t) {
   /** The one that is seen first, then the others, so that they are there when the student goes on, or prints. */
   async function load() { if (loading) return; loading = true; const first = line.at; await pics[first].load(); if (!navigator.connection?.saveData) for (const p of pics) if (open) await p.load(); loading = false; }
   const large = (i, by) => $('dialog.viewer[open]') || viewer(all, i, pics[i].img, now => { if (now !== line.at) line.go(now, true); return pics[now].img; }).addEventListener('close', () => (by.tabIndex < 0 ? items[line.at] : by).focus({ preventScroll: true }));          // Safari gives the focus to nobody
+  /** On a small phone it would open below what can be seen. */
+  const sight = ({ top, bottom }) => { const by = Math.min(bottom + 10 - floor(), top - $('#top').offsetHeight - 10); if (by > 0) scrollTo({ top: scrollY + by, behavior: reduced() ? 'instant' : 'smooth' }); };
   function set(to) {
     if (to === open) return; open = to; store.set('slides-open', open); dispatchEvent(new Event('slides')); button.setAttribute('aria-expanded', String(open));
     const reader = el.closest('.reader'), beside = () => getComputedStyle(el).position === 'sticky';
     // beside the text the columns make room, as for the notes. In the text it opens to its height
-    if (open) { el.hidden = false; reader.classList.add('with-slides'); const side = beside(); reader.classList.remove('with-slides'); el.hidden = true; if (side) { glide([...reader.children, ...el.parentNode.children], () => { el.hidden = false; reader.classList.add('with-slides'); }); } else { reader.classList.add('with-slides'); show(el, true); } load(); }
+    if (open) { el.hidden = false; reader.classList.add('with-slides'); const side = beside(), end = el.getBoundingClientRect(); reader.classList.remove('with-slides'); el.hidden = true; if (side) { glide([...reader.children, ...el.parentNode.children], () => { el.hidden = false; reader.classList.add('with-slides'); }); } else { reader.classList.add('with-slides'); show(el, true); sight(end); } load(); }
     else if (beside()) glide([...reader.children, ...el.parentNode.children], () => { el.hidden = true; reader.classList.remove('with-slides'); });
     else { show(el, false); reader.classList.remove('with-slides'); }
   }

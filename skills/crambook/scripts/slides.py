@@ -138,7 +138,9 @@ def main(source, site, look, *rest):
     files = [p for p in files if not (p.suffix.lower() == '.pdf' and any(q.stem.lower() == p.stem.lower() and q.parent == p.parent and q.suffix.lower() == '.pptx' for q in files))]          # a PDF beside its PowerPoint file is only its pictures
     chosen, pages = {}, {}
     for x in flag(rest, '--deck'):
-        name, _, file = x.partition('='); name, file = name.strip(), file.strip(); cut = re.match(r'(.+\.\w+):(\d+)-(\d+)$', file); file, pages[name] = (cut[1], (int(cut[2]), int(cut[3]))) if cut else (file, None); hits = [p for p in files if file.lower() in (p.name.lower(), p.stem.lower(), str(p.relative_to(source) if source.is_dir() else p.name).lower().replace('\\', '/'))]
+        name, _, file = x.partition('='); name, file = name.strip(), file.strip(); cut = re.match(r'(.+\.\w+):(\d+)-(\d+)$', file); file, pages[name] = (cut[1], (int(cut[2]), int(cut[3]))) if cut else (file, None)
+        if pages[name] and not 1 <= pages[name][0] <= pages[name][1]: sys.exit(f'--deck "{x}": the pages go from the first to the last one, counted from 1, such as :31-58')
+        hits = [p for p in files if file.lower() in (p.name.lower(), p.stem.lower(), str(p.relative_to(source) if source.is_dir() else p.name).lower().replace('\\', '/'))]
         if name not in decks: sys.exit(f'--deck "{x}": no topic has the name "{name}" in its `src`. There are: {", ".join(decks)}')
         if file == '-': chosen[name] = None; continue                                                    # left out on purpose
         if len(hits) != 1: sys.exit(f'--deck "{x}": {"no file" if not hits else "more than one file"} with this name in {source}. There are:\n  ' + '\n  '.join(str(p.relative_to(source)) for p in files))
@@ -188,7 +190,7 @@ def main(source, site, look, *rest):
                 if covered: lines = [l for at, l in slide['parts'] if all(at[2] <= a or at[0] >= c or at[3] <= b or at[1] >= d for a, b, c, d in covered)]                     # what is covered must not stand in the words either
                 for a, b, c, d in covered:
                     box = [round(a * pic.width / 1000), round(b * pic.height / 1000), round(c * pic.width / 1000), round(d * pic.height / 1000)]; edge = pic.crop((box[0], max(0, box[1] - 3), box[2], max(1, box[1] - 1))).resize((1, 1), Image.BOX).getpixel((0, 0)); ImageDraw.Draw(pic).rectangle(box, fill=edge)
-                said = '\n'.join(l for l in (re.sub(r'\s+', ' ', l).strip(f' {material.BULLET}') for l in lines if '[notes]' not in l) if l); empty = not any(l.strip() for l in slide['kept']); said = said or (words_before.get((name, n), '') if empty else '')          # a slide without any words of its own: they are written by hand, and stay
+                said = '\n'.join(l for l in (re.sub(r'\s+', ' ', l).strip(f' {material.BULLET}') for l in lines if '[notes]' not in l) if l); empty = not any(l.strip() for l in slide['kept'] if '[notes]' not in l); said = said or (words_before.get((name, n), '') if empty else '')          # a slide without any words of its own: they are written by hand, and stay
                 if not slide['sure']: unsure.append(f'{name}, slide {n}: page {slide["place"]} of the file' + (f', which prints {slide["prints"]}' if slide['prints'] is not None else ''))
                 if re.search(r'[\w.+-]+@[\w-]+\.\w|\b(Dr|Prof|Professor|Eng|Mr|Mrs|Ms)\b\.? [A-Z]|(?<!\w)(د|أ\.د|م)\. ?[\u0621-\u064a]', said): names.append(f'{name}, slide {n}')
                 listed.append({'n': n, 'file': f'{id}/{n:02}.webp', 'size': [pic.width, pic.height], 'topics': deck['n'][n], **({'byHand': True} if empty else {}), 'words': said}); made[name, n] = pic.resize((560, round(560 * pic.height / pic.width)), Image.LANCZOS)

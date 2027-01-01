@@ -155,5 +155,8 @@ test('two devices: a line that was drawn stays around its words, however often t
   const again = go(both, both.lines, pad('three'), [line('b', 0)]); assert.deepEqual([again.text, again.lines], [both.text, both.lines]);
   const back = go(pad('three'), [line('b', 0), line('new', 40)], both, both.lines); assert.equal(back.text, both.text); assert.equal(back.lines.length, 3); assert.equal(high(back, 'b'), high(both, 'b')); assert.equal(high(back, 'new'), high(both, 'b') + 40);
   const drawn = go(pad(''), [line('a', 0)], pad(''), [line('b', 0)]); assert.ok(high(drawn, 'b') > high(drawn, 'a') + 100); assert.equal(go(drawn, drawn.lines, pad(''), [line('b', 0)]).lines.length, 2);
+  // the laptop goes on after the phone had put both together: nothing gets above the sheet, and each line stays at its words
+  const went = go(pad('three\nafter'), [line('b', 0), line('late', 400)], both, both.lines); assert.ok(went.lines.every(l => l.pts[1] >= 0)); assert.equal(high(went, 'a'), row(went, 'two')); assert.equal(high(went, 'b'), row(went, 'three')); assert.equal(high(went, 'late'), row(went, 'after')); assert.equal(went.lines.length, 3);
+  assert.equal(go(pad('one\ntwo', 0), [], pad('one', 640), [line('b', 0)]).wrap, 640); assert.equal(go(pad('one', 640), [line('b', 0)], pad('one\ntwo', 0), []).wrap, 640);
   const later = go(pad('one\ntwo'), [], pad('two'), [line('b', 0)]); assert.equal(high(later, 'b'), later.text.split('\n').lastIndexOf('two') * 400); assert.equal(go(pad('one'), [line('a', 0)], pad('one\nmore'), [line('a', 0), line('c', 400)]).lines.length, 2);
 });

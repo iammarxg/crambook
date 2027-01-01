@@ -21,12 +21,13 @@ export function picture(s) {
 }
 /** Pictures in a row that is moved with a finger, a touchpad, the arrows or the keys. tell(at) is called when another one is in the middle. */
 export function track(row, items, tell) {
-  let at = 0, until = 0, timer = 0;
+  let at = 0, until = 0, timer = 0, wide = 0;                                             // wide: as it was when a slide was put in its place
   const from = () => items.reduce((best, el, i) => (Math.abs(el.offsetLeft - row.scrollLeft) < Math.abs(items[best].offsetLeft - row.scrollLeft) ? i : best), 0);          // counted from the right in Arabic, where both are below 0
-  const look = () => { if (performance.now() < until || !row.clientWidth) return; const now = from(); if (now !== at) tell(at = now); };
+  const look = () => { if (performance.now() < until || !wide || row.clientWidth !== wide) return; const now = from(); if (now !== at) tell(at = now); };
   row.addEventListener('scroll', () => { look(); clearTimeout(timer); timer = setTimeout(() => { until = 0; look(); }, 140); }, { passive: true });
   const go = (to, calm) => { at = Math.max(0, Math.min(items.length - 1, to)); tell(at); until = performance.now() + (calm || reduced() ? 60 : 900); row.scrollTo({ left: items[at].offsetLeft, behavior: calm || reduced() ? 'instant' : 'smooth' }); };
-  let wide = 0; new ResizeObserver(() => { if (row.clientWidth && row.clientWidth !== wide) { wide = row.clientWidth; row.scrollTo({ left: items[at].offsetLeft, behavior: 'instant' }); } }).observe(row);          // the width changes: the same slide stays
+  // the width changes, or it can be seen at last: the same slide stays. Firefox begins where another row was left that stood in the same place
+  new ResizeObserver(() => { if (row.clientWidth === wide) return; wide = row.clientWidth; if (wide) row.scrollTo({ left: items[at].offsetLeft, behavior: 'instant' }); }).observe(row);
   return { get at() { return at; }, go };
 }
 /** Back, "2 of 3", and on. Nothing for a single slide. */

@@ -26,7 +26,7 @@ follow the steps in order and don't go on until "Done when" is true.
 4. **Every answer is worked out by you**, even when there is an answer key.
 5. **Protect the API key.** Never ask for one in chat, use one you find, or write one into a file. A shared key only ever lives on a server (step 1).
 6. **The user's choices are asked, not made**: where the site lives, AI or not, whose key, which AI, which model, which language.
-7. **Don't say it's finished** until step 6 passes. If something could not be checked, say which thing and why.
+7. **Don't hand over the site, put it online or say it's finished** until step 6 passes. If something could not be checked, say which thing and why.
 8. Never weaken a check, or reword something only to get past it, without fixing what it is about.
 
 ## Files to read, and when
@@ -84,7 +84,7 @@ what nobody knows stays off the site, instead of a guess. A question that got no
 | | Ask | Options | What it is for |
 |---|---|---|---|
 | 1 | **What kinds of questions does this semester's exam have?** (several can be chosen) *If you know: how many of each, and for how many marks?* | Multiple choice, true or false · Short written answers: list, explain, compare · Calculations · Code, diagrams or case studies | The types of your own questions, `knowledge/exam-format.md`. It beats the format of every old paper |
-| 2 | **How long is the exam, how many marks is it, and when is it?** *Type what you know, such as "90 minutes, 30 marks, on Sunday".* | "The same as on the last paper: 120 minutes, 40 marks", with the numbers that you read there (none printed, or you can't open the paper yet: leave this option out, and never offer these example numbers) · I know a part of it · Not announced yet | `minutes` of a paper that prints none, `exam-format.md`. A day or two left: write all `must` topics first, and put the site online before the rest |
+| 2 | **How long is the exam, how many marks is it, and when is it?** *Type what you know, such as "90 minutes, 30 marks, on Sunday".* | "The same as on the last paper: 120 minutes, 40 marks", with the numbers that you read there (none printed, or you can't open the paper yet: leave this option out, and never offer these example numbers) · I know a part of it · Not announced yet | `minutes` of a paper that prints none, `exam-format.md`. With a day or two left, write all `must` topics first, then all the others |
 | 3 | **What does it cover, and what did the instructor say about it?** (several) *Which chapters are out? Paste the message or the list, letter for letter.* | Everything in the folder · Some parts are out · The instructor sent a list or a message · Some topics were stressed in class, or are "not in depth" | Which topics exist and their level, `named` in `course.js` |
 | 4 | **How close are past papers to the real exam in this course?** (always ask, even if none were found) *Do you have others, or a quiz or midterm by this instructor from this semester?* | Almost the same questions come back · Same style and topics, new questions · Not useful, or there are none · I don't know | `similarity`: `'high'`, `'some'`, `'none'`. "I don't know" is `'some'`: say so. No past paper at hand is always `'none'` |
 
@@ -138,7 +138,7 @@ The exam is close, so the user waits for the site. They also study from it. So *
 
 - **Everything that doesn't wait for something else runs at the same time**: read many files in one go, write whole files instead of one topic at a time, start the next step while a command is running.
 - **Helper agents**, if your tool can start them (Claude Code, Codex and Antigravity can): one for each part of the course in step 4, at most four at once, and one that solves the papers again in step 5. Use them with more than 25 topics.
-- First every `must` topic, then all the others. The site is finished when every row of the plan is on it.
+- First every `must` topic, then all the others. Finish every row of the plan before you go on to the papers.
 
 ## 2. Read everything
 
@@ -260,7 +260,7 @@ text and the slides, and only then open `questions.js` and compare. For a differ
 - **Notes and copies without marks** can be a paper of their own, such as "Older finals (typed by students)", with `unmarked: true`. Then the site shows that something was asked, and no marks. Never make marks up.
 - **Never add a practice exam you invented** to `exams.js`. The site counts everything there as "asked before": the yellow marks, the progress bar and the table under Past papers would no longer be true.
 
-**The real papers**, when the user wants them (question 8). Clean PDFs take a minute, photos take longer: with photos, hand over the site first and add the pages after that. They get a tab of their own under Past papers, where students write on the pages and open the answers beside them. Two commands make the pages; the format is in
+**The real papers**, when the user wants them (question 8). Photos take longer than clean PDFs. Add and check every page in this step, including those from photos. They get a tab of their own under Past papers, where students write on the pages and open the answers beside them. Two commands make the pages; the format is in
 content-format.md under “originals.js”:
 
 ```
@@ -324,12 +324,12 @@ Last of all: did you or the user repair or invent something in this session that
 
 ## Changing a site later
 
-- **A new past paper or slides:** add to `knowledge/`, `course.papers`, `questions.js`, `exams.js` and, for the real pages, `originals.js`, then do steps 5 and 6 again and deploy. Never change `course.id` or
+- **A new past paper or slides:** add to `knowledge/`, `course.papers`, `questions.js`, `exams.js` and, for the real pages, `originals.js`, then repeat steps 5 to 7. Never change `course.id` or
   existing ids: saved progress depends on them.
-- **A newer engine:** step 0 updates this skill, not the sites made with it. For a site: `node <skill>/scripts/site.mjs update <folder>`, then step 6 and deploy. What students saved stays. A newer build is often stricter about old texts, such as claims about the exam that nobody can prove: repair each `FIX` line in the content.
+- **A newer engine:** step 0 updates this skill, not the sites made with it. For a site: `node <skill>/scripts/site.mjs update <folder>`, then steps 6 and 7. What students saved stays. A newer build is often stricter about old texts, such as claims about the exam that nobody can prove: repair each `FIX` line in the content.
 - **A new control, page or question type:** read [design.md](references/design.md) first and build it from the parts listed there. Change `template/`, not the site, then run
   `site.mjs seal` and `site.mjs update <folder>`, and run every check with the site running (`npm run dev`): `npm test`, then `check_use.py`, `check_desk.py`, `check_phone.py` and `check_scroll.py`, two or three at once, then `check_motion.py` on its own (`playwright install webkit firefox` once). Every question type needs a way to see its answer ("Fill in the answers", "Show the steps", "Show model answer"). It must move like the rest and work with an iPhone's keyboard and pill from the start: [motion.md](references/motion.md), [phones.md](references/phones.md).
-- **Another host, another AI, or AI on, off or with other keys:** change `settings.json` (DEPLOY.md explains it), run `node build.mjs`, test and put it online again. A new provider needs a new key. If a model is refused,
+- **Another host, another AI, or AI on, off or with other keys:** change `settings.json` (DEPLOY.md explains it), then repeat steps 6 and 7. A new provider needs a new key. If a model is refused,
   look up today's names with `scripts/models.mjs`, and ask the user which one.
 - **From before `settings.json` existed:** `site.mjs update` makes it from `wrangler.jsonc`. Then delete `"vars"` there.
 - **When it works and is tested**, and other courses could use it too: “Giving something back”, once.

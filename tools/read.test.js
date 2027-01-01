@@ -25,3 +25,13 @@ test('a wrong part of a page leaves the pages from before alone', { skip: !has('
   for (const wrong of ['1:80-20', '1:50-50', '1:0-120', '7']) { assert.notEqual(make(wrong).status, 0, wrong); assert.deepEqual((await readdir(at)).sort(), ['01.webp', '02.webp'], wrong); }
   const fine = make('1:0-50'); assert.equal(fine.status, 0, fine.stderr); assert.deepEqual(await readdir(path.dirname(at)), ['sample']); assert.deepEqual(await readdir(at), ['01.webp']); assert.notEqual(await readFile(path.join(at, '01.webp'), 'utf8'), 'old');
 });
+
+test('even with a day left, all topics and requested photos come before handover', async () => {
+  const guide = await readFile(path.join(scripts, '../SKILL.md'), 'utf8');
+  const question = guide.split('\n').find(l => l.includes('How long is the exam'));
+  assert.match(question, /all `must` topics first/);
+  assert.doesNotMatch(question, /online before|deploy|hand over/);
+  const papers = guide.split('## 5. Papers')[1].split('## 6. Check')[0];
+  assert.doesNotMatch(papers, /hand over|online first/);
+  assert.match(papers, /opened every page of every real paper/);
+});

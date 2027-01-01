@@ -1,7 +1,7 @@
 // What the bot of a pull request says. It shows text that strangers wrote, so nothing in it may work as a mention, a link or HTML.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { results, gist, answer, plain } from './bot.mjs';
+import { results, gist, answer, plain, faults } from './bot.mjs';
 
 const body = '## What is new, in one sentence\n\nStudents can write notes.\n\n## Pictures\n\n![a](https://github.com/user-attachments/1)', run = 'https://github.com/x/y/actions/runs/1', good = { rules: 'success', test: 'success', phone: 'success', motion: 'skipped' };
 test('all is well', () => { const a = answer({ jobs: good, body, run }); assert.deepEqual(a.open, []); assert.match(a.text, /Everything passes/); assert.doesNotMatch(a.text, /Movement/); assert.equal(a.news, ''); });
@@ -30,4 +30,9 @@ test('one green job never hides a red one, and a run that broke off is not calle
   const half = say([job('plan', 'success'), job('rules', 'success'), job('test (windows-latest)', 'timed_out'), job('test (ubuntu-latest)', 'success'), job('done', 'failure')]); assert.deepEqual(half.open, ['test']);
   const none = say([job('plan', 'failure'), job('rules', 'skipped'), job('done', 'failure')]); assert.deepEqual(none.open, ['run']); assert.doesNotMatch(none.text, /Everything passes/); assert.match(none.text, /did not get to the end/);
   assert.deepEqual(say([job('rules', 'success')]).open, ['run']); assert.deepEqual(say([job('plan', 'success'), job('rules', 'success'), job('done', 'success')]).open, []);
+});
+test('the same fault is known again in a second run, and another one is another', () => {
+  const desk = n => `Notes\nFAIL  Safari, mouse: a line lands where the mouse was   [{'box': [${n}, 306]}]\n185 of 186 checks of the desk passed.`.replace('Notes\n', ''), use = `  Enter on "All" does not clear the boxes\n      webkit: 3\nNote: no AI\n479 of 480 checks of everyday use passed.`;
+  assert.deepEqual(faults(desk(298)), faults(desk(311))); assert.equal(faults(desk(1)).length, 1); assert.deepEqual(faults(use), ['Enter on "All" does not clear the boxes']); assert.deepEqual(faults('JUMPS  filter: glide .a: jumped (2 steps)\n234 of 235 movements are smooth.'), ['filter: glide .a']);
+  assert.ok(!faults('JUMPS  filter: glide .b: popped in').includes(faults('JUMPS  filter: glide .a: popped in')[0]));
 });

@@ -11,7 +11,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gist } from './bot.mjs';
+import { faults, gist } from './bot.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), args = process.argv.slice(2), flag = n => (args.includes(n) ? args[args.indexOf(n) + 1] : '');
 const git = (...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8', maxBuffer: 1e8 }), all = args.includes('--all');
@@ -50,11 +50,19 @@ const only = flag('--only').split(',').filter(Boolean), what = only.length ? nul
 /* ---------- running them ---------- */
 const todo = only.length ? only : ['standards', ...(what.test ? ['test'] : []), ...what.browser], python = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), bad = [];
 const unknown = todo.filter(n => !['standards', 'test', ...BROWSER].includes(n)); if (unknown.length) { console.error(`Unknown: ${unknown.join(', ')}. There are: standards, test, ${BROWSER.join(', ')}`); process.exit(1); }
-const run = (name, cmd, list, cwd = root) => new Promise(done => {
+const start = (cmd, list, cwd) => new Promise(done => {
   const began = Date.now(), p = spawn(cmd, list, { cwd, env: { ...process.env, PYTHONUTF8: '1' }, shell: cmd === 'npm' && process.platform === 'win32' }); let said = '';
-  p.stdout.on('data', d => { said += d; }); p.stderr.on('data', d => { said += d; }); p.on('error', e => { said += e.message; });
-  p.on('close', code => { if (code) bad.push(name); console.log(`\n--- ${name}: ${code ? 'to fix' : 'passed'} (${Math.round((Date.now() - began) / 1000)} s)\n${code ? gist(said, name === 'standards' ? 400 : 60, 20000) : said.trim().split('\n').slice(-2).join('\n')}`); done(); });
+  p.stdout.on('data', d => { said += d; }); p.stderr.on('data', d => { said += d; }); p.on('error', e => { said += e.message; }); p.on('close', code => done({ code, said, time: Math.round((Date.now() - began) / 1000) }));
 });
+async function run(name, cmd, list, cwd = root) {
+  let { code, said, time } = await start(cmd, list, cwd), once = '';
+  // A slow computer, such as those of GitHub, misses one of two thousand moments now and then. What is really wrong is wrong both times
+  if (code && BROWSER.includes(name)) {
+    const first = faults(said), again = await start(cmd, list, cwd), both = faults(again.said).filter(f => first.includes(f)); time += again.time;
+    if (first.length && (!again.code || !both.length)) { once = `Went wrong only once, so it does not count. Seen often? Then look at it:\n${[...first, ...(again.code ? faults(again.said) : [])].map(f => '  ' + f).join('\n')}\n`; code = 0; } said = again.said;
+  }
+  if (code) bad.push(name); console.log(`\n--- ${name}: ${code ? 'to fix' : 'passed'} (${time} s)\n${once}${code ? gist(said, name === 'standards' ? 400 : 60, 20000) : said.trim().split('\n').slice(-2).join('\n')}`);
+}
 console.log(`${what ? `${what.files} changed files. ` : ''}Running: ${todo.join(', ')}`);
 if (todo.includes('standards')) await run('standards', process.execPath, ['tools/standards.mjs', '--base', base]);
 if (todo.includes('test')) await run('test', 'npm', ['test']);

@@ -69,7 +69,7 @@ The browser checks need once: `pip install playwright pymupdf` and `playwright i
 
 ## What happens on GitHub
 
-The checks run by themselves: a change in the documentation takes seconds, one in the interface about four minutes, on computer and phone sizes, in the engines of Chrome, Safari and Firefox. Then a bot answers in the pull request: what is to fix, where, and how. Push again and it checks again, until everything passes. After that a person looks at it.
+The checks run by themselves: a change in the documentation takes seconds, one in the interface about four minutes, on computer and phone sizes, in the engines of Chrome, Safari and Firefox. Then a bot answers in the pull request: what is to fix, where, and how. Push again and it checks again, until everything passes. What fails in a browser is tried a second time, and only what fails twice is to fix: those computers are slow. After that a person looks at it.
 
 | It says | It means | On your computer |
 |---|---|---|

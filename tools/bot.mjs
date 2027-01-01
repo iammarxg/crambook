@@ -20,6 +20,9 @@ export function gist(said, most = 45, letters = 3500) {
 }
 const code = s => '`' + plain(s, 160).replace(/\n/g, ' ') + '`', count = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 
+/** What a browser check calls wrong: one short line for each, without numbers and places, so that two runs can be compared. */
+export const faults = said => [...new Set(String(said ?? '').split('\n').filter(l => /^ {0,2}\S/.test(l) && !/^\s*(Note|Not on this site|Looked at|No ugly|Pictures|\d+ (of|to fix))|\d+ of \d+ /.test(l)).map(l => l.trim().replace(/^(FAIL|JUMPS)\s+/, '').replace(/\s{2,}[[{(\d].*$|: (jumped|popped|vanished|did not|was|is still)\b.*$/, '').replace(/\d+(\.\d+)?/g, '#').slice(0, 120)))];
+
 /** jobs: { rules: 'success', phone: 'failure', … }. found: from standards.mjs. said: { phone: 'what the check printed' }. changes: from compare.py. body: the description of the pull request. before: the points that were open last time, or null. */
 export function answer({ jobs, found = [], said = {}, changes = [], body = '', before = null, run }) {
   const failed = Object.keys(NAMES).filter(n => ['failure', 'timed_out'].includes(jobs[n])), broken = !failed.length && ['plan', 'done'].some(n => jobs[n] && jobs[n] !== 'success'), stopped = !failed.length && Object.values(jobs).includes('cancelled');

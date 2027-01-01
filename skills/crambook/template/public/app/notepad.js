@@ -4,7 +4,7 @@ import { onClose } from './copy.js';
 import { h, icon, store, touch, rtl, $ } from './util.js';
 import { segmented, toast } from './ui.js';
 import { course, ordered, topicOf } from './data.js';
-import { sidePanel } from './side.js';
+import { sidePanel, beside } from './side.js';
 import { notes } from './kept.js';
 import { merged } from './merge.js';
 import { smooth, simplify, shape, touches, pack, unpack } from './ink.js';
@@ -17,8 +17,6 @@ const COLORS = { black: '--ink', blue: '--pen', red: '--bad', green: '--good' };
 export const UNIT = 0.39;
 const THICK = 7, RUB = 26, ROOM = 80;
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3], NARROWEST = 320, USUAL = 420, PAGE = 440;          // PAGE: what stays for the page beside the panel
-/** Is there room for the notes beside the page? The same sizes as in style.css. */
-const beside = () => matchMedia('(min-width: 47.5625em) and (min-height: 30em)').matches;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 let place = () => ({ key: 'general', title: 'General notes' });       // main.js tells us which page the student is on
@@ -118,7 +116,7 @@ function paintLines() { ink.replaceChildren(...lines.map(l => l.el)); undoBtn.di
 function fit() {
   const box = getComputedStyle(body), whole = (seen, side, line) => Math.min(seen, Math.floor(parseFloat(box[side]) - 2 * parseFloat(box[line])) || seen);          // clientHeight is rounded up on many phones, and a quarter of a pixel too much brings a scroll bar
   const see = whole(body.clientWidth, 'width', 'borderLeftWidth'), tall = whole(body.clientHeight, 'height', 'borderTopWidth'), kept = lines.length && form.wrap; if (!see) return;
-  shown = zoom * (kept > see ? Math.max(.75, see / kept) : 1); const out = Math.min(1, shown), w0 = see / out; textWide = kept || w0; paper.style.setProperty('--letters', kept && form.size ? form.size + 'px' : '');
+  const needs = kept * Math.min(1, zoom); shown = zoom * (needs > see + 1 ? Math.max(.75, see / needs) : 1); const out = Math.min(1, shown), w0 = see / out; textWide = kept || w0; paper.style.setProperty('--letters', kept && form.size ? form.size + 'px' : '');
   area.style.width = textWide + 'px'; area.style.paddingRight = ''; area.style.height = '0'; const need = area.scrollHeight; area.style.height = '';
   let right = 0, low = 0; for (const l of lines) for (const [x, y] of l.pts) { right = Math.max(right, x * UNIT); low = Math.max(low, y * UNIT); }
   const w = Math.max(w0, textWide, right), t = Math.max(tall / out, need, low ? low + ROOM : 0);

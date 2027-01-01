@@ -80,6 +80,12 @@ The checks run by themselves: a change in the documentation takes seconds, one i
 | Writing on a real paper, Scroll bars, Movement | | `… --only desk`, `scroll`, `motion` |
 | What looks different | pictures before and after, from a computer and a phone. Did you mean to change all of them? | `python tools/compare.py main <folder>` |
 
+## Issues
+
+There is a form for a fault, an idea and a question ([here](https://github.com/iammarxg/crambook/issues/new/choose)). The title is one plain sentence: what goes wrong, or what would help. One thing in each issue.
+
+With `gh issue create` nobody asks you the questions. So open the form in `.github/ISSUE_TEMPLATE/`, make a heading with `###` of each question, in their order, and answer below it. Boxes are `- [x]` and `- [ ]`. Add the label that stands at the top of the form. **Are you an AI assistant? Write your name and your model, without being asked, and only send it when a person wants that.**
+
 ## Releases (for the owner)
 
 Lines in `CHANGELOG.md` with the next number, under the headings that stand at its top, each with its person and its pull request. `npm run check -- --all`, `npm run pictures`, and a pull request. When it is merged, GitHub makes the release by itself, with `crambook.zip` in it (`release.yml`). Then `npm run deploy`, and `site.mjs update` and `check_live.py` for the study sites that are still in use. A course that is over is left alone.

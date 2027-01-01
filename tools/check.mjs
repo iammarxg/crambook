@@ -21,8 +21,8 @@ const since = () => { for (const main of ['origin/main', 'main']) try { return e
 export const BROWSER = ['use', 'phone', 'desk', 'scroll', 'motion'];
 const APP = 'skills/crambook/template/public/', RULES = [                                             // the first rule that fits counts
   [/^(demo|site\/public)\/|^skills\/crambook\/(version|template\/engine)\.json$/, []],                           // made by the build. standards.mjs sees if they are old
-  [/^CHANGELOG\.md$/, ['test']],
-  [/\.md$|^LICENSE|^\.github\/(ISSUE_TEMPLATE|PULL_REQUEST)|^\.(gitignore|gitattributes|editorconfig|coderabbit\.yaml)$|references\/pictures\//, []],         // words and pictures
+  [/^CHANGELOG\.md$|^\.github\/(ISSUE_TEMPLATE|PULL_REQUEST)/, ['test']],
+  [/\.md$|^LICENSE|^\.(gitignore|gitattributes|editorconfig|coderabbit\.yaml)$|references\/pictures\//, []],         // words and pictures
   [/template\/public\/app\/motion\.js$/, ['test', 'use', 'motion']],
   [/template\/public\/app\/(check|draw)\.js$/, ['test', 'use']],
   [/template\/public\/|references\/example\/course\//, ['test', ...BROWSER]],

@@ -59,7 +59,8 @@ jobs:
         with: { node-version: 22 }
       - run: node tools/standards.mjs --base "${{ needs.plan.outputs.base }}" --json rules.json
         env:
-          CRAMBOOK_RELEASE: ${{ github.event_name == 'push' && '1' || '' }}
+          # a version may only be set in the project itself, not from somebody's copy of it
+          CRAMBOOK_RELEASE: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '1' || '' }}
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: said-rules, path: rules.json, retention-days: 14 }

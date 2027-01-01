@@ -21,7 +21,9 @@ With an agent, begin like this: "Read AGENTS.md to the end, then …"
 
 ## What happens then
 
-A bot checks your pull request within a few minutes and writes down what is still to fix, where and how. Push again and it looks again, as often as you like. When everything passes, a person reads it. That can take some days, above all during our own exams.
+A bot checks your pull request within a few minutes and writes down what is still to fix, where and how. Push again and it looks again, as often as you like. When everything passes, an AI called CodeRabbit reads the change and says what it would do differently, and then a person reads it. That can take some days, above all during our own exams.
+
+You changed something because of CodeRabbit and want it to look again? Write `@coderabbitai review` as a comment. It has only a few reviews to give each hour, so it may ask you to wait.
 
 **One change in each pull request**, and for everything that looks different a picture from a computer and one from a phone. The bot takes them of the main pages. Of a menu or a dialog you add them yourself. Small ones are looked at first, because they are quick to read.
 

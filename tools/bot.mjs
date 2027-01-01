@@ -60,6 +60,9 @@ export function results(list) {
   return { ...jobs, done: jobs.done ?? 'missing' };
 }
 
+/** CodeRabbit, an AI that reads changes, leaves those of a small project out until somebody asks, and it has few to give. So it is asked once, when everything passes. */
+export const unread = comments => comments.some(c => c.user?.login === 'coderabbitai[bot]' && /skip review by coderabbit/.test(c.body)) && !comments.some(c => /^@coderabbitai (full )?review\b/m.test(c.body));
+
 // Two pull requests can point from the same branch to different bases.
 export function which(pulls, sha, number) {
   const matches = pulls.filter(p => p.head.sha === sha);
@@ -100,11 +103,12 @@ async function main(folder) {
   const jobs = results((await api('GET', `actions/runs/${RUN_ID}/jobs?per_page=100`)).jobs || []);
   const read = f => { const p = path.join(folder, f); return existsSync(p) ? hide(readFileSync(p, 'utf8')).slice(0, 400_000) : ''; }, json = f => { try { return JSON.parse(read(f)); } catch { return null; } };
   const said = Object.fromEntries(Object.keys(NAMES).map(n => [n, n === 'test' ? read('said-test-ubuntu-latest/said.txt') || read('said-test-windows-latest/said.txt').replace(/^(?=.)/, 'Only on Windows:\n') : read(`said-${n}/said.txt`)])), changes = json('pictures/changes.json');
-  const old = (await api('GET', `issues/${pull.number}/comments?per_page=100`)).find(c => c.body?.startsWith(MARK) && c.user?.type === 'Bot'), last = old?.body.match(/<!-- open: ([\w,]*) -->/);
+  const comments = await api('GET', `issues/${pull.number}/comments?per_page=100`), old = comments.find(c => c.body?.startsWith(MARK) && c.user?.type === 'Bot'), last = old?.body.match(/<!-- open: ([\w,]*) -->/);
   const shown = await put({ api, repo, number: pull.number, folder: path.join(folder, 'pictures'), changes }).catch(e => { console.log('No pictures in the answer: ' + e.message); return []; });
   const a = answer({ jobs, shown, found: json('said-rules/rules.json')?.found, said, changes: Array.isArray(changes) ? changes : [], title: pull.title, body: pull.body || '', before: last ? last[1].split(',').filter(Boolean) : null, run: `https://github.com/${repo}/actions/runs/${RUN_ID}` });
   if (a.stopped) return console.log('The run was stopped, because of a newer one. That one answers.');
   old ? await api('PATCH', `issues/comments/${old.id}`, { body: a.text }) : await api('POST', `issues/${pull.number}/comments`, { body: a.text }); if (a.news) await api('POST', `issues/${pull.number}/comments`, { body: a.news });
+  if (!a.open.length && !pull.draft && unread(comments)) await api('POST', `issues/${pull.number}/comments`, { body: '@coderabbitai review' });
   const [on, off] = a.open.length ? ['to fix', 'ready to look at'] : ['ready to look at', 'to fix']; await api('POST', 'labels', { name: on, color: a.open.length ? 'b0342a' : '0f7450' }); await api('POST', `issues/${pull.number}/labels`, { labels: [on] }); if (pull.labels.some(l => l.name === off)) await api('DELETE', `issues/${pull.number}/labels/${encodeURIComponent(off)}`);
   console.log(`Answered #${pull.number}: ${a.open.length ? `open: ${a.open.join(', ')}` : 'everything passes'}`);
 }

@@ -24,7 +24,8 @@ function layOut(notes, unit, thick) {
     const cut = (from, y) => {
       const room = from + (END - y) / s; if (tall <= room) return tall;
       const gaps = all.map(x => x.top).filter(t => t > from + 1 && t <= room && !all.some(x => x.top < t - .5 && x.end > t + 3)); if (gaps.length) return Math.max(...gaps);
-      if (y > TOP + 60) return from;
+      // what stands in the way would fit on a page of its own: then there. A taller one begins here
+      if (y > TOP + 60 && (Math.max(...all.filter(x => x.top < room && x.end > room).map(x => x.end), room) - from) * s < fits) return from;
       if (!rows.some(r => r.top < room - .5 && r.end > room + 3)) return room;
       const between = rows.map(r => r.top).filter(t => t > from + 1 && t <= room && !rows.some(r => r.top < t - .5 && r.end > t + 3)); return between.length ? Math.max(...between) : room;          // the drawing goes on over the next page, the words are never cut
     };

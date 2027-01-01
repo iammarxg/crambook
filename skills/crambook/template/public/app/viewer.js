@@ -7,7 +7,7 @@ import { picture, track, steps } from './slides.js';
 const ZOOMS = [1, 1.5, 2, 3, 4], clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /** from: the picture it grows out of. back(at): the picture it goes back into, when another slide is open by then. */
 export function viewer(all, first, from, back) {
-  const pics = all.map(picture), pages = pics.map(p => h('div.viewer-page', p.el)), row = h('div.viewer-row', { dir: from.closest('[dir]')?.dir }, pages), turned = () => row.dir === 'rtl';
+  const pics = all.map(picture), pages = pics.map(p => h('div.viewer-page', p.el)), row = h('div.viewer-row', { tabindex: '-1', autofocus: true, dir: from.closest('[dir]')?.dir }, pages), turned = () => row.dir === 'rtl';
   const name = h('b.clip', { 'aria-live': 'polite' }), count = steps(all.length, by => line.go(line.at + by)), level = h('button.pad-level', { onclick: () => step(0) });
   const out = h('button.icon-btn', { 'aria-label': 'Zoom out', title: 'Zoom out', onclick: () => step(-1) }, icon('minus', 18)), into = h('button.icon-btn', { 'aria-label': 'Zoom in', title: 'Zoom in', onclick: () => step(1) }, icon('plus', 18));
   let zoom = 1, closing = false;

@@ -15,14 +15,16 @@ const APP = 'skills/crambook/template/public/app/', STYLES = [APP + 'style.css',
 const say = level => (rule, file, line, text, how) => found.push({ level, rule, file, line, text: String(text).trim().slice(0, 160), how }), fix = say('fix'), look = say('look');
 
 /* ---------- the changed lines: { file: [[number, text], …] } ---------- */
-const added = new Map(), isNew = new Set(), untracked = git('ls-files', '-o', '--exclude-standard').split('\n').filter(Boolean); let file = '', at = 0;
-for (const l of git('diff', '--unified=0', '--no-color', '--no-ext-diff', base).split('\n')) {
+const added = new Map(), isNew = new Set(), untracked = git('ls-files', '-o', '--exclude-standard', '-z').split('\0').filter(Boolean); let file = '', at = 0;
+for (const l of git('diff', '--no-renames', '--unified=0', '--no-color', '--no-ext-diff', base).split('\n')) {
   if (l.startsWith('+++ ')) { file = l.slice(4).replace(/^b\//, ''); if (file !== '/dev/null') added.set(file, []); } else if (l.startsWith('new file')) isNew.add('next');
   else if (l.startsWith('@@')) { at = Number(l.match(/\+(\d+)/)[1]); if (isNew.delete('next')) isNew.add(file); } else if (l.startsWith('+') && file !== '/dev/null') added.get(file)?.push([at++, l.slice(1)]);
 }
 const TEXT = /\.(m?js|css|html|md|py|json|jsonc|ya?ml|txt|ps1)$/;
 for (const f of untracked) { isNew.add(f); added.set(f, TEXT.test(f) ? readFileSync(f, 'utf8').split('\n').map((t, i) => [i + 1, t]) : []); }
-const lines = f => added.get(f) || [], changed = [...added.keys()].filter(f => existsSync(f)), each = (test, work) => { for (const f of changed) if (test(f)) for (const [n, t] of lines(f)) work(f, n, t); };
+// A removed file has no new lines, but its fingerprint has to go too.
+const files = [...new Set([...git('diff', '--no-renames', '--name-only', '-z', base).split('\0').filter(Boolean), ...untracked])];
+const lines = f => added.get(f) || [], changed = files.filter(f => existsSync(f)), each = (test, work) => { for (const f of changed) if (test(f)) for (const [n, t] of lines(f)) work(f, n, t); };
 const bare = t => t.replace(/\/\*.*?\*\//g, '').replace(/(^|\s)\/\/ .*$/, '');                                  // without comments
 
 /* ---------- colours, sizes and movement: references/design.md, motion.md and phones.md ---------- */
@@ -100,13 +102,13 @@ if (app.length && !checks.length) look('no check', app[0], 1, app.map(f => path.
 if (changed.some(f => f.startsWith(APP) && isNew.has(f)) && !changed.includes('skills/crambook/references/design.md')) look('not in the guide', 'skills/crambook/references/design.md', 1, '', 'There is a new part of the interface. Two lines about it in design.md help the next person');
 
 const MARKS = ['skills/crambook/template/engine.json', 'skills/crambook/version.json'];
-if ((changed.some(f => f.startsWith('skills/crambook/')) || lines('CHANGELOG.md').length) && [...MARKS, 'tools/build.mjs'].every(f => existsSync(f))) {
-  const now = () => MARKS.map(f => readFileSync(f, 'utf8').replace(/\r/g, '')), was = now(); let ran = true; try { execFileSync(process.execPath, ['tools/build.mjs'], { stdio: 'ignore' }); } catch { ran = false; }          // the build says itself what is wrong with it
+if (files.some(f => f.startsWith('skills/crambook/') || f === 'CHANGELOG.md') && existsSync('tools/build.mjs')) {
+  const now = () => MARKS.map(f => existsSync(f) && readFileSync(f, 'utf8').replace(/\r/g, '')), was = now(); let ran = true; try { execFileSync(process.execPath, ['tools/build.mjs'], { stdio: 'ignore' }); } catch { ran = false; }          // the build says itself what is wrong with it
   if (ran && now().some((t, i) => t !== was[i])) fix('fingerprints', MARKS[1], 1, '', 'They were old: every file of the skill has one. "npm run build" makes them new. Commit engine.json and version.json with your change');
 }
 
 /* ---------- what came out ---------- */
 const bad = found.filter(f => f.level === 'fix'), soft = found.filter(f => f.level === 'look'), shown = f => `  ${f.file}:${f.line}  ${f.rule}\n      ${f.text ? f.text + '\n      ' : ''}${f.how}`;
-if (flag('--json')) writeFileSync(flag('--json'), JSON.stringify({ files: changed.length, found: found.slice(0, 200) }, null, 1));
+if (flag('--json')) writeFileSync(flag('--json'), JSON.stringify({ files: files.length, found: found.slice(0, 200) }, null, 1));
 if (bad.length) console.log(`To fix (${bad.length}):\n${bad.map(shown).join('\n')}`); if (soft.length) console.log(`Worth a second look (${soft.length}):\n${soft.map(shown).join('\n')}`);
-console.log(bad.length ? `\n${bad.length} to fix in ${changed.length} changed files. The rules are in AGENTS.md.` : `${changed.length} changed files keep the rules of AGENTS.md.`); process.exit(bad.length ? 1 : 0);
+console.log(bad.length ? `\n${bad.length} to fix in ${files.length} changed files. The rules are in AGENTS.md.` : `${files.length} changed files keep the rules of AGENTS.md.`); process.exit(bad.length ? 1 : 0);

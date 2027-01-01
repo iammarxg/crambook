@@ -21,6 +21,7 @@ const since = () => { for (const main of ['origin/main', 'main']) try { return e
 export const BROWSER = ['use', 'phone', 'desk', 'scroll', 'motion'];
 const APP = 'skills/crambook/template/public/', RULES = [                                             // the first rule that fits counts
   [/^(demo|site\/public)\/|^skills\/crambook\/(version|template\/engine)\.json$/, []],                           // made by the build. standards.mjs sees if they are old
+  [/^CHANGELOG\.md$/, ['test']],
   [/\.md$|^LICENSE|^\.github\/(ISSUE_TEMPLATE|PULL_REQUEST)|^\.(gitignore|gitattributes|editorconfig|coderabbit\.yaml)$|references\/pictures\//, []],         // words and pictures
   [/template\/public\/app\/motion\.js$/, ['test', 'use', 'motion']],
   [/template\/public\/app\/(check|draw)\.js$/, ['test', 'use']],
@@ -34,12 +35,12 @@ const APP = 'skills/crambook/template/public/', RULES = [                       
 function onlyWords(file) {
   if (!/\.(m?js|css|py)$/.test(file) || !existsSync(path.join(root, file))) return false;
   try { execFileSync('git', ['cat-file', '-e', `${base}:${file}`], { cwd: root, stdio: 'ignore' }); } catch { return false; }
-  const changed = git('diff', '--unified=0', '--no-ext-diff', base, '--', file).split('\n').filter(l => /^[+-](?![+-]{2} )/.test(l)).map(l => l.slice(1).trim());
+  const changed = git('diff', '--no-renames', '--unified=0', '--no-ext-diff', base, '--', file).split('\n').filter(l => /^[+-](?![+-]{2} )/.test(l)).map(l => l.slice(1).trim());
   const words = file.endsWith('.py') ? /^#/ : file.endsWith('.css') ? /^\/\*((?!\*\/).)*\*\/$/ : /^(\/\/|\/\*((?!\*\/).)*\*\/$)/;          // a line of CSS that begins with * or # is a rule
   return changed.length > 0 && changed.every(l => !l || words.test(l));
 }
 function plan() {
-  const files = [...new Set([...git('diff', '--name-only', base).split('\n'), ...git('ls-files', '-o', '--exclude-standard').split('\n')])].filter(Boolean), need = new Set();
+  const files = [...new Set([...git('diff', '--no-renames', '--name-only', '-z', base).split('\0'), ...git('ls-files', '-o', '--exclude-standard', '-z').split('\0')])].filter(Boolean), need = new Set();
   for (const f of files) { if (all || onlyWords(f)) continue; const rule = RULES.find(([r]) => r.test(f))[1]; for (const n of typeof rule === 'function' ? rule(f) : rule) need.add(n); }
   if (all) ['test', ...BROWSER].forEach(n => need.add(n));
   const looks = all || files.some(f => (f.startsWith(APP) || f.includes('references/example/course/')) && !onlyWords(f));

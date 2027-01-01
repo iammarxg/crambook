@@ -53,7 +53,8 @@ const run = async () => {
 
   const mine = await changed(own, next);
   if (action === 'check') {
-    const news = next.changes.filter(c => c.version > own.version).flatMap(c => c.news), more = news.length - 10;
+    const all = next.changes.filter(c => c.version > own.version).flatMap(c => c.news), first = line => String(line).startsWith('Important:');
+    const news = [...all.filter(first), ...all.filter(line => !first(line))], more = news.length - 10;
     console.log(`A newer version of Crambook is out: version ${next.version}, from ${next.date}. This copy is version ${own.version}.\n\nWhat is new:\n${news.slice(0, 10).map(n => '- ' + n).join('\n')}${more > 0 ? `\n- and ${more} more` : ''}\n`);
     if (mine.length) console.log(`These files were changed in this copy, and an update replaces them:\n${mine.map(f => '- ' + f).join('\n')}\n`);
     console.log(`Tell the user what is new in a sentence or two${mine.length ? ', name the changed files,' : ''} and ask: update now, or go on with this version? Wait for the answer.\nYes: ${command}\nNo: go on with this version, and don't ask again in this session.`);

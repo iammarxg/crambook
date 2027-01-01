@@ -13,7 +13,20 @@ import { deflateRawSync, crc32 } from 'node:zlib';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), at = (...p) => path.join(root, ...p), skill = at('skills/crambook'), example = path.join(skill, 'references/example');
 const node = (...args) => execFileSync(process.execPath, args, { stdio: ['ignore', 'pipe', 'inherit'] }).toString().trim();
-if (process.argv.includes('--notes')) { const part = (await readFile(at('CHANGELOG.md'), 'utf8')).split(/^## /m)[1]; console.log(part.split('\n').slice(1).join('\n').replace(/\[(@[\w-]+|#\d+)\]\([^)]+\)/g, '$1').trim()); process.exit(0); }          // for the release on GitHub, where @name and #1 become links by themselves
+
+// CHANGELOG.md has the number and what is new. version.json in the skill also has a fingerprint of every file, so that scripts/update.mjs can see what was changed in a copy
+const changes = (await readFile(at('CHANGELOG.md'), 'utf8')).split(/^## /m).slice(1).map(part => { const [, version, date] = part.match(/^(\d+) \((\d{4}-\d\d-\d\d)\)/) || []; return { version: Number(version), date, news: news(part), part }; });
+// what an agent tells the user: plain text, without links and bold words. What matters most, such as a new licence, comes first, because only ten lines are shown
+function news(part) { const all = [...part.matchAll(/^- (.+)$/gm)].map(m => m[1]), first = l => l.startsWith('**Important:**'); return [...all.filter(first), ...all.filter(l => !first(l))].map(l => l.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/\*\*/g, '')); }
+// since version 10 the lines stand under the same few headings, in this order
+const KINDS = ['Added', 'Changed', 'Deprecated', 'Removed', 'Fixed', 'Security'];
+for (const c of changes.filter(c => c.version > 9)) {
+  if (/^[ \t]*[*+]/m.test(c.part)) throw new Error('CHANGELOG.md, version ' + c.version + ': each line starts with "- ".');
+  const heads = [...c.part.matchAll(/^### (.+)$/gm)].map(m => m[1].trim()), loose = c.part.split(/^### /m)[0].match(/^- /m); if (loose || !heads.length || heads.some((h, i) => KINDS.indexOf(h) <= (i ? KINDS.indexOf(heads[i - 1]) : -1))) throw new Error(`CHANGELOG.md, version ${c.version}: each line stands under ${KINDS.map(k => '### ' + k).join(', ')}, in this order.`);
+}
+if (!changes.length || changes.some((c, i) => !c.version || !c.news.length || (i && c.version !== changes[i - 1].version - 1))) throw new Error('CHANGELOG.md: each version needs "## <number> (<date>)" and lines that start with "- ", newest first, with no number left out.');
+if (process.argv.includes('--notes')) { console.log(changes[0].part.split('\n').slice(1).join('\n').replace(/\[(@[\w-]+|#\d+)\]\([^)]+\)/g, '$1').trim()); process.exit(0); }          // for the release on GitHub, where @name and #1 become links by themselves
+
 node(path.join(skill, 'scripts/site.mjs'), 'seal');
 
 /* ---------- the example site ---------- */
@@ -33,14 +46,6 @@ const walk = async dir => { for (const e of (await readdir(path.join(skill, dir)
 await walk('');
 
 /* ---------- the version ---------- */
-// CHANGELOG.md has the number and what is new. version.json in the skill also has a fingerprint of every file, so that scripts/update.mjs can see what was changed in a copy
-const changes = (await readFile(at('CHANGELOG.md'), 'utf8')).split(/^## /m).slice(1).map(part => { const [, version, date] = part.match(/^(\d+) \((\d{4}-\d\d-\d\d)\)/) || []; return { version: Number(version), date, news: news(part), part }; });
-// what an agent tells the user: plain text, without links and bold words. What matters most, such as a new licence, comes first, because only ten lines are shown
-function news(part) { const all = [...part.matchAll(/^- (.+)$/gm)].map(m => m[1]), first = l => l.startsWith('**Important:**'); return [...all.filter(first), ...all.filter(l => !first(l))].map(l => l.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/\*\*/g, '')); }
-// since version 10 the lines stand under the same few headings, in this order
-const KINDS = ['Added', 'Changed', 'Deprecated', 'Removed', 'Fixed', 'Security'];
-for (const c of changes.filter(c => c.version > 9)) { const heads = [...c.part.matchAll(/^### (.+)$/gm)].map(m => m[1].trim()), loose = c.part.split(/^### /m)[0].match(/^- /m); if (loose || !heads.length || heads.some((h, i) => KINDS.indexOf(h) <= (i ? KINDS.indexOf(heads[i - 1]) : -1))) throw new Error(`CHANGELOG.md, version ${c.version}: each line stands under ${KINDS.map(k => '### ' + k).join(', ')}, in this order.`); }
-if (!changes.length || changes.some((c, i) => !c.version || !c.news.length || (i && c.version !== changes[i - 1].version - 1))) throw new Error('CHANGELOG.md: each version needs "## <number> (<date>)" and lines that start with "- ", newest first, with no number left out.');
 const { version, date } = changes[0], marks = {}, OURS = ['LICENSE', 'LICENSE-CONTRIBUTIONS'], source = f => (OURS.includes(f) ? at(f) : path.join(skill, f));
 if (files.includes('version.json')) files.splice(files.indexOf('version.json'), 1);
 files.push(...OURS);

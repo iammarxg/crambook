@@ -38,7 +38,7 @@ test('the newest version is quiet, and the request says nothing about the user',
 });
 test('an older copy says what is new, changes nothing, and updates when told to', async () => {
   const at = await old(), script = at('scripts/update.mjs'); let r = await run(script);
-  assert.equal(r.code, 0); assert.match(r.text, new RegExp(`version ${live.version}, from ${live.date}`)); const { news } = live.changes[0]; assert.match(news.join(), /licence/); assert.match(news[0], /^Important:/); assert.doesNotMatch(news.join(), /\]\(|\*\*/); for (const line of news.slice(0, 10)) assert.ok(r.text.includes(line), line); if (news.length > 10) assert.ok(r.text.includes(`and ${news.length - 10} more`));          // ten are enough to decide assert.doesNotMatch(r.text, /were changed in this copy/);
+  assert.equal(r.code, 0); assert.match(r.text, new RegExp(`version ${live.version}, from ${live.date}`)); const { news } = live.changes[0]; assert.doesNotMatch(news.join(), /\]\(|\*\*/); for (const line of news.slice(0, 10)) assert.ok(r.text.includes(line), line); if (news.length > 10) assert.ok(r.text.includes(`and ${news.length - 10} more`)); assert.doesNotMatch(r.text, /were changed in this copy/);
   assert.equal(await readFile(at('SKILL.md'), 'utf8'), 'old steps\n');
   r = await run(script, 'install'); assert.equal(r.code, 0, r.text); assert.match(r.text, /Read .*SKILL\.md again/); await same(at); assert.ok(!existsSync(at('scripts/gone.py')));
   assert.match((await run(script)).text, /is the newest version/);
@@ -68,4 +68,18 @@ test('a copy inside this repository is left to git', async () => {
   const dir = path.join(box, 'clone'), skill = path.join(dir, 'skills/crambook'); await cp(source, skill, { recursive: true }); await mkdir(path.join(dir, '.git')); await mkdir(path.join(dir, 'tools')); await writeFile(path.join(dir, 'tools/build.mjs'), '');
   const own = JSON.parse(await readFile(path.join(skill, 'version.json'), 'utf8')); await writeFile(path.join(skill, 'version.json'), JSON.stringify({ ...own, version: live.version - 1 }));
   assert.match((await run(path.join(skill, 'scripts/update.mjs'), 'install')).text, /git pull/);
+});
+
+test('important changes from every missed version come before the ten lines are taken', async () => {
+  const ten = live.changes.find(c => c.version === 10);
+  if (ten) { assert.match(ten.news.join(), /licence/); assert.match(ten.news[0], /^Important:/); }
+  const at = await old(), version = live.version + 1, news = Array.from({ length: 10 }, (_, i) => 'Addition ' + i);
+  broken = { 'version.json': JSON.stringify({ ...live, version, changes: [
+    { version, news }, { version: version - 1, news: ['Important: A new licence.'] }, { version: version - 2, news: ['Important: Old news.'] }
+  ] }) };
+  try {
+    const r = await run(at('scripts/update.mjs'));
+    assert.match(r.text, /What is new:\s+- Important: A new licence.\s+- Addition 0/);
+    assert.match(r.text, /and 1 more/); assert.doesNotMatch(r.text, /Old news|Addition 9/);
+  } finally { broken = {}; }
 });

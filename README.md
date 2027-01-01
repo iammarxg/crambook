@@ -27,7 +27,7 @@ Then start a new session and say:
 Use Crambook to make a study site for <course> from this folder: <path to your slides and past papers>
 ```
 
-The agent asks a few short questions, reads every file, writes the site and checks it, in 30 minutes at most after your last answer. You read it through, and then it goes where you want it.
+The agent asks a few short questions, reads every file, writes the site and checks it. It does as much as possible at the same time, and leaves nothing out to be faster. You read it through, and then it goes where you want it.
 
 **Updates:** each time you use it, Crambook looks for a newer version, and your agent tells you [what is new](CHANGELOG.md) and asks before it installs anything. It only reads
 [one small file](https://crambook.com/version.json) and sends nothing about you or your course. If you installed it before 25 December 2026, paste the install sentence once more to get this.
@@ -124,6 +124,6 @@ Crambook is free, and it gets better because students give back what they improv
 
 ## License
 
-**Free to use, share and change, not to sell.** Crambook is under the [PolyForm Noncommercial License](LICENSE): studying, teaching, sharing sites with your class and changing them is fine, also at a university. Selling Crambook, or the sites made with it, is not. Want to do something that earns money? [Ask first](https://github.com/iammarxg/crambook/issues/new).
+**Free to use, share and change, not to sell.** Crambook is source-available: everybody can read, use and improve the code. It is under the [PolyForm Noncommercial License](LICENSE): studying, teaching, sharing sites with your class and changing them is fine, also at a university. Selling Crambook, or the sites made with it, is not. Want to do something that earns money? [Ask first](https://github.com/iammarxg/crambook/issues/new).
 
 What people contribute is given under the [MIT License](LICENSE-CONTRIBUTIONS), and so were versions 1 to 9. The fonts, Atkinson Hyperlegible Next and Mono, are under the [SIL Open Font License](skills/crambook/template/public/app/fonts/OFL.txt).

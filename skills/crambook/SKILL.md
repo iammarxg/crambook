@@ -7,7 +7,7 @@ compatibility: Any coding agent that can run commands. Needs Node.js 20.12 or ne
 
 # Crambook
 
-Turns a folder of course material into a website that gets students ready for one exam in one to three days. Making it takes **30 minutes at most** after the user's answers (“The clock”).
+Turns a folder of course material into a website that gets students ready for one exam in one to three days. It works side by side where it can, and **leaves nothing out to be faster**.
 
 **You need to be able to read files and run commands**, as in Claude Code, Codex, Antigravity, Copilot or OpenCode. In a normal web chat you can't: say so, and tell the user to
 open the folder in one of those instead of trying to write the site by hand.
@@ -45,7 +45,7 @@ follow the steps in order and don't go on until "Done when" is true.
 
 ```
 [ ] 0 Looked for a newer version of this skill
-[ ] 1 Asked both pop-ups (and which AI and model), started the clock, wrote the answers about the exam into <scratch>/exam-format.md
+[ ] 1 Asked both pop-ups (and which AI and model), wrote the answers about the exam into <scratch>/exam-format.md
 [ ] 2 Read every file, and every past-paper page as a picture
 [ ] 3 Made plan.md: past-paper questions, topics, equations
 [ ] 4 Created the site. Wrote knowledge/, course.js, then chapter by chapter: topics + questions + drills, then lists.js and comparisons.js
@@ -125,30 +125,20 @@ says: into the host's secret store, or into `.env` for a server of their own. Wi
 - Write them into `<scratch>/exam-format.md` right away, and copy it into the site's `knowledge/` as soon as the site exists (step 4 creates it, in an empty folder), in the user's words: kinds and number of questions, marks, time, date, what is allowed, what was stressed, and what is not known. The AI on the site reads it.
 - A midterm or quiz by the same instructor **from this semester** shows the format best. Hints from the instructor beat your own judgement, and this semester's format beats every old paper.
 - **"Not in depth" is not the same as "out".** When the instructor said that something will not be asked deeply, or the user is not sure: keep what one easy question could ask (what it is, what is different, one short command), in one small topic with
-  easy questions, and make the rest `extra` or leave it out.
+  easy questions, and make the rest `extra`.
 - A list of what the exam covers, or words the instructor put in bold, also go into `named` in `course.js` (content-format.md): students can then show only that on the whole site.
 - The site's content is written in the language of the exam, also in Arabic or Hebrew; its menus and buttons stay in English. The files are in two languages, or there is no past paper: add "and in which language?" to question 1.
 - **An answer that would change the site is missing or contradicts the files** (the user says 30 marks, the paper says 40; a chapter in the instructor's list has no slides): ask that one thing now, not at the end.
 
 **Done when** you know, or know that nobody knows: the kinds of questions, time, marks and date, what is covered and stressed, what is allowed, `similarity`, the host, off, shared or own, and, if there is AI, the service, the model and the languages. All of it from the user or a file, not from you.
 
-## The clock: 30 minutes at most
+## Fast, and complete
 
-The exam is close, so the user gets a finished site within 30 minutes of the last answer. Less is better. They also study from it, so **time is saved by working side by side and by leaving things out, never by checking less or by guessing.**
-
-```
-node <skill>/scripts/clock.mjs <scratch> start       # now, when the answers are there
-node <skill>/scripts/clock.mjs <scratch> done 2      # after each step: how much time is left, and what to leave out when you are late. Do what it says
-```
-
-| Step | 2 Read | 3 Plan | 4 Write | 5 Papers | 6 Check | 7 Hand over |
-|---|---|---|---|---|---|---|
-| Finished by minute | 6 | 9 | 21 | 24 | 28 | 30 |
+The exam is close, so the user waits for the site. They also study from it. So **time is saved only by working side by side. Nothing is ever left out to be faster: no topic, no question, no check, and nothing is guessed.** There is no time limit.
 
 - **Everything that doesn't wait for something else runs at the same time**: read many files in one go, write whole files instead of one topic at a time, start the next step while a command is running.
-- **Helper agents**, if your tool can start them (Claude Code, Codex and Antigravity can): one for each part of the course in step 4, at most four at once, and one that solves the papers again in step 5. With more than 25 topics that is what makes 30 minutes possible.
-- **At minute 28 you stop writing.** What is finished and checked is handed over, the rest is named, and you offer to go on. A smaller site that is right beats a full one that isn't.
-- When the user says that time doesn't matter, the table doesn't count. All the checks still do.
+- **Helper agents**, if your tool can start them (Claude Code, Codex and Antigravity can): one for each part of the course in step 4, at most four at once, and one that solves the papers again in step 5. Use them with more than 25 topics.
+- First every `must` topic, then all the others. The site is finished when every row of the plan is on it.
 
 ## 2. Read everything
 
@@ -215,8 +205,8 @@ Keep the last chapter as careful as the first: if you notice shorter bodies or l
 
 > Write a part of a study site. Read in full: [skill]/references/content-format.md, [skill]/references/writing.md, [scratch]/plan.md, [site]/knowledge/exam-format.md, and as an example [skill]/references/example/course/topics.js and questions.js. Your topics are these rows of the plan: [ids]. Their slides are in [text files of these chapters], the page pictures in [folders].
 > Write only these files: [site]/public/course/topics-[part].js, questions-[part].js and drills-[part].js. Every fact comes from those slides, never from memory. Work out every answer yourself, and write the slide numbers into `src`. No names of people. Change no other file.
-> Check your part with `node build.mjs --check` in [site] (always with --check: without it several of you write the same files). Repair every FIX and ERROR line of your files. Leave lines about papers, `exams.js` and the files of others. Finish within 10 minutes: if time gets short, leave out "extra" topics and say which.
-> Answer with: the ids you wrote, what you left out, everything in the slides that contradicts itself or that you could not prove.
+> Check your part with `node build.mjs --check` in [site] (always with --check: without it several of you write the same files). Repair every FIX and ERROR line of your files. Leave lines about papers, `exams.js` and the files of others. Write every topic of your rows: nothing is left out.
+> Answer with: the ids you wrote, the ids that are still open, everything in the slides that contradicts itself or that you could not prove.
 
 Read what they wrote before you use it: compare three topics of each helper, sentence by sentence, with the slides, and always the calculations. A mistake in one of them means that you compare that helper's whole part.
 
@@ -327,7 +317,7 @@ automatic checks were not run.
    ```
 3. **With `shared`**, ask the real AI one question on the site, and let it mark one written answer. Only that shows that the key and the name of the model are right.
 
-Tell the user, briefly: how long it took (the clock says it), how to put it online or where the file is, that the site also works without internet after the first visit (on an iPhone: put it on the home screen before learning, because the app keeps its progress apart from Safari), what the papers showed (what repeats),
+Tell the user, briefly: how to put it online or where the file is, that the site also works without internet after the first visit (on an iPhone: put it on the home screen before learning, because the app keeps its progress apart from Safari), what the papers showed (what repeats),
 which equations you left out, every place where you corrected something, and what you left out because it could not be proven, so they can ask the instructor.
 
 Last of all: did you or the user repair or invent something in this session that other courses could use too? Then “Giving something back”, once.

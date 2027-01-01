@@ -29,7 +29,7 @@ test('off until the user says yes, and nothing private is sent', async t => {
   const file = path.join(dir, 'tip.md'), write = s => writeFile(file, s), long = 'It says sooner which table is too wide, and was tested on three courses. '.repeat(2);
   await write(`# Faster tables\n\n${long}`); let r = await run('send', file); assert.equal(r.code, 1); assert.match(r.said, /off until the user says yes/); assert.equal(got.length, 0);
   assert.match((await run()).said, /not asked yet/); r = await run('look', file); assert.equal(r.code, 0); assert.match(r.said, /MIT licence/); assert.equal(got.length, 0);
-  assert.match((await run('yes')).said, /is on/); r = await run('send', file, path.join(skill, 'scripts/clock.mjs')); assert.equal(r.code, 0, r.said); assert.equal(got[0].files[0].name, 'scripts/clock.mjs'); assert.equal(got[0].agreed, true); assert.ok(!JSON.stringify(got).includes(os.homedir()));
+  assert.match((await run('yes')).said, /is on/); r = await run('send', file, path.join(skill, 'scripts/models.mjs')); assert.equal(r.code, 0, r.said); assert.equal(got[0].files[0].name, 'scripts/models.mjs'); assert.equal(got[0].agreed, true); assert.ok(!JSON.stringify(got).includes(os.homedir()));
   for (const secret of ['key sk-' + 'abcdefghijklmnop1234', 'write to someone@university.edu', 'https://me.workers.dev']) { await write(`# Faster tables\n\n${long}${secret}`); r = await run('send', file); assert.equal(r.code, 1, secret); assert.match(r.said, /Not sent/); }
   await write(`# Faster tables\n\n${long}`); r = await run('send', file, path.join(dir, 'tip.md')); assert.match(r.said, /not a file of the skill/); assert.equal(got.length, 1);
   await run('no'); assert.match((await run()).said, /don't ask/); assert.equal((await run('send', file)).code, 1);

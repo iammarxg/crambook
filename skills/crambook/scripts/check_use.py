@@ -542,6 +542,21 @@ async def main():
             c = await context(engine, name); p = await c.new_page(); await p.add_init_script("indexedDB.open = () => { throw new DOMException('no', 'SecurityError'); }"); await p.goto(BASE)
             await nap(p, 3000); test(await p.evaluate("!!document.querySelector('#main h1') && !document.querySelector('#main [role=status]')"), 'without a database the site takes long to open', name); await c.close()
 
+            # One tab can't reach the database, and saves. The other one can, and has to go on making copies.
+            c = await context(engine, name); p, q = await c.new_page(), await c.new_page(); await q.add_init_script("indexedDB.open = () => { throw new DOMException('no', 'SecurityError'); }"); await go(p, ''); await q.goto(BASE); await nap(q, 2500)
+            await q.evaluate(f"{data}.then(d => d.setLearned({one!r}, true))"); await q.close(); await tick(two); test(await copied(2), 'a tab without the database stops the second copy of the others', name)
+            await bare(); await p.evaluate('localStorage.clear()'); await go(p, ''); test(await p.evaluate(learned) == 'true,true', 'what was saved beside a tab without the database is lost with localStorage', name)
+            # The storage is full, or has only so much room that the topics fit and their time does not. Then a topic is taken back.
+            untick = lambda t: p.evaluate(f"{data}.then(d => d.setLearned({t!r}, false))"); filled = "room => { let part = 'x'.repeat(4e5), i = 0; while (part.length) try { localStorage.setItem('space' + i, part); i++; } catch { part = part.slice(0, Math.floor(part.length / 2)); } if (room) for (let n = room; n > 0 && i--;) { const k = 'space' + i, v = localStorage.getItem(k); n -= k.length + v.length; localStorage.removeItem(k); if (n < 0) localStorage.setItem(k, 'x'.repeat(-n - k.length > 0 ? -n - k.length : 0)); } }"
+            for room in (0, 1):
+                await bare(); await clear(); await go(p, ''); await bare(); await clear(); size = await p.evaluate("async () => (await new Promise(done => { const r = indexedDB.open(" + json.dumps(prefix + 'papers') + "); r.onsuccess = () => { const g = r.result.transaction('pages').objectStore('pages').get('copy:learned'); g.onsuccess = () => { r.result.close(); done(g.result?.raw.length || 90); }; }; }))")
+                await p.evaluate(filled, room and size + len(prefix + 'learned') + 12); await go(p, ''); await untick(two); ok = await copied(1); await bare(); await p.evaluate("Object.keys(localStorage).filter(k => k.startsWith('space')).forEach(k => localStorage.removeItem(k))"); await go(p, ''); now = await p.evaluate(learned)
+                test(ok and now == 'true,false', 'with a full storage a topic that was taken back is learned again', f'{name}: {"some room" if room else "no room"}, {now}'); await tick(two); await copied(2)
+            # A chat was deleted, and only that reached the copy. Later everything here is lost.
+            await p.evaluate("""import('./app/kept.js').then(m => m.notes.copy([{ key: 'chats-gone', raw: '[1]', at: Date.now() }, { key: 'chats', raw: JSON.stringify([{ id: 1, title: 'Deleted', at: 1, items: [] }, { id: 2, title: 'Kept', at: 2, items: [] }]), at: Date.now() + 9 }], true))""")
+            await bare(); await clear(); await go(p, ''); await nap(p); chats = await p.evaluate("k => [localStorage.getItem(k + 'chats')]", prefix); chats += [x['raw'] for x in await p.evaluate(copies) if x['key'] == 'chats']
+            test(len(chats) == 2 and all('Kept' in t and 'Deleted' not in t for t in chats), 'a deleted chat comes back from the second copy', f'{name}: {chats}'); await c.close()
+
             # Three tabs start together. The database is busy for longer than the first second.
             c = await context(engine, name); p, q, r, other = [await c.new_page() for _ in range(4)]; await go(p, ''); await opened(); await nap(p); await p.fill('.pad textarea', 'first '); await nap(p, 500)
             await p.evaluate("import('./app/util.js').then(m => m.store.set('cards', { old: 1 }))")

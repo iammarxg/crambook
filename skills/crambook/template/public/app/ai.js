@@ -244,7 +244,7 @@ function save(t) {
   t.id ||= Date.now(); t.title ||= (t.items[0].content || 'A photo').slice(0, 60);
   const chat = { id: t.id, title: t.title, at: Date.now(), items: t.items.map(({ n, role, content, selection, label, cut }) => ({ n, role, content, selection, label, cut })) };       // photos are not kept: they would fill the browser's storage
   chats = [chat, ...saved().filter(c => c.id !== t.id)].slice(0, 25);
-  const fit = [...chats]; while (!store.set('chats', fit) && fit.length > 1) fit.pop();
+  const fit = [...chats]; let ok; while (!(ok = store.set('chats', fit)) && fit.length > 1) fit.pop(); if (!ok) store.set('chats', chats);          // not even one has room: the second copy has them all
 }
 /** Puts another conversation on screen. An answer that is being written stops, but not in a shared chat: the others are still reading it. */
 function change(next = { items: [] }) { if (!room) busy?.stop(); leave(); setBusy(null); talk = next; photos = []; paintPhotos(); setPicked(null); }

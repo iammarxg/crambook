@@ -4,7 +4,7 @@ import { onClose } from './copy.js';
 import { h, icon, store, touch, rtl, $ } from './util.js';
 import { segmented, toast } from './ui.js';
 import { course } from './data.js';
-import { sidePanel } from './side.js';
+import { sidePanel, beside } from './side.js';
 import { notes } from './kept.js';
 import { merged } from './merge.js';
 import { smooth, simplify, shape, touches, pack, unpack } from './ink.js';
@@ -14,8 +14,6 @@ const COLORS = { black: '--ink', blue: '--pen', red: '--bad', green: '--good' };
 // A drawing is saved in units, UNIT pixels each at 100%, so it keeps its size however wide the panel is. ROOM: pixels kept free under the lowest line, so a drawing can go on
 const UNIT = 0.39, THICK = 7, RUB = 26, ROOM = 80;
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3], NARROWEST = 320, USUAL = 420, PAGE = 440;          // PAGE: what stays for the page beside the panel
-/** Is there room for the notes beside the page? The same sizes as in style.css. */
-const beside = () => matchMedia('(min-width: 47.5625em) and (min-height: 30em)').matches;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 let place = () => ({ key: 'general', title: 'General notes' });       // main.js tells us which page the student is on

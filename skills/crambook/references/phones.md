@@ -57,7 +57,7 @@ Measured in the simulators of Xcode (iOS 18.3) in December 2026. No test browser
 - **It scrolls by itself** when the keyboard comes and after each letter, often too far. Look again after its scroll events, but only for a moment, so that a finger can still move the paper.
 - **`getBoundingClientRect()` begins at what can be seen**, so `visualViewport.offsetTop` must not be added to it. `seenFrom()` in `keyboard.js` is right on every phone.
 - **`innerHeight` changes while the keyboard is coming up.** Measure something that is fixed to both edges.
-- **A page that was left is frozen, not closed.** An open database transaction in it blocks the next page. Close the database in `pagehide` (`leave()` in `copy.js`, after everything else has saved).
+- **A page that was left is frozen, not closed.** An open database transaction in it blocks the next page. Close the database in `pagehide` (`leave()` in `copy.js`). Use `onClose()` to save the last words. It puts `leave()` last again each time. In Chrome, capture alone does not put a listener first on the window.
 - The first letter after a line break has two boxes in `getClientRects()`: the last one is right.
 
 ## What only a real Chrome on Android does

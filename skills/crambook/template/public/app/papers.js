@@ -1,4 +1,5 @@
 // Past papers: what keeps coming back, and sitting a paper with or without a clock.
+import { onClose } from './copy.js';
 import { h, fill, icon, store, number, plural, plain, turn, rtl, go, $ } from './util.js';
 import { confirmBox, segmented, toast } from './ui.js';
 import { course, exams, originals, ordered, questionOf, topicOf, askedIn, marksOf, exact, narrowed, within } from './data.js';
@@ -153,8 +154,8 @@ function sitting(e) {
   }
   /** The paper was started again in another tab: this one goes on with that. */
   function newer(other) { stop(); runs = []; started = 0; toast('You started this paper again in another tab.'); other.over ? finished(other) : begin(other); }
-  function run() { const at = started; merge(); if (over || timer || started !== at) return; tick(); if (over || timer) return; timer = setInterval(tick, 1000); addEventListener('beforeunload', unload); document.addEventListener('visibilitychange', tick); addEventListener('storage', fromOther); }
-  function stop() { clearInterval(timer); timer = 0; removeEventListener('storage', fromOther); removeEventListener('beforeunload', unload); document.removeEventListener('visibilitychange', tick); }
+  function run() { const at = started; merge(); if (over || timer || started !== at) return; tick(); if (over || timer) return; timer = setInterval(tick, 1000); addEventListener('beforeunload', unload); document.addEventListener('visibilitychange', tick); onClose(tick); addEventListener('storage', fromOther); }
+  function stop() { clearInterval(timer); timer = 0; removeEventListener('storage', fromOther); removeEventListener('beforeunload', unload); document.removeEventListener('visibilitychange', tick); removeEventListener('pagehide', tick, true); }
 
   /** Before the clock starts. When the time ran out while the student was away, they choose what to do. */
   function intro(old) {

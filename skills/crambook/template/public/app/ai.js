@@ -1,4 +1,5 @@
 // Everything that talks to the AI, and the chat panel.
+import { onClose } from './copy.js';
 import { h, icon, md, inline, store, plain, number, touch, roomy, photoData, plural, turn, rtl, $ } from './util.js';
 import { floor } from './keyboard.js';
 import { joined } from './ink.js';
@@ -197,7 +198,7 @@ async function submit(textArg) {
   const control = new AbortController(), now = { stop: () => control.abort(), at: Date.now() }; setBusy(now);
   const w = writer(); let error = '';
   const answered = () => (i => [...t.items.slice(0, i), w.m, ...t.items.slice(i)])(t.items.indexOf(mine) + 1);                                             // right after its question
-  const leaving = () => { if (w.m.content.trim()) { w.m.cut = true; save({ ...t, items: answered() }); } }; addEventListener('pagehide', leaving);          // the page closes while it writes
+  const leaving = () => { if (w.m.content.trim()) { w.m.cut = true; save({ ...t, items: answered() }); } }; onClose(leaving);          // the page closes while it writes
   try {
     // an earlier highlight stays with its question, so follow-ups still make sense
     // up to this question, and without one that another tab is still waiting for
@@ -213,7 +214,7 @@ async function submit(textArg) {
   } catch (e) { if (!control.signal.aborted) error = e.message; }
   w.m.cut = !!w.m.content.trim() && (!!error || control.signal.aborted) || undefined;                                  // it says so again after a reload, and the AI knows that it was not finished
   w.end(error || (w.m.content.trim() ? '' : control.signal.aborted ? 'Stopped.' : NOTHING)); if (busy === now) setBusy(null);
-  removeEventListener('pagehide', leaving);
+  removeEventListener('pagehide', leaving, true);
   if (w.m.content.trim()) t.items = answered(); else {
     t.items = t.items.filter(m => m !== mine); (t.out ||= new Set()).add(mine.n);
     if (t === talk && !input.value && !photos.length) { input.value = content; grow(); photos = mine.images || []; paintPhotos(); if (sel) setPicked(sel); }        // back in the box, to send again

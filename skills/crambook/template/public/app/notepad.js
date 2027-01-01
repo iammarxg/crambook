@@ -1,5 +1,6 @@
 // The notes: a panel beside the page with one sheet to type and draw on. Each topic has its own note, every other page shares one.
 // The page moves over for the panel, which can be made wider, and the sheet in it zoomed. A note, the width and the zoom are saved in this browser and nowhere else.
+import { onClose } from './copy.js';
 import { h, icon, store, touch, rtl, $ } from './util.js';
 import { segmented, toast } from './ui.js';
 import { course } from './data.js';
@@ -76,7 +77,7 @@ const look = () => { const mine = key; saved.then(() => notes.get('note:' + mine
 /** The page closed before the database had the last change: it waited in localStorage, and the next page, or another tab, puts it there. */
 function recover() { const list = store.get('pad-last', []).filter(it => it?.key && Array.isArray(it.add) && Array.isArray(it.gone)); return Promise.all(list.map(it => store1(it).then(({ ok }) => { if (ok) store.set('pad-last', store.get('pad-last', []).filter(x => x.id !== it.id)); }).catch(() => {}))); }
 let saved = recover();
-addEventListener('pagehide', () => { closing = true; finish(true); flush(); if (onWay.length) store.set('pad-last', [...store.get('pad-last', []), ...onWay]); });
+onClose(() => { closing = true; finish(true); flush(); if (onWay.length) store.set('pad-last', [...store.get('pad-last', []), ...onWay]); });
 addEventListener('pageshow', e => { closing = false; if (e.persisted) { onWay = []; saved = recover(); if (key !== null) look(); } });
 document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
 addEventListener('storage', e => {

@@ -4,6 +4,7 @@
 //   mouse, touchpad                        write. The wheel or two fingers scroll, pinching or Ctrl and the wheel zooms, Space or the middle button drags
 // The page itself never handles touches (touch-action: none in style.css), because browsers cannot tell a pen from a finger there.
 // What is written is saved in this browser, page by page, and nowhere else.
+import { onClose } from './copy.js';
 import { h, fill, icon, store, plain, plural, touch, roomy, reduced, rtl, go, backCloses, $, $$ } from './util.js';
 import { segmented, menuButton, disclosure, confirmBox, dialog, toast } from './ui.js';
 import { course, originals, questionOf, topicOf, record } from './data.js';
@@ -93,9 +94,9 @@ export function desk(root, paper) {
   }
   const warn = () => { if (!write.told) { write.told = true; toast('This browser does not keep your writing. Save it as a PDF before you close the page.'); } };
   const flush = () => sheets.forEach(s => { if (s.timer) write(s); });
-  /** first: when the paper opens. What the student wrote in the meantime stays. */
-  async function read(sheet, first) {
-    const left = first ? journal().filter(c => c.key === sheet.key) : []; let items;                  // the tab was closed before these were saved
+  /** What the student wrote in the meantime stays. */
+  async function read(sheet, changes = []) {
+    const left = changes.filter(c => c.key === sheet.key); let items;                  // the tab was closed before these were saved
     if (left.length) { const saved = await notes.alter(sheet.key, list => applied(withNames(list), left)); items = saved.items; if (saved.ok) cross(left); else { sheet.changes = [...left, ...(sheet.changes || [])]; warn(); } const all = store.get('inked', {}); store.set('inked', { ...all, [paper.id]: { ...all[paper.id], [sheet.page.file]: items.length } }); } else items = withNames(await notes.get(sheet.key) || []);
     merge(sheet, items);
   }
@@ -112,9 +113,20 @@ export function desk(root, paper) {
   }
   const heard = e => { const s = sheets.find(s => s.key === e.data?.key); if (s) read(s); };
   others?.addEventListener('message', heard);
-  // A site that is one file: Safari lets no messages through between two tabs of it. What has left the journal is in the database, and that they do hear
-  const list = text => { try { return JSON.parse(text) || []; } catch { return []; } }, passed = e => { if (e.key !== `${course.id}.desk-changes`) return; const left = new Set(list(e.newValue).map(c => c.n)); for (const key of new Set(list(e.oldValue).filter(c => !left.has(c.n)).map(c => c.key))) heard({ data: { key } }); };
-  if (location.protocol === 'file:') addEventListener('storage', passed);
+  // Safari lets no messages through between two tabs of a single file. Both still hear what leaves the journal.
+  const list = text => { try { const a = JSON.parse(text); return Array.isArray(a) ? a : []; } catch { return []; } };
+  function passed(e) {
+    if (e.key !== `${course.id}.desk-changes`) return;
+    const old = list(e.oldValue), now = list(e.newValue), added = new Set(now.filter(c => !old.some(o => o.n === c.n)).map(c => c.n));
+    if (!others || location.protocol === 'file:') for (const key of new Set(old.filter(c => !now.some(o => o.n === c.n)).map(c => c.key))) heard({ data: { key } });
+    // Still there after four seconds: the tab that wrote it may have closed.
+    if (added.size) setTimeout(() => {
+      if (over || closed) return;
+      const left = journal().filter(c => added.has(c.n));
+      for (const s of sheets) if (left.some(c => c.key === s.key)) read(s, left);
+    }, 4000);
+  }
+  addEventListener('storage', passed);
 
   /* ---------- where the paper is: w is the width of a page on the screen ---------- */
   let moving = null, settling = 0, run = 0;                                         // moving: { w, x, y } while zooming. It is only shown then, and laid out once it rests
@@ -385,15 +397,15 @@ export function desk(root, paper) {
     else if (key === ' ' && !e.target.closest?.('button, a')) { e.preventDefault(); if (!held) { held = true; scroll.classList.add('held'); cursor(); } }
   };
   const up2 = e => { if (e.key === ' ' && held) { held = false; scroll.classList.remove('held'); cursor(); } }, away = () => { if (document.hidden) { endTyping(); if (now) finish(); if (!closed) flush(); } };
-  document.addEventListener('keydown', down1); document.addEventListener('keyup', up2); document.addEventListener('visibilitychange', away); const closing = () => { endTyping(); if (now) finish(); closed = true; for (const s of sheets) { clearTimeout(s.timer); s.timer = 0; } }, again = () => { if (!closed) return; closed = false; for (const s of sheets) if (s.changes?.length) write(s); else read(s, true); };        // again: Back brought the same page back
-  addEventListener('pagehide', closing); addEventListener('pageshow', again);
+  document.addEventListener('keydown', down1); document.addEventListener('keyup', up2); document.addEventListener('visibilitychange', away); const closing = () => { endTyping(); if (now) finish(); closed = true; for (const s of sheets) { clearTimeout(s.timer); s.timer = 0; } }, again = () => { if (!closed) return; closed = false; for (const s of sheets) if (s.changes?.length) write(s); else read(s, journal()); };        // again: Back brought the same page back
+  onClose(closing); addEventListener('pageshow', again);
   let sizing = 0, outer = ''; const sized = new ResizeObserver(() => { sizing ||= requestAnimationFrame(() => { sizing = 0; if (!across()) return; const size = scroll.offsetWidth + ' ' + scroll.offsetHeight; if (size === outer) return fitWet(); outer = size; refit(); }); });        // the same size with less room in it: only a scroll bar came or went
 
   closePad();                                                     // the paper itself is what is written on here
   root.append(h('h1', paper.title)); document.body.append(el); behind.forEach(x => { x.inert = true; }); paintOpts(); paintSteps(); options(false); refit(); sized.observe(scroll); enter(inner, { y: 8 });
-  sheets.forEach(s => { s.ready = read(s, true); }); setupAI().then(aiFlip); requestAnimationFrame(() => { if (!over) scroll.focus({ preventScroll: true }); });
+  sheets.forEach(s => { s.ready = read(s, journal()); }); setupAI().then(aiFlip); requestAnimationFrame(() => { if (!over) scroll.focus({ preventScroll: true }); });
   if (!store.get('desk-seen')) { store.set('desk-seen', 1); setTimeout(() => { if (!over) toast(!touch() ? 'Write with the mouse or a pen. Press T to type.' : set.pens ? 'Your pen writes. Your fingers move and zoom the page.' : 'Choose the pen to write with a finger. Two fingers zoom.'); }, 500); }
   return { title: paper.title,
     context() { const list = asked(paper.pages[shown]); return `The student writes on the real paper "${paper.title}", page ${shown + 1} of ${n}.${list.length ? ` On this page:\n${list.map(({ q, n }) => `${n} ${plain(q.q)}\nCorrect answer: ${solution(q).textContent}`).join('\n\n')}` : ''}`; },
-    leave() { over = true; optsBack.off(); answersBack.off(); endTyping(); if (now) finish(); stop(); settle(); left(); flush(); sized.disconnect(); others?.removeEventListener('message', heard); removeEventListener('storage', passed); document.removeEventListener('keydown', down1); document.removeEventListener('keyup', up2); document.removeEventListener('visibilitychange', away); removeEventListener('pagehide', closing); removeEventListener('pageshow', again); behind.forEach(x => { x.inert = false; }); el.remove(); } };
+    leave() { over = true; optsBack.off(); answersBack.off(); endTyping(); if (now) finish(); stop(); settle(); left(); flush(); sized.disconnect(); others?.removeEventListener('message', heard); removeEventListener('storage', passed); document.removeEventListener('keydown', down1); document.removeEventListener('keyup', up2); document.removeEventListener('visibilitychange', away); removeEventListener('pagehide', closing, true); removeEventListener('pageshow', again); behind.forEach(x => { x.inert = false; }); el.remove(); } };
 }

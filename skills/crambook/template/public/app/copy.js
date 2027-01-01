@@ -23,9 +23,11 @@ store.changed = (key, old) => {
   lost.delete(key); waiting.add(key); if (!ready && !before.has(key)) before.set(key, old); put();
 };
 /** The page closes. The last words are sent off now, and not after the next answer of the database: nobody would be here for it. */
-export function leave() { const last = list([...sent.map(c => c.key), ...waiting]); if (ready && last.length) notes.copy(last, true).catch(() => {}); notes.shut(); }
+function leave() { const last = list([...sent.map(c => c.key), ...waiting]); if (ready && last.length) notes.copy(last, true).catch(() => {}); notes.shut(); }
 addEventListener('pagehide', () => { away = true; }, true);                       // first of all: what the others save now waits for leave()
-export function back() { away = false; put(); }
+// Chrome calls the window listeners in the order they came, even with capture.
+export function onClose(save) { addEventListener('pagehide', save, true); removeEventListener('pagehide', leave); addEventListener('pagehide', leave); }
+addEventListener('pageshow', e => { if (e.persisted) { away = false; put(); } });
 
 /** The student already wrote something before the old state came: both stay. */
 function both(key, was, mine, old) {

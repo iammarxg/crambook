@@ -456,6 +456,24 @@ async def main():
             await door.shut(); await p.reload(); await stand_in.until(p, full); test('NEW-1' in (await p.evaluate(code) or ''), 'without internet the version before the last one is shown', name)
             test(not wrong, 'an error in the browser without internet', f'{name}: {wrong[:2]}'); await c.close()
 
+        async def closing(name, engine):
+            """The last words on a real paper have to reach the copy before the page closes, and another open tab even without messages."""
+            if not BASE.startswith('http'): return
+            c = await context(engine, name); await c.add_init_script('window.BroadcastChannel = undefined')
+            p, other = await c.new_page(), await c.new_page(); await go(p, '')
+            real = await p.evaluate("import('./app/data.js').then(d => d.originals[0]?.id)")
+            if not real: return await c.close()
+            path = 'papers/originals/' + real
+            await go(p, path); await go(other, path); await p.bring_to_front()
+            await p.evaluate("""import('./app/kept.js').then(({ notes }) => { const copy = notes.copy; notes.copy = (list, last) => {
+              if (last) sessionStorage.last = JSON.stringify(list); return copy(list, last); }; })""")
+            await p.keyboard.press('t'); await p.locator('.desk .leaf').first.click(position={'x': 120, 'y': 140}); await p.locator('.typed-text.open').fill('last words')
+            await p.goto(BASE + 'icon-180.png')
+            test(await p.evaluate("sessionStorage.last?.includes('last words')"), 'the page sends its last copy before it saves the open text on the paper', name)
+            await other.bring_to_front(); await nap(other, 4800)
+            test('last words' in await other.locator('.typed-text').all_text_contents(), 'a paper in another tab misses what was typed when the first tab closed', name)
+            await c.close()
+
         async def ended(name, engine):
             """Android ends the browser, and what localStorage took a moment ago is not on the disk. It comes back from the copy in the database."""
             if not BASE.startswith('http') or len(topics) < 2: return
@@ -518,7 +536,7 @@ async def main():
         if COURSE: jobs.append(marks('chromium', engines[0][1]))
         for name, e in [] if COURSE else engines:
             jobs.append(marks(name, e)); jobs.append(noting(name, e))
-            jobs += [moving(name, e), damaged(name, e), focused(name, e), changing(name, e), filtering(name, e), twice(name, e), two_tabs(name, e), slow_start(name, e), bad_line(name, e), offline(name, e), ended(name, e), first_look(name, e), full_up(name, e), same_place(name, e)] + ([practice(name, e), ticking(name, e)] if 'questions' in tabs else []) + [paper(name, e, r) for r in papers[:2]] + [together(name, e, r) for r in papers[:1]] + ([helper(name, e)] if has_ai else [])
+            jobs += [moving(name, e), damaged(name, e), focused(name, e), changing(name, e), filtering(name, e), twice(name, e), two_tabs(name, e), slow_start(name, e), bad_line(name, e), offline(name, e), closing(name, e), ended(name, e), first_look(name, e), full_up(name, e), same_place(name, e)] + ([practice(name, e), ticking(name, e)] if 'questions' in tabs else []) + [paper(name, e, r) for r in papers[:2]] + [together(name, e, r) for r in papers[:1]] + ([helper(name, e)] if has_ai else [])
         jobs.append(sides('chromium', engines[0][1])); part = -(-len(topics) // 4); jobs += [answers('chromium', engines[0][1], topics[i:i + part]) for i in range(0, len(topics), part)]
         gate = asyncio.Semaphore(6)
         async def run(j):

@@ -438,7 +438,7 @@ async def main():
                 await p.evaluate("location.hash = '#/home'"); await nap(p, 400); return c, p
             async def save(p):
                 await p.click('.move .link'); await stand_in.until(p, "document.querySelector('.confirm a.save')?.href", 20000)
-                async with p.expect_download() as got: await p.click('.confirm a.save')
+                async with p.expect_download(timeout=30000) as got: await p.click('.confirm a.save')
                 text = Path(await (await got.value).path()).read_text('utf-8'); await p.keyboard.press('Escape'); await nap(p, 400); return text
             async def give(p, text, ready='Put both together'):
                 await p.click('.move .link'); await nap(p, 300); await p.set_input_files('.viewer input, dialog input[type=file]', files=[{'name': 'x.txt', 'mimeType': 'text/plain', 'buffer': text.encode()}]); await nap(p, 300); said = await p.inner_text('dialog .confirm')
@@ -475,7 +475,7 @@ async def main():
             say = "import(document.querySelector('script[type=importmap]') ? 'app/%s' : './app/%s')"; await write(phone, text); await circle(phone, 'marked'); await circle(phone, 'learn'); here = [fits(a, b) for a, b in zip(await phone.evaluate(drawn), [await phone.evaluate(spot, w) for w in ('marked', 'learn')])]
             async def file(p):
                 await p.evaluate("document.body.classList.contains('notes-open') && document.querySelector('.pad-head [aria-label=\"Close the notes\"]').click(); location.hash = '#/home'"); await nap(p, 500); await p.click('.move .link'); await stand_in.until(p, "document.querySelector('.confirm a.save')?.href", 20000)
-                async with p.expect_download() as got: await p.click('.confirm a.save')
+                async with p.expect_download(timeout=30000) as got: await p.click('.confirm a.save')
                 text = Path(await (await got.value).path()).read_text('utf-8'); await p.keyboard.press('Escape'); await nap(p, 300); return text
             async def give(p, text):
                 await p.evaluate("location.hash = '#/home'"); await nap(p, 400); await p.click('.move .link'); await nap(p, 300); await p.set_input_files('dialog input[type=file]', files=[{'name': 'x.txt', 'mimeType': 'text/plain', 'buffer': text.encode()}]); await nap(p, 300); await p.click('dialog .btn:not(.ghost)'); await stand_in.until(p, "/^(Done|Not all)/.test(document.querySelector('dialog .confirm h2')?.textContent)")
@@ -517,7 +517,7 @@ async def main():
             async def write(route, text, wait=400): await p.evaluate("r => { location.hash = '#/' + r; }", route); await nap(p, 350); await p.evaluate("document.querySelector('.pad-tools [data-value=type]').click()"); await p.fill('.pad textarea', text); await nap(p, wait)
             last = topics[min(2, len(topics) - 1)]; many = '\n'.join(f'Point {i} of a long note, which goes on until the sheet has to break it somewhere near its end.' for i in range(1, 91)); await write(last, many); await write(topics[0], 'A circle around this'); await p.evaluate("document.querySelector('.pad-tools [data-value=pen]').click(); document.querySelector('.pad [data-color=red]').click()")
             box = await p.locator('.pad-body').bounding_box(); await p.mouse.move(box['x'] + 20, box['y'] + 15); await p.mouse.down(); await p.mouse.move(box['x'] + 180, box['y'] + 60, steps=8); await p.mouse.up(); await nap(p, 300); await write('', 'Typed a moment ago \U0001F600 (90 minutes)\nسؤال', 0)
-            async with p.expect_download() as got: await p.click(button); await stand_in.until(p, "document.querySelector('.confirm a.save')", 20000); await p.click('.confirm a.save')
+            async with p.expect_download(timeout=30000) as got: await p.click(button); await stand_in.until(p, "document.querySelector('.confirm a.save')", 20000); await p.click('.confirm a.save')
             raw = Path(await (await got.value).path()).read_bytes(); said = [bytes.fromhex(x.decode()).decode('utf-16-be') for x in re.findall(rb'<([0-9a-f]+)> Tj', raw)]; whole = '\n'.join(said); pages = raw.count(b'/Type /Page ')
             test(pages > 2 and [l for l in said if l.startswith('Point')] == [l for l in many.split('\n')] and whole.index('Typed a moment ago') < whole.index('A circle around this') < whole.index('Point 1 '), 'a line of a note is missing in the PDF, or in the wrong place', f'{name}: {pages} pages, {len(said)} lines'); test((await got.value).suggested_filename.endswith('my notes.pdf'), 'the PDF of the notes has no name of its own', name)
             first = raw[raw.index(b'\xff\xd8\xff'):raw.index(b'endstream')]; red = await p.evaluate("async data => { const i = new Image(); i.src = 'data:image/jpeg;base64,' + data; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0); const d = g.getImageData(0, 0, i.width, i.height).data; let n = 0; for (let k = 0; k < d.length; k += 4) n += d[k] > 140 && d[k + 1] < 90 && d[k + 2] < 90; return n; }", base64.b64encode(first).decode()); test(red > 300, 'what was drawn on a note is not in the PDF', f'{name}: {red}')

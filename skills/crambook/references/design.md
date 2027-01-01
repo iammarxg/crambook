@@ -115,6 +115,7 @@ How to build them, and what never moves: [motion.md](motion.md).
 - **Long words don't break the page.** Titles and flashcards may break a word that is wider than the screen, and flashcard words get smaller on very small phones.
 - **The focus goes along.** When what had the focus is replaced, it moves to what came instead (a result is a `div` with `tabindex: '-1'`). A panel that closes gives it back to its button. Pressing Enter twice counts once.
 - **Saving:** a page that is being closed has no time left to wait for a database. What must survive goes into `localStorage` at once (`desk-changes` in `desk.js` is a journal of what is not in the database yet), and `pagehide` finishes what is being typed.
+- **A phone ends the browser** when it needs the memory, and the last minutes of `localStorage` can be gone. `copy.js` keeps a second copy of every entry in the database and brings back what is missing before the page reads anything (`start.js`).
 - **Two tabs are normal.** Never write a whole list back that was read a while ago. Save only what was changed in this tab, on top of what is there now (`tick()` in `papers.js`, `applied()` in `ink.js`, `save()` in `ai.js`).
 - **Marks add up exactly:** full marks for every question must give the total of the paper. Parts are given in steps that fit the question (`earned()` in `data.js`).
 - **A question to the AI is never lost:** when it fails it goes back into the box, and a second click on Send is not Stop.

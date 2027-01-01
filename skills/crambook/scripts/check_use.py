@@ -480,7 +480,9 @@ async def main():
             test(await note() == kept, 'a database that fails once keeps the progress away', f'{name}: {await note()!r}')
             await bare(); await clear(); other = await c.new_page(); await other.goto(BASE + 'icon-180.png')
             await other.evaluate("async () => { const { name } = (await indexedDB.databases())[0]; await new Promise(go => { indexedDB.open(name).onsuccess = e => { const s = e.target.result.transaction('pages', 'readwrite').objectStore('pages'); window.hold = true; (function next() { s.get('x').onsuccess = () => { go(); if (window.hold) next(); else e.target.result.close(); }; })(); }; }); }")
-            await go(p, ''); await opened(); await nap(p, 500); await p.fill('.pad textarea', 'written meanwhile'); await nap(p, 600); await other.evaluate('window.hold = false'); await nap(p, 1500)
+            await go(p, ''); await opened(); await nap(p, 500); await p.fill('.pad textarea', 'written meanwhile'); await nap(p, 600)
+            await other.evaluate(f"(() => {{ const key = {times}.replace('saved-at', 'learned'), t = JSON.parse(localStorage.getItem({times})); t.learned = Date.now() + 1e9; localStorage.setItem({times}, JSON.stringify(t)); localStorage.setItem(key, '{{\"from\":1,\"another\":2,\"tab\":3}}'); window.hold = false; }})()"); await nap(p, 1500)
+            test('another' in (await p.evaluate(SAVED, 'learned') or ''), 'a tab that starts slowly brings an old copy over what another tab has done since', f"{name}: {await p.evaluate(SAVED, 'learned')}")
             test('written meanwhile' in await note() and kept in await note(), 'what comes late from the database and what was written meanwhile are not both there', f'{name}: {await note()!r}'); await c.close()
 
         async def marks(name, engine):

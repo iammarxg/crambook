@@ -34,7 +34,7 @@ function both(key, was, mine, old) {
 }
 /** Brings back what is newer in the database. late: the page is running already. */
 function restore(copies, from, late) {
-  const missing = copies.filter(c => own(c.key) && typeof c.raw === 'string' && c.at > (from[c.key] || 0) && (before.has(c.key) ? before.get(c.key) : raw(c.key)) !== c.raw), now = times(), shown = [];
+  const now = times(), shown = [], missing = copies.filter(c => { const here = before.has(c.key); return own(c.key) && typeof c.raw === 'string' && c.at > ((here ? from : now)[c.key] || 0) && (here ? before.get(c.key) : raw(c.key)) !== c.raw; });          // now: another tab may have gone on since this one started
   for (const c of [...missing, ...missing]) if (!before.has(c.key) && raw(c.key) !== c.raw) try { localStorage.setItem(name + c.key, c.raw); shown.push(c.key); } catch { /* full: again when the others are in place */ }
   for (const c of copies) if (own(c.key) && raw(c.key) === c.raw) now[c.key] = Math.max(c.at, now[c.key] || 0); else if (missing.includes(c) && !before.has(c.key)) lost.add(c.key);
   try { localStorage.setItem(name + TIMES, JSON.stringify(now)); } catch { /* full */ }

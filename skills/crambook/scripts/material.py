@@ -86,7 +86,8 @@ def highlights(lines):
     return f'Words in colour ({names}). They are a hint about what matters, not proof.\n' + '\n'.join(f'{p}: ' + ' / '.join(l) for p, l in out.items()) if out else ''
 
 def printed(lines):
-    """The number that is printed on a slide: a number alone in its first or last line."""
+    """The number that is printed on a slide: a number alone in its first or last line. What the instructor said stands below it and does not count."""
+    lines = [l for l in lines if '[notes]' not in l]
     return next((int(l) for l in (l.strip(f' {BULLET}') for l in lines[:1] + lines[-1:]) if l.isdigit() and int(l) < 2000), None)
 
 def numbers(pages):
@@ -113,7 +114,7 @@ def tidy(pages):
         many = max(4, len(pages) * .8) if i < 4 else limit                                 # near the top it is a title or a section, which may repeat
         counted = {str(x) for x in (p, n) if x is not None} & set(re.findall(r'\d+', l)) and not re.search(r'\b(question|problem|exercise|task|example|topic|chapter|part|q)\b|سؤال|تمرين', l, re.I)
         return exact[l] >= many or bool(counted and often[same(l)] >= many)
-    return [(here, [l for i, l in enumerate(lines) if not drop(l, i, p, n, len(lines) - 1)]) for (n, lines), p, (here, _) in zip(pages, shown, count)]
+    return [(here, [l for i, l in enumerate(lines) if not drop(l, i, p, n, sum('[notes]' not in l for l in lines) - 1)]) for (n, lines), p, (here, _) in zip(pages, shown, count)]
 
 def draft(title, pages, kind):
     """Joins what a PDF tears apart. A first draft: tables and pictures still need a human or an agent."""

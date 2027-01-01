@@ -205,7 +205,7 @@ async def main():
             at = "[...document.querySelectorAll('.confirm .btn')].map(b => b.offsetLeft)"; first = await p.evaluate("() => { document.querySelector('.move .link').click(); return " + at + "; }"); await stand_in.until(p, "document.querySelector('.confirm .btn:not(.ghost):not([aria-disabled])')"); then = await p.evaluate(at); results.append((len(first) == 3 and first == then, 'the file is ready: stay .confirm .btn', f'the buttons were pushed aside: {first} {then}')); text = await p.evaluate("""import('./app/data.js').then(d => JSON.stringify({ is: 'progress of Crambook', course: d.course.id, at: Date.now(), saved: { learned: { [d.ordered[0].id]: Date.now() } }, pads: {}, drawn: {}, chats: [] }))""")
             await check('a file with progress is opened', lambda: p.set_input_files('dialog input[type=file]', files=[{'name': 'x.txt', 'mimeType': 'text/plain', 'buffer': text.encode()}]), ('enter', '.confirm h2'), ('same', 'dialog.box'), ms=900); await check('both are put together', 'dialog .btn:not(.ghost)', ('enter', '.confirm h2'), ('glide', '.confirm'), ('same', 'dialog.box'), ms=1400); await check('the box of the progress closes', 'dialog .btn', ('leave', 'dialog.box'))
         async def slides(p, go, check):
-            topic = await p.goto(BASE) and await p.evaluate("import('./app/data.js').then(d => d.ordered.find(t => d.slidesOf?.get(t.id)?.length > 1)?.id)")
+            topic = await p.goto(BASE) and await p.evaluate("import(document.querySelector('script[type=importmap]') ? 'app/data.js' : './app/data.js').then(d => d.ordered.find(t => d.slidesOf?.get(t.id)?.length > 1)?.id)")
             if not topic: skipped.append('the real slides (this course shows none)'); return
             await go('learn/' + topic); wide = p.viewport_size['width'] > 760
             await check('the slides open', '.deck-btn', ('glide', '.deck'), *([('glide', '.topic')] if wide else [('enter', '#scrim')]), ('stay', '.top')); await p.wait_for_timeout(500)
@@ -213,8 +213,10 @@ async def main():
             await check('closer', '.viewer [aria-label="Zoom in"]', ('glide', '.viewer-page:nth-child(2) .slide-pic'), ('stay', '.viewer-foot')); await check('and back', '.viewer .pad-level', ('glide', '.viewer-page:nth-child(2) .slide-pic'))
             await check('the next slide, large', '.viewer [aria-label="Previous slide"]', ('glide', '.viewer-page:nth-child(1)'), ('same', '.viewer-foot'), ms=900)
             await check('the large slide goes back', '.viewer [aria-label="Close"]', ('leave', 'dialog.viewer'), ('glide', '.viewer-page:nth-child(1) .slide-pic')); await p.wait_for_timeout(300)
+            if wide and await p.evaluate("document.documentElement.dataset.ai") == 'on' and not await p.locator('.key-form').count():
+                await check('from the slides to Ask AI', lambda: p.evaluate("document.querySelector('.ask-btn').click()"), ('glide', '.ai'), ('glide', '.topic'), ('stay', '.top')); await p.wait_for_timeout(400); await p.keyboard.press('Escape'); await p.wait_for_timeout(500); await p.evaluate("document.querySelector('.deck-btn').click()"); await p.wait_for_timeout(600)
             await check('the slides close', '.deck [aria-label="Close the slides"]', ('glide', '.deck'), *([('glide', '.topic')] if wide else []), ('stay', '.top')); await p.wait_for_timeout(400)
-            none = await p.evaluate("import('./app/data.js').then(d => d.ordered.find(t => !d.slidesOf.has(t.id))?.id)")
+            none = await p.evaluate("import(document.querySelector('script[type=importmap]') ? 'app/data.js' : './app/data.js').then(d => d.ordered.find(t => !d.slidesOf.has(t.id))?.id)")
             if none: await check('the tab goes at a topic without slides', lambda: p.evaluate("t => { location.hash = '#/learn/' + t; }", none), ('glide', '.deck-btn'))
         async def ai(p, go, check):
             await go('learn')

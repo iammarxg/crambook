@@ -5,7 +5,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { hide } from './keys.mjs';
-import { put } from './shown.mjs';
+import { complete, put } from './shown.mjs';
 import { pathToFileURL } from 'node:url';
 
 const MARK = '<!-- crambook checks -->', NAMES = { rules: 'Looks like the rest (AGENTS.md)', test: 'Tests', use: 'Used like a hurried student', phone: 'Phones', desk: 'Writing on a real paper', scroll: 'Scroll bars', motion: 'Movement' };
@@ -32,7 +32,7 @@ export function answer({ jobs, found = [], said = {}, changes = [], shown = [], 
   const visible = body.replace(/<!--[\s\S]*?(?:-->|$)/g, '');
   const sentence = visible.replace(/^[ \t]*\*\*Kind:\*\*.*$/gm, '').match(/## What is new[^\n]*\n([\s\S]*?)(\n## |$)/)?.[1]?.trim();
   if (!sentence) ask.push('Write one plain sentence under “What is new” in the description, as a student would say it. It goes into the list of changes.');
-  if (changes.length && !shown.length && !/!\[|<img|user-attachments/i.test(visible)) ask.push('The look has changed. Add a picture of it on a computer and one on a phone to the description.');
+  if (changes.length && !complete(changes, shown) && !/!\[|<img|user-attachments/i.test(visible)) ask.push('The look has changed. Add a picture of it on a computer and one on a phone to the description.');
   const open = [...failed, ...(broken ? ['run'] : []), ...(ask.length ? ['description'] : [])], out = [MARK, `<!-- open: ${open.join(',')} -->`];
   out.push(!open.length ? '**Everything passes.** Thank you! Somebody looks at it next. If they ask for something, it is about the idea or the wording, the checks are done.' : `Thank you for this. **${count(open.length, 'point')} to fix** before somebody looks at it${before === null ? '' : ', then push again and I check again'}.`);
   out.push('', '| | |', '|---|---|', ...Object.entries(NAMES).filter(([n]) => jobs[n] && jobs[n] !== 'skipped').map(([n, name]) => `| ${name} | ${failed.includes(n) ? '**to fix**' : jobs[n] === 'success' ? 'passed' : 'not finished'} |`));

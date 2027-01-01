@@ -16,7 +16,7 @@ Making a study site for a course is something else: that is in [skills/crambook/
 | `tools/` | tools for this repository only | yes |
 | `demo/`, `site/public/`, `engine.json`, `version.json` | made by `npm run build` | **never** |
 
-No packages, no framework, no build step for the browser: plain JavaScript modules, one CSS file, Node.js 20.12 or newer, Python only for reading files and driving browsers.
+No packages, no framework, no build step for the browser: plain JavaScript modules, one CSS file, Node.js 20.12 or newer for a site and 22 for the tools of this repository, Python only for reading files and driving browsers.
 
 ## The five rules that matter most
 

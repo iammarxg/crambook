@@ -35,10 +35,10 @@ async function more() {
   while (left.length && row < 3 && Date.now() < until) { const some = left.splice(0, 3), got = (await Promise.all(some.map(f => get(cache, f, 15_000).then(() => 1, () => 0)))).reduce((a, b) => a + b); missed += some.length - got; row = got ? 0 : row + 1; }
   return left.length + missed;
 }
-/** move: nobody needs the old version any more. Then each slide is taken out there before it is put in here, so a full storage has room for it. */
+/** move: nobody needs the old version any more. Then each slide goes there as soon as it is written here, and not before, so none is lost and a full storage only needs room for one. */
 async function takeOver(move) {
   const cache = await caches.open(CACHE), there = new Set((await cache.keys()).map(r => r.url.slice(scope.length)));
-  for (const n of (await caches.keys()).filter(n => n.startsWith(NAME) && n !== CACHE)) { const old = await caches.open(n); for (const f of Object.keys(SLIDES)) { if (there.has(f)) continue; const r = await old.match(scope + f); if (!r || !await right(r.clone(), f)) continue; const again = r.clone(); if (move) await old.delete(scope + f); try { await cache.put(scope + f, r); there.add(f); } catch (e) { if (move) await old.put(scope + f, again); throw e; } } }
+  for (const n of (await caches.keys()).filter(n => n.startsWith(NAME) && n !== CACHE)) { const old = await caches.open(n); for (const f of Object.keys(SLIDES)) { if (there.has(f)) continue; const r = await old.match(scope + f); if (!r || !await right(r.clone(), f)) continue; await cache.put(scope + f, r); there.add(f); if (move) await old.delete(scope + f); } }
 }
 /** The newest version that is complete here: this one, or one that still waits for an older tab to be closed. Nothing, when a browser cleared its storage. */
 async function newest() {

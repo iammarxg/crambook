@@ -11,7 +11,7 @@ from PIL import Image, ImageChops, ImageDraw
 from playwright.async_api import async_playwright
 
 ROOT = Path(__file__).resolve().parent.parent; BASE, OUT = sys.argv[1], Path(sys.argv[2]).resolve(); OUT.mkdir(parents=True, exist_ok=True)
-PAGES = [('home', ''), ('topic', 'learn/paging'), ('topic with a table', 'learn/criteria'), ('questions', 'practice'), ('calculations', 'practice/drills'), ('flashcards', 'practice/cards'), ('papers', 'papers'), ('real paper', 'papers/originals/sample-final'), ('cram sheet', 'sheet'), ('comparisons', 'sheet/comparisons')]
+PAGES = [('home', ''), ('topic', 'learn/paging'), ('topic with a table', 'learn/criteria'), ('topic with its slide', 'learn/fcfs/lecture-2/02'), ('questions', 'practice'), ('calculations', 'practice/drills'), ('flashcards', 'practice/cards'), ('papers', 'papers'), ('real paper', 'papers/originals/sample-final'), ('cram sheet', 'sheet'), ('comparisons', 'sheet/comparisons')]
 LAYOUTS = [('computer, light', 1280, 800, False), ('computer, dark', 1280, 800, True), ('phone, light', 390, 844, False), ('phone, dark', 390, 844, True)]
 # the same questions and numbers each time, and no clock
 SAME = "(() => { let s = 7; Math.random = () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; const now = 1750000000000; Date.now = () => now; })()"

@@ -62,7 +62,7 @@ After the build, everything students need is in `public/`. **Upload only that fo
 
 ## One HTML file
 
-The build writes `dist/<course>.html`, about one megabyte, and more with the pages of real papers. Send it by e-mail, chat or USB stick. It opens in a browser, also without internet (the AI needs internet).
+The build writes `dist/<course>.html`, about one megabyte, and more with the pages of real papers and the real slides: 200 slides make it about 10 MB larger. Send it by e-mail, chat or USB stick. It opens in a browser, also without internet (the AI needs internet).
 
 - On an iPhone, a file from a chat may open in a preview where buttons don't work. Then put the file on any website host and send the link.
 - Progress is saved in the browser for that file, so a new version may start from zero if it is opened from another place.

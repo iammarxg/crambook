@@ -81,6 +81,8 @@ Three curves: `--ease: cubic-bezier(.2,.7,.2,1)` for everything that moves, `--f
 | Dark mode | the whole page fades at once .24s while the sun turns into the moon .35s |
 | Zoom on a real paper | follows the fingers; a button or a double tap takes .26s. The spot under the fingers never moves |
 | Answers beside a paper | slide in .28s, and the paper makes room |
+| The real slides of a topic | their panel comes in from the right while the text makes room, .28s, like the notes. On a phone it lies over the page. A slide flies to its place when it gets large |
+| A slide that gets as large as the screen | grows out of its place, .28s, and goes back into it, .22s |
 | Progress on the home page | grows from the left .7s |
 | Pointer over the rows of a list (dropdown, menu, topic list, search, home page) | one light for the whole list glides to the row, .24s, and turns back when the pointer does. The words brighten in .2s, `--follow` |
 | Hover elsewhere | colours only, .15s. Nothing lifts, grows or glows |
@@ -140,7 +142,7 @@ A real paper to write on (`desk.js`, with the drawing itself in `ink.js`). It co
 
 ## The notes
 
-A panel beside the page to type and draw on while reading (`notepad.js`; the place it slides into, shared with Ask AI, is `side.js`: only one of the two is open). Each topic has its own note, all other pages share one (“General notes”).
+A panel beside the page to type and draw on while reading (`notepad.js`; the place it slides into, shared with Ask AI and the slides, is `side.js`: only one of them is open, and the line that is being read stays where it is). Each topic has its own note, all other pages share one (“General notes”).
 
 - **Its button is a tab at the right edge**, where the panel comes from: 22px with only the pen, 35px with the word from 80em on, where there is room beside the page. What can be pressed is 36px wide. A dot says that this page has a note. It never lies on text.
 - **The page makes room** from 47.5em on, earlier than for Ask AI, because notes are written while reading. Below that the panel covers the page, which is `inert` then. Its left edge can be dragged, also with the arrow keys.
@@ -148,6 +150,17 @@ A panel beside the page to type and draw on while reading (`notepad.js`; the pla
 - The four pen colours are variables of their own, so a note written in light mode can be read in dark mode.
 - **Text is saved in `localStorage`, drawings in the database** (`kept.js`): one page of handwriting can be 300 KB. Every line has a name, and only lines that came or went are written, so two tabs don't undo each other.
 - The cursor stays in sight above the keyboard and at every zoom (`follow()`).
+
+## The real slides
+
+Only when the person who made the site allowed them (`slides.js` in the course). `slides.js` in `app/` shows them, `viewer.js` makes one as large as the screen.
+
+- **For a short look, like the notes:** a tab at the edge, under the one of the notes, is always in reach, however far the student has scrolled. It is only there on a topic that has slides. The source line under the title (“Lecture 2, slides 1–3”) is a button for it, too. Nothing is loaded before it is pressed.
+- **Only as long as somebody looks:** the X, Esc, the page beside it on a small screen, or Back on Android put it away, and it is closed again at the next topic and after a reload.
+- **All slides of the topic, one below the other**, each with its name, so one look is enough. A press makes one as large as the screen. There: a swipe or the arrows for the next one, two fingers, a double tap, Ctrl and the wheel, `+`, `-` and `0`.
+- The slide keeps its own colours, also in dark mode: it is paper.
+- Its words (`words`) are its description for a screen reader. They also stand there, as text, as long as the picture can't be loaded, and the search finds them: a word that is only on a slide leads to that slide (`#/learn/topic/lecture-2/03`).
+- On paper the slides are printed after the text, two in a row, when the panel is open.
 
 ## The filter
 
@@ -157,7 +170,7 @@ A practice set that was begun stays as it is.
 ## Without internet
 
 `build.mjs` writes `public/sw.js` (from `app/sw.js`), the manifest and the icons (`icon.mjs`), and `app/offline.js` starts it. Each build has a number from the content of all files. **A page is never put together from two versions:** it asks the internet first, takes every file from the device when the number is the same, and every file from the internet when it isn't.
-Anything new that the page loads later must be in `public/app/` or `public/course/`, or it is missing without internet. Nothing may be kept that a student wrote or an AI answered. It says so in one quiet line at the end of the home page, and nothing ever asks to be installed.
+Anything new that the page loads later must be in `public/app/` or `public/course/`, or it is missing without internet. The real slides come last, a few at a time while the page is seen (`more()` in `sw.js`), and only after a student has opened one: a course can have 15 MB of them. A new version takes over those that are still the same. Nothing may be kept that a student wrote or an AI answered. It says so in one quiet line at the end of the home page, and nothing ever asks to be installed.
 
 ## Words on buttons
 

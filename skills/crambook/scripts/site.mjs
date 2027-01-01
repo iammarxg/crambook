@@ -66,7 +66,7 @@ if (action === 'new') {
   await cp(path.join(template, 'public/app'), path.join(to, 'public/app'), { recursive: true });
   await cp(path.join(template, 'tests'), path.join(to, 'tests'), { recursive: true });
   if (!existsSync(path.join(to, 'public/course/originals.js'))) await cp(path.join(template, 'public/course/originals.js'), path.join(to, 'public/course/originals.js'));       // new in version 5
-  for (const f of ['lists.js', 'comparisons.js']) if (!existsSync(path.join(to, 'public/course', f))) await cp(path.join(template, 'public/course', f), path.join(to, 'public/course', f));       // new in versions 8 and 9
+  for (const f of ['lists.js', 'comparisons.js', 'slides.js']) if (!existsSync(path.join(to, 'public/course', f))) await cp(path.join(template, 'public/course', f), path.join(to, 'public/course', f));       // new in versions 8, 9 and 11
   for (const f of await readdir(path.join(template, 'worker'))) if (!OWN.includes('worker/' + f) || !existsSync(path.join(to, 'worker', f))) await cp(path.join(template, 'worker', f), path.join(to, 'worker', f));
   // a site from before settings.json: it was on Cloudflare with one shared key, and its AI was set in wrangler.jsonc
   if (!existsSync(path.join(to, 'settings.json'))) {
@@ -76,6 +76,7 @@ if (action === 'new') {
   }
   for (const f of [...(await readdir(template)).filter(f => f.endsWith('.mjs')), 'Dockerfile', '.dockerignore', 'engine.json', 'public/index.html', '.gitignore', '.env.example', 'DEPLOY.md']) await cp(path.join(template, f), path.join(to, f));
   if (!existsSync(path.join(to, 'public/_headers'))) await cp(path.join(template, 'public/_headers'), path.join(to, 'public/_headers'));          // the site's owner may have changed it
+  else { const at = path.join(to, 'public/_headers'), was = await readFile(at, 'utf8'); if (!was.includes('/course/slides/')) await writeFile(at, was.replace(/\s*$/, '\n/course/slides/*\n  X-Robots-Tag: noindex\n')); }          // new in version 11
   const pkg = path.join(to, 'package.json'), own = JSON.parse(await readFile(pkg, 'utf8')); own.scripts = { ...own.scripts, ...JSON.parse(await readFile(path.join(template, 'package.json'), 'utf8')).scripts }; await writeFile(pkg, JSON.stringify(own, null, 2) + '\n');
   console.log(`Updated the engine in ${to}. Run: node build.mjs`);
 }

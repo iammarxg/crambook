@@ -12,12 +12,14 @@ does not document the rules; these were measured on real iPhones up to iOS 27.2:
 - **`html` and `body` both have a background colour.** Without one the area turns white, in dark mode too.
 - **Bars that belong to an edge touch it, are full width and are solid**: `.top` and `.tabbar` on phones. Safari then carries
   their colour on behind the clock and the pill, so it looks like one surface. A see-through bar gets a blurred strip.
+- **A panel that covers the page has a head in the colour of the page** (`--bg`), or there is a strip of another colour behind the clock.
 - **Something closed is `display: none`**, not only faded or moved away. iOS 27 keeps the colour of a dark backdrop that
   faded out. To still animate it, use `transition: ..., display .25s allow-discrete` with `@starting-style`, like `.scrim`.
 - **Labels stay clear of the pill** with `var(--low)`: the safe area and a little more. Never move the tab bar up by a measured
   gap: the numbers are wrong while the page bounces, and the bar gets stuck half way up the screen.
 - **Ask AI is always at the bottom right**: a floating button on a computer, the last button of the tab bar on a phone.
 - The height of the tab bar is `var(--tabs)`. Anything that sits above it uses that, and pop-ups use `floor()`.
+- **A panel beside the page can always scroll, if only by one pixel** (`.deck-list::before`). Safari ignores `overscroll-behavior` where nothing can scroll, and a swipe in the panel then moves the page behind it. Only an iPad shows that.
 - Heights use `svh` or `dvh`, never `vh`: on an iPhone `100vh` is taller than what can be seen.
 
 ## The keyboard

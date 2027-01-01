@@ -28,7 +28,9 @@ export async function pack(root, page) {
   const map = `{"imports":{${[...modules].map(([name, code]) => `${JSON.stringify(name)}:"${data('text/javascript;charset=utf-8', code)}"`).join(',')}}}`, start = "import 'app/start.js';";
   const html = page.replace(/<link rel="(?:module)?preload"[^>]*>\n?/g, '').replace(/<link rel="stylesheet"[^>]*>/, () => `<style>${css}</style>`)
     .replace(/<script type="module" src="app\/start\.js"><\/script>/, () => `<script type="importmap">${map}</script>\n<script type="module">${start}</script>`);
+  // the slides stand at the end, each once, and only become a picture when a topic shows them: in the code they would be a third larger again
+  const { default: decks } = await import(pathToFileURL(path.join(base, 'course/slides.js'))), slides = []; for (const d of decks) for (const s of d.slides) slides.push(`<script type="text/plain" id="slide:${s.file}">${(await readFile(path.join(base, 'course/slides', s.file))).toString('base64')}</script>\n`);
   const left = html.replace(/base64,[A-Za-z0-9+/=]+/g, '').match(/(?:src|href)="(?!data:|https?:|#)[^"]+"/);
   if (left) throw new Error(`The single file still needs another file: ${left[0]}`);
-  return html;
+  return slides.length ? html.replace('</body>', () => slides.join('') + '</body>') : html;
 }

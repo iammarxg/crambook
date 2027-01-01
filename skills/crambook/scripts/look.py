@@ -52,11 +52,14 @@ async def main():
         pages = [('home', ''), ('topic', best), ('questions', 'practice'), ('calculations', 'practice/drills'), ('flashcards', 'practice/cards'), ('papers', 'papers'), ('cram sheet', 'sheet'), ('list questions', 'sheet/lists'), ('comparisons', 'sheet/comparisons')]
         real = await plain.evaluate("async () => ((await import(new URL('originals.js', location.href)).catch(() => ({}))).default || []).map(o => 'papers/originals/' + o.id)")
         if real: pages[6:6] = [('real papers', 'papers/originals'), ('the desk', real[0])]
+        shown = await plain.evaluate("async () => ((await import(new URL('slides.js', location.href)).catch(() => ({}))).default || []).flatMap(d => d.slides.map(s => `learn/${s.topics[0]}/${s.file.replace(/\\.\\w+$/, '')}`))[0]")
+        if shown: pages[2:2] = [('topic with its slide', shown)]
         async def mains(width, height, dark, kind):
             p = await page_for(width, height, dark)
             for name, route in pages:
                 await visit(p, route, f'{name}, {kind}')
                 if name in ('real papers', 'the desk'): await stand_in.until(p, "[...document.querySelectorAll('.cover-page img, .leaf img')].slice(0, 1).every(i => i.complete)"); await p.wait_for_timeout(200)
+                if name == 'topic with its slide': await stand_in.until(p, "document.querySelector('.slide:not([aria-hidden]) img')?.complete")
                 main_shots[(kind, name)] = await p.screenshot(type='jpeg', quality=82)
                 if name == 'topic' and width > 700: await p.mouse.wheel(0, 700); await p.wait_for_timeout(200); main_shots[(kind, 'topic, lower')] = await p.screenshot(type='jpeg', quality=82)
             await p.context.close()

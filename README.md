@@ -52,6 +52,7 @@ The build refuses a shared key on a file host or in a single file, because visit
 
 - **Topics** in order, each with its past-paper marks, a short explanation, an example and a memory trick
 - **Past papers**, with a clock or with the answers beside each question
+- **The real slides of each topic**, if you allow it: a tab at the edge brings them for a short look, like the notes, and a press makes one as large as the screen
 - **The real pages to write on**, with an Apple Pencil, S Pen, finger, mouse or keyboard. The answers open beside the page, and you can save it as a PDF
 - **Calculations** with new numbers each time, every step, and what to work out first when the question hides a step
 - **Practice**: seven kinds of questions, flashcards, and a list of your mistakes, for any mix of topics, papers and kinds
@@ -60,7 +61,7 @@ The build refuses a shared key on a file host or in a single file, because visit
 - **Only what was named**: when the instructor told you what the exam covers, one dropdown shows only that, on the whole site
 - **Notes** beside every topic, to type or draw on, with a pen, a finger or the mouse
 - **AI helper**, if you want one, that knows the course material. Works with DeepSeek, OpenAI, Claude, Gemini, OpenRouter and 16 more services, with the model you choose
-- **Works without internet**, and can be put on the home screen like an app. Only the AI helper needs a connection
+- **Works without internet**, and can be put on the home screen like an app. Only the AI helper needs a connection, and the real slides until you have opened them once
 - Light and dark, made for phones, no tracking. Progress stays in the browser, also when a phone closes it to save memory, and an exam with a running clock goes on
 
 Yellow has one meaning everywhere: this was asked on a past paper.

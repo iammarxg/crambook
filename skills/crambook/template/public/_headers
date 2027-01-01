@@ -3,6 +3,8 @@
 /
   ! Cache-Control
   Cache-Control: public, max-age=0, must-revalidate, no-transform
-# The pages of real past papers are for students with the link, not for search engines
+# The pages of real past papers and the real slides are for students with the link, not for search engines
 /course/papers/*
+  X-Robots-Tag: noindex
+/course/slides/*
   X-Robots-Tag: noindex

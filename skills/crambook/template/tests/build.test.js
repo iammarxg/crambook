@@ -7,6 +7,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { slidesIn } from '../slides.mjs';
+
 const here = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const topic = (id, more) => ({ id, ch: 'c', level: 'extra', title: id, sum: 'One.', body: '<p>Two.</p>', keys: ['Three'], hook: 'Four.', src: 'Slide 1', ...more });
 const calc = (id, part, more) => ({ id, type: 'calc', topic: 'fine', q: 'How much?', parts: [{ label: 'x', ...part }], steps: '<ol class="steps"><li>It is <b>so</b></li></ol>', ...more });
@@ -14,11 +16,12 @@ const fill = (id, text, more) => ({ id, type: 'fill', topic: 'fine', q: 'Complet
 const mcq = (id, options, more) => ({ id, type: 'mcq', topic: 'fine', q: 'Which?', options, answer: 0, why: 'So.', ...more });
 const COURSE = { id: 'x', code: 'X-1', short: '1', name: 'X', exam: 'Final', similarity: 'none', chapters: [{ id: 'c', title: 'C', blurb: 'One.' }], papers: [], ask: [] };
 
-async function build(t, { course = COURSE, topics = [topic('fine')], questions = [], exams = [], drills = '[]', originals = [], lists = [], comparisons = [], pictures = {}, settings = { host: 'static', ai: 'off' } }) {
+async function build(t, { course = COURSE, topics = [topic('fine')], questions = [], exams = [], drills = '[]', originals = [], lists = [], comparisons = [], slides = [], pictures = {}, shots = {}, settings = { host: 'static', ai: 'off' } }) {
   const to = await mkdtemp(path.join(tmpdir(), 'study-')); t.after(() => rm(to, { recursive: true, force: true }));
   await cp(here, to, { recursive: true, filter: f => !/(^|[\\/])(node_modules|\.wrangler|\.git|dist|\.env|\.dev\.vars)$/.test(path.relative(here, f)) });
-  for (const [f, v] of Object.entries({ course, topics, questions, exams, originals, lists, comparisons })) await writeFile(path.join(to, `public/course/${f}.js`), `export default ${JSON.stringify(v)};`);
+  for (const [f, v] of Object.entries({ course, topics, questions, exams, originals, lists, comparisons, slides })) await writeFile(path.join(to, `public/course/${f}.js`), `export default ${JSON.stringify(v)};`);
   await writeFile(path.join(to, 'public/course/drills.js'), `export default ${drills};`); await writeFile(path.join(to, 'settings.json'), JSON.stringify(settings)); await mkdir(path.join(to, 'public/course/papers'), { recursive: true }); for (const [f, b] of Object.entries(pictures)) await writeFile(path.join(to, 'public/course/papers', f), b);
+  await rm(path.join(to, 'public/course/slides'), { recursive: true, force: true }); await mkdir(path.join(to, 'public/course/slides/ch-2'), { recursive: true }); for (const [f, b] of Object.entries(shots)) await writeFile(path.join(to, 'public/course/slides', f), b);
   const r = spawnSync(process.execPath, ['build.mjs'], { cwd: to, encoding: 'utf8' }); return { ok: r.status === 0, said: r.stdout + r.stderr, read: (f, how = 'utf8') => readFile(path.join(to, f), how) };
 }
 
@@ -63,6 +66,22 @@ test('the pages of a real paper are there, have the right size and hold nothing 
   const r = await build(t, { questions, pictures, originals: one([page('a.png', [100, 140]), page('b.png', [100, 141], ['nobody']), page('c.png', [1, 1]), page('gone.webp', [1, 1])], { paper: 'x', note: '…' }) }); assert.equal(r.ok, false);
   for (const [where, what] of [['original real, page 1', 'size must be \\[100, 141\\]'], ['original real, page 2', 'unknown question "nobody"'], ['original real, page 2', 'data about the camera'], ['original real, page 3', 'not a WebP'], ['original real, page 4', 'there is no public/course/papers/gone.webp'], ['original real', 'unknown paper'], ['original real', 'note is still empty']]) assert.match(r.said, new RegExp(`ERROR  ${where}[^\\n]*(${what})`), what);
   const ok = await build(t, { questions, pictures, originals: one([page('a.png', [100, 141], ['q', ['q', 'Q2']])]) }); assert.ok(ok.ok, ok.said); assert.match(ok.said, /1 real paper with 1 page/);
+});
+test('the slides beside a topic are there, belong to it, and no other slide is on the site', async t => {
+  const png = (w, h) => { const b = Buffer.alloc(33); b.writeUInt32BE(0x89504e47, 0); b.write('IHDR', 12, 'latin1'); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); return b; }, one = (n, more) => ({ n, file: `ch-2/0${n}.png`, size: [160, 90], topics: ['fine'], words: 'Hubs', ...more });
+  const topics = [topic('fine', { src: 'Ch 2, slides 4–5; Final A Q3' })], deck = (...slides) => [{ id: 'ch-2', title: 'Ch 2', slides }];
+  const r = await build(t, { topics, slides: deck(one(4, { size: [160, 100] }), one(5, { topics: ['gone'] }), one(6), one(7, { topics: [] }), one(7)), shots: { 'ch-2/04.png': png(160, 90), 'ch-2/05.png': png(160, 90), 'ch-2/07.png': png(160, 90), 'ch-2/08.png': png(160, 90), 'ch-2/private': 'words' } }); assert.equal(r.ok, false);
+  for (const [where, what] of [['slides.js, Ch 2, slide 4', 'size must be \\[160, 90\\]'], ['slides.js, Ch 2, slide 5', 'unknown topic "gone"'], ['slides.js, Ch 2, slide 6', 'there is no public/course/slides/ch-2/06.png'], ['slides.js, Ch 2, slide 7', 'belongs to no topic'], ['slides.js, Ch 2, slide 7', 'is there twice'], ['public/course/slides/ch-2/08.png', 'everybody with the link could open it'], ['public/course/slides/ch-2/private', 'everybody with the link could open it']]) assert.match(r.said, new RegExp(`ERROR  ${where}[^\\n]*(${what})`), what);
+  const shots = { 'ch-2/04.png': png(160, 90), 'ch-2/05.png': png(160, 90) }, ok = await build(t, { topics, slides: deck(one(4), one(5, { words: '' })), shots }); assert.ok(ok.ok, ok.said); assert.match(ok.said, /2 real slides/); assert.match(ok.said, /note   slides.js, Ch 2, slide 5: has no words/); assert.doesNotMatch(ok.said, /its src (names|does not)/);
+  const sw = await ok.read('public/sw.js'); assert.match(sw, /SLIDES = \{"course\/slides\/ch-2\/04.png":"\w+","course\/slides\/ch-2\/05.png":"\w+"\}/); assert.doesNotMatch(sw.match(/FILES = (.*?), LATER/)[1], /slides\/ch-2/);
+  const old = await build(t, { topics: [topic('fine', { src: 'Ch 2, slides 4–6' })], slides: deck(one(4), one(5)), shots }); assert.ok(old.ok, old.said); assert.match(old.said, /topic fine: its src names slides that are not beside it: Ch 2, slide 6/);
+  const more = await build(t, { topics: [topic('fine', { src: 'Ch 2, slide 4' })], slides: deck(one(4), one(5)), shots }); assert.equal(more.ok, false); assert.match(more.said, /ERROR  topic fine: its src does not name Ch 2, slide 5/);
+  const file = await build(t, { topics, slides: deck(one(4), one(5)), shots, settings: { host: 'file', ai: 'off' } }); assert.ok(file.ok, file.said); const page = await file.read('dist/x-1-final.html'); assert.equal(page.split(`id="slide:ch-2/04.png">${shots['ch-2/04.png'].toString('base64')}<`).length, 2);
+});
+test('the slides that a topic names are found in its source line', () => {
+  const said = src => slidesIn(src).map(x => `${x.deck}: ${x.n}`).join(' | ');
+  for (const [src, is] of [['Ch 2, slides 4–5, 19', 'Ch 2: 4,5,19'], ['Ch 7, slide 230; Final A Q1.5, Q1.6; student notes', 'Ch 7: 230'], ['CCNA3 Module 2, slides 42-43; CCNA3 Module 1, slide 13; Final Q29', 'CCNA3 Module 2: 42,43 | CCNA3 Module 1: 13'], ['Module 13, slides 16, 34–35 (not on this final)', 'Module 13: 16,34,35'], ['Lecture 1, slides 2 and 4', 'Lecture 1: 2,4'], ['المحاضرة 2، الشرائح 3–4، 7', 'المحاضرة 2: 3,4,7'], ['Ch 4, 6 and 7; Final A Q3', ''], ['All chapters', ''], ['Ch 1, slide 3; Ch 1, slides 3–4', 'Ch 1: 3,4']]) assert.equal(said(src), is, src);
+  assert.equal(slidesIn('Handout 1, page 3')[0].page, true); assert.deepEqual(slidesIn('Ch 2, slides 5–4, 1–500, 7')[0], { deck: 'Ch 2', page: false, n: [7], wrong: ['5–4', '1–500'] });
 });
 test('list questions are checked, counted and known to the AI', async t => {
   const one = more => ({ topic: 'fine', q: 'List the two kinds of hubs.', items: [['Active', 'has power'], ['Passive', 'has none']], ...more });

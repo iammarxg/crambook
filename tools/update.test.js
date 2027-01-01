@@ -1,7 +1,7 @@
 // scripts/update.mjs against the website that was just built in site/public. Every test updates its own copy of the skill in a temporary folder
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -82,4 +82,9 @@ test('important changes from every missed version come before the ten lines are 
     assert.match(r.text, /What is new:\s+- Important: A new licence.\s+- Addition 0/);
     assert.match(r.text, /and 1 more/); assert.doesNotMatch(r.text, /Old news|Addition 9/);
   } finally { broken = {}; }
+});
+test('a site from before the slides gets what they need, and keeps its own headers', async t => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'site-')); t.after(() => rm(dir, { recursive: true, force: true })); const mine = path.join(dir, 'a'), tool = (...a) => spawnSync(process.execPath, [path.join(source, 'scripts/site.mjs'), ...a], { encoding: 'utf8' });
+  assert.equal(tool('new', mine, '--name', 'a', '--host', 'static', '--ai', 'off').status, 0); const headers = path.join(mine, 'public/_headers'); await writeFile(headers, '/\n  X-Mine: yes\n'); await rm(path.join(mine, 'public/course/slides.js'));
+  for (let i = 0; i < 2; i++) assert.equal(tool('update', mine).status, 0); const now = await readFile(headers, 'utf8'); assert.equal(now, '/\n  X-Mine: yes\n/course/slides/*\n  X-Robots-Tag: noindex\n'); assert.match(await readFile(path.join(mine, 'public/course/slides.js'), 'utf8'), /export default \[\];/);
 });

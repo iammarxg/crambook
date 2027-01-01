@@ -2,7 +2,7 @@
 name: crambook
 description: Build a study-guide website for a university course exam from its slides, handouts and past papers, with an optional AI helper that knows the material. It can go on Cloudflare, any website host or server, or be one HTML file. Use when the user wants a study site, revision site or exam prep site for any course, gives a folder of course material to study from, says "Crambook", or wants to change, update or redeploy a site made this way.
 license: PolyForm-Noncommercial-1.0.0. Free to use, share and change, not to sell.
-compatibility: Any coding agent that can run commands. Needs Node.js 20.12 or newer. Python 3 reads PDF, Word and PowerPoint files. Old .ppt files need PowerPoint on Windows. Made for coding agents such as Claude Code, Codex and Antigravity, not for web chats that cannot run commands.
+compatibility: Any coding agent that can run commands. Needs Node.js 20.12 or newer. Python 3 reads PDF, Word and PowerPoint files. Old .ppt files need PowerPoint on Windows, or LibreOffice. Made for coding agents such as Claude Code, Codex and Antigravity, not for web chats that cannot run commands.
 ---
 
 # Crambook
@@ -49,7 +49,7 @@ follow the steps in order and don't go on until "Done when" is true.
 [ ] 2 Read every file, and every past-paper page as a picture
 [ ] 3 Made plan.md: past-paper questions, topics, equations
 [ ] 4 Created the site. Wrote knowledge/, course.js, then chapter by chapter: topics + questions + drills, then lists.js and comparisons.js
-[ ] 5 Wrote exams.js, build.mjs --strict passes, and solved every paper again. If the user wants it: the real papers to write on (originals.js)
+[ ] 5 Wrote exams.js, build.mjs --strict passes, and solved every paper again. If the user wants it: the real papers to write on (originals.js), the real slides beside the topics (slides.js)
 [ ] 6 check_site.py passes; looked at the pictures
 [ ] 7 Told the user what repeats, what could not be proven, and how to put it online. If it was deployed: check_live.py passes
 ```
@@ -95,7 +95,7 @@ what nobody knows stays off the site, instead of a guess. A question that got no
 | 5 | **What may you use in the exam?** (several) *Is anything given on the paper, such as formulas or tables?* | A calculator · A formula sheet, given or your own · Books or notes · Nothing | Formulas that are given are practised, not memorised: say it in the topic's `hook` and `keys`. No calculator: drills with numbers that work out by hand |
 | 6 | **Where should the site live?** *Do you want a certain address?* | Cloudflare: free for this size, gives a link, needs an account · Another host for files: GitHub Pages, Netlify, Vercel, a university web space · A server of your own, or Render, Railway, Fly · One HTML file to send to friends, no account | `--host cloudflare`, `static`, `server` or `file`. No wish for the address: `<course>-final` |
 | 7 | **Do you want an AI helper on it, who uses the site, and whose key pays?** Say that the provider charges for use, and that everything else works without AI. | No AI · My key, and only I use the site · My key, and my classmates use it too · Each student brings their own key | `--ai off`, `shared`, `shared` or `own`. With `own`, anyone who opens the site can read the texts in `knowledge/` |
-| 8 | **Which extras?** (several) *Which chapters are hardest for you?* | Write on the real pages of the past papers with a pen or a finger (only when they came as PDF, scans or photos; anyone with the link then sees the pages) · The AI also explains in <the language you think they speak> · A second AI checks the facts (only when you can start one, see step 5) · None | “The real papers” in step 5, `explainIn` in `course.js`, two more questions and a drill for the hardest chapters |
+| 8 | **Which extras?** (several) *Which chapters are hardest for you? None of these: type “none”.* | The real slides beside each topic (anyone with the link then sees those slides, so only when they may be shared) · Write on the real pages of the past papers with a pen or a finger (only when they came as PDF, scans or photos; anyone with the link then sees the pages) · The AI also explains in <the language you think they speak> · A second AI checks the facts (only when you can start one, see step 5) | “The real slides” and “The real papers” in step 5, `explainIn` in `course.js`, two more questions and a drill for the hardest chapters |
 
 **Not every pair works.** One shared key needs `cloudflare` or `server`: on a file host or in a single file every visitor could read the key. If they picked
 that pair, explain it in one sentence and ask which of the two they want to change. Don't decide it for them, and don't look for a way around it.
@@ -278,11 +278,23 @@ python <skill>/scripts/papers.py make "<the same>" <site folder> <id> --pages 3,
 - Only papers that were given back or shared by the instructor or the students. An exam that is still used, or was not meant to be shared, stays out: say so to the user.
 - Give each page its `items`, in the order of the page, or students can't open the answers beside it.
 
+**The real slides**, when the user wants them (question 8). Each topic then shows the slides that its `src` names, and no other slide gets on the site. Run it when all topics are written:
+
+```
+python <skill>/scripts/slides.py "<course folder, or the folder with the slides>" <site folder> <scratch>/slides-look
+```
+
+- It reads PDF on every computer. PowerPoint files it draws with PowerPoint on Windows, or with LibreOffice (free) on Windows, a Mac or Linux. **With neither it stops and says so.** Then ask the user for a PDF of those slides: in PowerPoint and Keynote “Export” or “Save as”, PDF; in Google Slides, which needs no program, “File, Download, PDF”. Put it beside the
+  PowerPoint file, with the same name, and run the script again. A slide that can't be made into a picture stays out: then its topic shows the others, or none. Never draw one yourself.
+- It can't tell which file a name in `src` means: it prints the `--deck` to add, such as `--deck "Lecture 2=02 Scheduling.pdf"`, or `--deck "Lecture 3=-"` when there is no file for it. Those topics then show no slides. It can't find a number: the `src` is wrong, so look at the slide and correct it. Nothing is changed until everything fits.
+- **Open every picture in `slides-look`.** Is each slide about the topic it stands under? Are the letters and signs right? (LibreOffice sometimes puts boxes where a font is missing: ask for the PDF.) Is nobody's name, face or address on it? Cover a footer with `--blank`, the whole line and not only the name: `--blank "0,930,1000,1000"` (that also takes its words out). Then look again: a piece of it may still be there, and take a slide with a person on it out of `src`.
+- Slides of a publisher (“© Pearson”) or of an instructor who doesn't want them online: say so to the user before anything goes online, and let them decide. Without the slides everything else works as before: make the file `export default [];` and delete `public/course/slides/`.
+
 **A second AI checks the facts. Optional:** most users have one AI, and the site is complete without this. Do it when the user chose it (question 8). It is only offered when you can start an AI of another company from here, or the user said that they have one. It finds mistakes that the one who made
 them doesn't see. Give it the slides, `topics*.js`, `questions*.js` and `exams.js`, and this task: "Solve every question yourself first, from the slides, and only then compare. List only what is wrong or not in the slides, each with the slide that proves it. Change nothing." It can be wrong too: look up
 every point on its list in the slides before you change anything, and tell the user what it found.
 
-**Done when** `node build.mjs --strict` passes, both rounds agree on every question, and you have opened every page of every real paper.
+**Done when** `node build.mjs --strict` passes, both rounds agree on every question, and you have opened every page of every real paper, and every picture of the real slides.
 
 ## 6. Check
 
@@ -324,9 +336,9 @@ Last of all: did you or the user repair or invent something in this session that
 
 ## Changing a site later
 
-- **A new past paper or slides:** add to `knowledge/`, `course.papers`, `questions.js`, `exams.js` and, for the real pages, `originals.js`, then repeat steps 5 to 7. Never change `course.id` or
+- **A new past paper or slides:** add to `knowledge/`, `course.papers`, `questions.js`, `exams.js` and, for the real pages, `originals.js`, then repeat steps 5 to 7. Did a `src` change, or are there new topics, and the site shows the real slides? Run `slides.py` again. Never change `course.id` or
   existing ids: saved progress depends on them.
-- **A newer engine:** step 0 updates this skill, not the sites made with it. For a site: `node <skill>/scripts/site.mjs update <folder>`, then steps 6 and 7. What students saved stays. A newer build is often stricter about old texts, such as claims about the exam that nobody can prove: repair each `FIX` line in the content.
+- **A newer engine:** step 0 updates this skill, not the sites made with it. For a site: `node <skill>/scripts/site.mjs update <folder>`, then steps 6 and 7. What students saved stays. A site from before version 11 can show the real slides now: ask once if they want that, and say that anyone with the link then sees them. A newer build is often stricter about old texts, such as claims about the exam that nobody can prove: repair each `FIX` line in the content.
 - **A new control, page or question type:** read [design.md](references/design.md) first and build it from the parts listed there. Change `template/`, not the site, then run
   `site.mjs seal` and `site.mjs update <folder>`, and run every check with the site running (`npm run dev`): `npm test`, then `check_use.py`, `check_desk.py`, `check_phone.py` and `check_scroll.py`, two or three at once, then `check_motion.py` on its own (`playwright install webkit firefox` once). Every question type needs a way to see its answer ("Fill in the answers", "Show the steps", "Show model answer"). It must move like the rest and work with an iPhone's keyboard and pill from the start: [motion.md](references/motion.md), [phones.md](references/phones.md).
 - **Another host, another AI, or AI on, off or with other keys:** change `settings.json` (DEPLOY.md explains it), then repeat steps 6 and 7. A new provider needs a new key. If a model is refused,

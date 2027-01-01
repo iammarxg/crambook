@@ -1,9 +1,10 @@
 // The frame around every page: the bars, the addresses (#/learn/topic), the search, and where a page begins.
 import { h, fill, icon, $, $$, plain, go, number, turn, touch, moved } from './util.js';
-import { course, chapters, topics, ordered, chapterOf, isLearned, marksOf, learnedMarks, totalMarks, narrowed, within, round, LEVELS } from './data.js';
+import { course, chapters, topics, ordered, chapterOf, isLearned, marksOf, learnedMarks, totalMarks, narrowed, within, round, slidesOf, decks, LEVELS } from './data.js';
 import { ai, setupAI, toggleAI, setPage, askPlain, joinLink } from './ai.js';
 import { uncover } from './side.js';
 import { togglePad, turnNote, setNotePlace } from './notepad.js';
+import { toggleSlides, turnSlides } from './slides.js';
 import { toast } from './ui.js';
 import { home } from './home.js';
 import { enter, grow, light, roll, together } from './motion.js';
@@ -34,8 +35,9 @@ $('#top').append(h('div.bar',
   themeBtn));
 // always at the bottom right: floating on a computer, the last button of the tab bar on a phone
 if (ai.mode !== 'off') $('#tabbar').after(h('button.btn.ask-btn', { 'data-ai-toggle': '', 'aria-expanded': 'false', 'aria-controls': 'ai', onclick: toggleAI }, icon('spark', 20), h('span', 'Ask AI')));
-// the notes are a tab at the edge, where their panel comes from. The button is wider than what is seen of it, so a finger hits it
-$('#tabbar').after(h('button.pad-btn', { 'data-notes-toggle': '', 'aria-label': 'Notes', 'aria-expanded': 'false', 'aria-controls': 'pad', title: 'Notes', onclick: togglePad }, h('span.pad-tab', icon('pen', 18), h('span.pad-word', 'Notes'))));
+// the notes are a tab at the edge, where their panel comes from, and so are the slides, on a topic that has some. The button is wider than what is seen of it, so a finger hits it
+$('#tabbar').after(h('div.edge', h('button.pad-btn', { 'data-notes-toggle': '', 'aria-label': 'Notes', 'aria-expanded': 'false', 'aria-controls': 'pad', title: 'Notes', onclick: togglePad }, h('span.pad-tab', icon('pen', 18), h('span.pad-word', 'Notes'))),
+  decks.length ? h('button.deck-btn', { hidden: true, 'data-slides-toggle': '', 'aria-label': 'Slides', 'aria-expanded': 'false', 'aria-controls': 'slides', title: 'The slides of this topic', onclick: toggleSlides }, h('span.pad-tab', icon('slides', 18), h('span.pad-word', 'Slides'))) : null));
 // progress, under the menu on the home page: each chapter is as wide as its past-paper marks and fills up as you learn it
 const count = list => totalMarks ? [learnedMarks(list), list.reduce((sum, t) => sum + marksOf.get(t.id), 0)] : [list.filter(t => isLearned(t.id)).length, list.length];
 const unit = totalMarks ? 'marks' : 'topics', soFarNumber = h('b'), soFarRest = h('span'), soFar = h('span.progress-n', soFarNumber, soFarRest);
@@ -68,7 +70,7 @@ function route(first) {
   if (!first) $$('dialog[open]').forEach(d => d.close());                 // a box that was left open belongs to the page before
   // The same page with something else on it: the page changes itself, so what stays on screen can move. 'top' means it reads from the top again.
   const kept = !first && current?.name === view && current.update?.(parts);
-  if (kept) { document.title = `${current.title}, ${course.code} ${course.exam}`; if (kept === 'top') land(); else if (place !== null) rise(place); place = null; turnNote(); return; }
+  if (kept) { document.title = `${current.title}, ${course.code} ${course.exam}`; if (kept === 'top') land(); else if (place !== null) rise(place); place = null; turnNote(); turnSlides(current); return; }
   if (!first) uncover();                                                   // before the new page is built: a paper switches the rest of the site off itself
   current?.leave?.();
   $$('[data-view]').forEach(a => (a.dataset.view === view ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'))); moveMark();
@@ -77,6 +79,7 @@ function route(first) {
   current = Object.assign(VIEWS[view][1](main, parts) || {}, { name: view }); current.title ||= VIEWS[view][0];
   document.title = `${current.title}, ${course.code} ${course.exam}`; turnNote();
   if (first) { if (place) scrollTo(0, place); place = null; requestAnimationFrame(() => requestAnimationFrame(() => { document.documentElement.dataset.ready = ''; })); } else { land(); enter(main, { y: 8 }); }
+  turnSlides(current);
 }
 function land() { rise(place || 0); place = null; main.focus({ preventScroll: true }); uncover(); }
 /** Goes to a place on the new page and stays there. A phone may still be coasting from the last flick and carry the page on, and on a page that was zoomed with two fingers, scrollTo() moves the page but not the part of it that is seen. So it looks again for a moment, until the student touches something. */
@@ -108,9 +111,11 @@ setPage(() => {
 /* ---------- search ---------- */
 const simple = s => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[‐-–]/g, '-'); let index;          // typed quotes and dashes find the printed ones
 function find(q) {
-  index ||= ordered.map(t => ({ t, title: simple(t.title), terms: simple((t.terms || []).map(x => plain(x[0])).join(' | ')), all: simple(plain(`${t.sum} ${t.keys.join(' ')} ${t.body}`)) }));
+  index ||= ordered.map(t => ({ t, slides: (slidesOf.get(t.id) || []).map(s => ({ s, words: simple(s.words) })), title: simple(t.title), terms: simple((t.terms || []).map(x => plain(x[0])).join(' | ')), all: simple(plain(`${t.sum} ${t.keys.join(' ')} ${t.body}`)) }));
   const words = simple(q).split(/\s+/).filter(Boolean);
-  return index.map(x => ({ t: x.t, score: words.reduce((s, w) => { const v = x.title.startsWith(w) ? 9 : x.title.includes(w) ? 7 : x.terms.includes(w) ? 5 : x.all.includes(w) ? 1 : -99; return s + v; }, 0) })).filter(x => x.score > 0).sort((a, b) => within(b.t.id) - within(a.t.id) || b.score - a.score).slice(0, 7).map(x => x.t);          // what the filter shows comes first, the rest says so
+  const says = (x, w) => x.title.startsWith(w) ? 9 : x.title.includes(w) ? 7 : x.terms.includes(w) ? 5 : x.all.includes(w) ? 1 : 0;
+  // a word that stands only on a real slide of the topic leads to that slide
+  return index.map(x => { const scores = words.map(w => says(x, w)), rest = words.filter((_, i) => !scores[i]), at = rest.length ? x.slides.find(({ words }) => rest.every(w => words.includes(w))) : null; return { t: x.t, slide: at?.s, score: rest.length && !at ? -1 : scores.reduce((a, b) => a + b, rest.length ? .5 : 0) }; }).filter(x => x.score > 0).sort((a, b) => within(b.t.id) - within(a.t.id) || b.score - a.score).slice(0, 7);          // what the filter shows comes first, the rest says so
 }
 function finder() {
   if ($('dialog.finder[open]')) return;
@@ -118,8 +123,8 @@ function finder() {
   const box = h('dialog.box.finder', { 'aria-label': 'Search', onclick: e => { if (e.target === box) box.close(); }, onclose: () => setTimeout(() => box.remove(), 260) }, h('div.finder-top', icon('search'), input), list);
   let at = 0, rows = [];
   const paint = () => {
-    const q = input.value.trim(), must = ordered.filter(t => (narrowed() ? within(t.id) : t.level === 'must')), hits = q ? find(q) : (must.length ? must : ordered).slice(0, 7);
-    rows = hits.map(t => ({ run: () => go('learn/' + t.id), el: turn(h('li', { role: 'option' }, h('span', t.title, h('small', chapterOf(t).title)), h('em', within(t.id) ? LEVELS[t.level] : `Not in “${narrowed().label}”`)), t.title) }));
+    const q = input.value.trim(), must = ordered.filter(t => (narrowed() ? within(t.id) : t.level === 'must')), hits = q ? find(q) : (must.length ? must : ordered).slice(0, 7).map(t => ({ t }));
+    rows = hits.map(({ t, slide }) => ({ run: () => { const to = 'learn/' + t.id + (slide ? '/' + slide.file.replace(/\.\w+$/, '') : ''); location.hash === '#/' + to ? route() : go(to); }, el: turn(h('li', { role: 'option' }, h('span', t.title, h('small', slide ? slide.name : chapterOf(t).title)), h('em', within(t.id) ? LEVELS[t.level] : `Not in “${narrowed().label}”`)), t.title) }));
     if (q && ai.on) rows.push({ run: () => askPlain(q), el: h('li.ask', { role: 'option' }, icon('spark', 18), h('span', 'Ask AI: ', h('bdi', q))) });
     rows.forEach((r, i) => { r.el.id = `found-${i}`; r.el.addEventListener('click', () => pick(i)); for (const type of ['pointerover', 'pointermove']) r.el.addEventListener(type, e => { if (at !== i && moved(e)) mark(i); }); });
     list.replaceChildren(...(rows.length ? rows.map(r => r.el) : [h('li.none', 'Nothing matches. Try another word.')])); mark(0);
@@ -132,7 +137,7 @@ function finder() {
 }
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); finder(); return; }
-  if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea, [role=listbox], dialog, .ai, .pad')) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea, [role=listbox], dialog, .ai, .pad, .deck')) return;
   if (e.key === '/') { e.preventDefault(); finder(); return; }
   current?.key?.(e);
 });

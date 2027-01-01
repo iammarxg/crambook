@@ -4,6 +4,7 @@
 //   grow(box, change)  runs change(), then the box moves smoothly to its new height
 //   glide(els, change) runs change(), then each element slides over from where it was. One that is gone after it fades out there
 //   stretch(el, change) runs change(), then a box that got narrower or wider goes there smoothly, and what is in it moves along
+//   fly(el, place)     el comes out of another place and size, such as a small picture that gets large, or goes back into it
 //   relabel(el, change) runs change(), which gives a button or link other words: it goes to its new width, and the words fade in
 //   roll(el, value)    a number makes room for the next one
 //   show(el, on)       opens or closes something that takes up space
@@ -56,6 +57,15 @@ export function stretch(el, change, ms = 280) {
   if (Math.abs(a.width - b.width) > 2) el.animate([at(a), at(b)], { duration: ms, easing: EASE });
   return result;
 }
+
+/** place: a rectangle on the screen. away: it goes there and stays, because it is about to be taken away. */
+export function fly(el, place, { ms = 280, away = false } = {}) {
+  const now = can(el) && el.getBoundingClientRect(); if (!now || !now.width || !place.width) return;
+  const there = { transformOrigin: '0 0', transform: `translate(${place.left - now.left}px, ${place.top - now.top}px) scale(${place.width / now.width})` }, here = { transformOrigin: '0 0', transform: 'none' };
+  el.animate(away ? [here, there] : [there, here], { duration: ms, easing: EASE, fill: away ? 'forwards' : 'none' });
+}
+/** A picture that has just been loaded. */
+export const appear = el => { if (can(el)) el.animate([{ opacity: 0 }, { opacity: 1 }], 160); };
 
 const shaping = new WeakMap(), rolled = new WeakMap(), rooms = new WeakMap();            // kept here, not on the element: a link has a "shape" of its own
 export function relabel(el, change, ms = 240) {

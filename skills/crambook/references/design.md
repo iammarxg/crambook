@@ -168,6 +168,14 @@ Only when the person who made the site allowed them (`slides.js` in the course).
 Only when the instructor named what the exam covers (`named` in `course.js`). One `select()` beside the search, and its choice holds for every page, after a reload and in other tabs (`filter.js`). It is quiet while it shows everything and has the colour of the pen when it hides something.
 A practice set that was begun stays as it is.
 
+## The progress on another device
+
+One quiet line at the end of the home page opens the box (`move.js`). There is no account and no server: everything a student did goes into one file, which is saved, or sent from a phone.
+
+- In it: topics, answers, mistakes, flashcards, the score of each timed paper, notes with their drawings, the writing on the real papers, AI chats. Not in it: an AI key, rooms shared with friends, settings such as the zoom, and the answers of a timed paper, whether it is still running or was handed in: that one is looked through, or finished, on the device where it was sat.
+- **Both devices are put together** (`united()` in `merge.js`), never overwritten. The same file a second time changes nothing, and a file that goes back makes both devices the same. A drawing always stays around its words (`onepad.js`): it goes along with the line it was drawn on, and a note keeps the width and the size of the letters it was begun with. Where that is too wide for its box, it is shown a little smaller. Two notes that are not the same one, or that can't be put together in that way, stand below each other.
+- A file can come from anybody. `open()` takes out only what belongs there, and no text from it becomes HTML. Anything new that is saved has to be added there, in `gather()` and in `put()`.
+
 ## Without internet
 
 `build.mjs` writes `public/sw.js` (from `app/sw.js`), the manifest and the icons (`icon.mjs`), and `app/offline.js` starts it. Each build has a number from the content of all files. **A page is never put together from two versions:** it asks the internet first, takes every file from the device when the number is the same, and every file from the internet when it isn't.

@@ -10,13 +10,14 @@ export const notes = (() => {
   let none = false; const open = async () => { for (let i = 0; ; i++) try { const now = await once(); none = false; return now; } catch (e) { if (none || i > 1) { none = true; throw e; } await new Promise(done => setTimeout(done, 90 * (i + 1))); } };
   const run = async (mode, work) => { const db = await open(); return new Promise((done, fail) => { const t = db.transaction('pages', mode), r = work(t.objectStore('pages')); t.oncomplete = () => done(r.result); t.onerror = t.onabort = () => fail(t.error); }); };
   // Safari keeps a page that was left for the Back button, as it is. A transaction that is still open in it then blocks the next page for good
-  return { kept: true, readOnly: false, shut() { db?.close(); db = opened = null; },
-    async get(key) { if (this.readOnly && spare.has(key)) return spare.get(key); try { return await run('readonly', s => s.get(key)); } catch { this.kept = false; return spare.get(key); } },
-    /** Reads and writes in one go, so that nothing another tab wrote in between is lost. */
+  // owed: what a file of another device brought for a paper when there was no room (move.js). It goes along with the next change of that paper
+  return { kept: true, readOnly: false, owed: new Map(), shut() { db?.close(); db = opened = null; },
+    async get(key) { if ((this.readOnly || unsaved.has(key)) && spare.has(key)) return spare.get(key); try { return await run('readonly', s => s.get(key)); } catch { this.kept = false; return spare.get(key); } },
+    /** Reads and writes in one go, so that nothing another tab wrote in between is lost. work(list, waiting): waiting is what had no room before and is only here. */
     async alter(key, work) {
-      if (!this.readOnly) try { const db = await open(); return await new Promise((done, fail) => { let items = []; const t = db.transaction('pages', 'readwrite'), s = t.objectStore('pages'), r = s.get(key); r.onsuccess = () => { try { items = work(r.result || []); items.length ? s.put(items, key) : s.delete(key); } catch (e) { fail(e); t.abort(); } }; t.oncomplete = () => { spare.set(key, items); unsaved.delete(key); done({ ok: true, items }); }; t.onerror = t.onabort = () => fail(t.error); }); }
+      if (!this.readOnly) try { const db = await open(); return await new Promise((done, fail) => { let items = []; const t = db.transaction('pages', 'readwrite'), s = t.objectStore('pages'), r = s.get(key); r.onsuccess = () => { try { items = work(r.result || [], unsaved.has(key) ? spare.get(key) : null); items.length ? s.put(items, key) : s.delete(key); } catch (e) { fail(e); t.abort(); } }; t.oncomplete = () => { spare.set(key, items); unsaved.delete(key); done({ ok: true, items }); }; t.onerror = t.onabort = () => fail(t.error); }); }
       catch { /* full: what is there can still be read */ }
-      this.kept = false; const items = work(spare.get(key) || await this.get(key) || []); spare.set(key, items); unsaved.add(key); return { ok: false, items };
+      this.kept = false; const there = await this.get(key) || [], items = work(there, unsaved.has(key) ? there : null); spare.set(key, items); unsaved.add(key); return { ok: false, items };
     },
     async set(key, items) { spare.set(key, items); if (this.readOnly) return false; try { await run('readwrite', s => (items.length ? s.put(items, key) : s.delete(key))); return true; } catch { this.kept = false; return false; } },
     /** Everything a student drew, for the file of move.js: [[key, list]]. Without the copies, and without the photos of a paper that is being sat. */

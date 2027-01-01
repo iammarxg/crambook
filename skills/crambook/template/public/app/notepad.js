@@ -14,7 +14,8 @@ import { notePages } from './allnotes.js';
 // colours of the theme, so that a drawing stays readable when light changes to dark
 const COLORS = { black: '--ink', blue: '--pen', red: '--bad', green: '--good' };
 // A drawing is saved in units, UNIT pixels each at 100%, so it keeps its size however wide the panel is. ROOM: pixels kept free under the lowest line, so a drawing can go on
-const UNIT = 0.39, THICK = 7, RUB = 26, ROOM = 80;
+export const UNIT = 0.39;
+const THICK = 7, RUB = 26, ROOM = 80;
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3], NARROWEST = 320, USUAL = 420, PAGE = 440;          // PAGE: what stays for the page beside the panel
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -23,8 +24,10 @@ export const setNotePlace = fn => { place = fn; };
 
 let key = null, lines = [], past = [], timer = 0, told = false, loading = false;                       // loading: the drawing is still being read
 let tool = 'type', color = 'black', now = null, penSeen = false;
-// wrap: how wide the text was when the drawing was begun. It stays that wide, so the words stay where the lines were drawn around them
-let wrap = 0, textWide = 0, zoom = clamp(Number(store.get('pad-zoom', 1)) || 1, ZOOMS[0], ZOOMS.at(-1)), wide = Number(store.get('pad-width', 0)) || 0;
+// form: how wide the text was when the drawing was begun, and how large its letters. Both stay, also on another device, so the words stay where the lines were drawn around them
+const FREE = { wrap: 0, size: 0 }, formOf = e => (Number(e.wrap) > 0 ? { wrap: Number(e.wrap), size: Number(e.size) || 0 } : FREE);
+let form = FREE, textWide = 0, zoom = clamp(Number(store.get('pad-zoom', 1)) || 1, ZOOMS[0], ZOOMS.at(-1)), wide = Number(store.get('pad-width', 0)) || 0;
+let shown = zoom;                                                                   // how large the sheet really is: the zoom, and a little smaller where a note with a drawing would be too wide for its box
 
 const area = h('textarea', { 'aria-label': 'Your note', placeholder: 'Type here, or choose the pen and draw', dir: 'auto' });
 const ink = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); ink.setAttribute('class', 'pad-ink'); ink.setAttribute('aria-hidden', 'true');
@@ -32,7 +35,7 @@ const mirror = h('div.pad-mirror', { 'aria-hidden': 'true', dir: 'auto' });     
 const paper = h('div.pad-paper', area, ink, mirror), sizer = h('div.pad-sizer', paper), body = h('div.pad-body', sizer), about = h('p.pad-about.clip');
 
 /* ---------- saved in this browser ----------
-   The words are in localStorage, one entry per note: { text, wrap, drawn: how many lines, at }. The drawing is in the database of kept.js: a page of handwriting takes 300 kB, and fifteen of them would
+   The words are in localStorage, one entry per note: { text, wrap, size, drawn: how many lines, at }. The drawing is in the database of kept.js: a page of handwriting takes 300 kB, and fifteen of them would
    leave no room for the student's progress. The same note may be open in two tabs, so nobody writes a whole note: a line has a name (n), and only what was added or rubbed out here is written. */
 let base = '', sent = new Set(), onWay = [], late = false, closing = false;       // base: the words as they were saved last. sent: the names of the lines that are in the database. onWay: changes that are not there yet
 const failed = ok => { if (!ok && !told && !closing) { told = true; toast('This browser can’t save your notes: its storage for this site is full or switched off. Copy what you wrote before you close the page.'); } };
@@ -54,10 +57,10 @@ const save = () => { clearTimeout(timer); timer = setTimeout(writeText, 250); },
 
 /** Puts a change into the lines that are saved. Doing it twice does no harm. */
 const apply = it => items => { const gone = new Set(it.gone), there = new Set(items.map(l => l.n)); return [...items.filter(l => !gone.has(l.n)), ...it.add.filter(l => !there.has(l.n))]; };
-const store1 = it => notes.alter('note:' + it.key, apply(it)).then(({ ok, items }) => { const was = entry(it.key); put(it.key, { ...was, drawn: items.length, wrap: items.length ? was.wrap || it.wrap : 0 }); mark(); return { ok, items }; });
+const store1 = it => notes.alter('note:' + it.key, apply(it)).then(({ ok, items }) => { const was = entry(it.key); put(it.key, { ...was, drawn: items.length, ...(!items.length ? FREE : was.wrap ? {} : formOf(it)) }); mark(); return { ok, items }; });
 /** Writes what was drawn or rubbed out here, at once: the database can't be written any more when the page closes. */
 function writeInk() {
-  const names = new Set(lines.map(l => l.n)), it = { id: name(), key, wrap, add: lines.filter(l => !sent.has(l.n)).map(l => ({ n: l.n, c: l.c, pts: pack(l.pts) })), gone: [...sent].filter(n => !names.has(n)) };
+  const names = new Set(lines.map(l => l.n)), it = { id: name(), key, ...form, add: lines.filter(l => !sent.has(l.n)).map(l => ({ n: l.n, c: l.c, pts: pack(l.pts) })), gone: [...sent].filter(n => !names.has(n)) };
   if (key === null || (!it.add.length && !it.gone.length)) return;
   sent = names; onWay.push(it); store1(it).then(({ ok, items }) => {
     failed(ok); if (!ok && closing) return; onWay = onWay.filter(x => x !== it); if (it.key !== key) return;
@@ -68,9 +71,10 @@ function writeInk() {
 function adopt(items) {
   if (now) { late = true; return; }                                                 // not in the middle of a line
   const mine = onWay.filter(x => x.key === key), going = new Set(mine.flatMap(x => x.gone)), coming = new Set(mine.flatMap(x => x.add.map(l => l.n))), have = new Map(lines.map(l => [l.n, l])), there = new Set(items.map(l => l.n));
-  const next = [...items.filter(l => !going.has(l.n) && COLORS[l.c] && l.pts?.length >= 3).map(l => have.get(l.n) || line(l.c, unpack(l.pts), l.n)), ...lines.filter(l => !there.has(l.n) && (coming.has(l.n) || !sent.has(l.n)))];
+  const next = [...items.filter(l => !going.has(l.n) && COLORS[l.c] && l.pts?.length >= 3).map(l => { const old = have.get(l.n); return old && String(pack(old.pts)) === String(l.pts) ? old : line(l.c, unpack(l.pts), l.n); }), ...lines.filter(l => !there.has(l.n) && (coming.has(l.n) || !sent.has(l.n)))];
   sent = new Set([...items.map(l => l.n).filter(n => !going.has(n)), ...coming]);
-  if (next.length === lines.length && next.every(l => have.has(l.n))) return; lines = next; wrap = lines.length ? wrap || Number(entry(key).wrap) || 390 : 0; paintLines(); fit();
+  const as = formOf(entry(key));                                                     // a note from another device can have moved the lines (move.js)
+  if (next.length === lines.length && next.every(l => have.get(l.n) === l) && (!as.wrap || (as.wrap === form.wrap && as.size === form.size))) return; lines = next; form = !lines.length ? FREE : as.wrap ? as : form.wrap ? form : { wrap: 390, size: 0 }; paintLines(); fit();
 }
 const look = () => { const mine = key; saved.then(() => notes.get('note:' + mine)).then(items => { if (key !== mine) return; loading = false; adopt(items || []); }); };
 
@@ -95,7 +99,7 @@ function line(c, pts, n = name()) {
   return { n, c, pts, el };
 }
 function read() {
-  const was = entry(key); base = was.text; area.value = was.text; lines = []; sent = new Set(); past = []; late = false; wrap = Number(was.wrap) || 0; loading = true; if (unsaved.has(key)) { const mine = unsaved.get(key); base = mine.base; area.value = mine.text; writeText(); }          // written while the storage was full, and another tab may have written since
+  const was = entry(key); base = was.text; area.value = was.text; lines = []; sent = new Set(); past = []; late = false; form = formOf(was); loading = true; if (unsaved.has(key)) { const mine = unsaved.get(key); base = mine.base; area.value = mine.text; writeText(); }          // written while the storage was full, and another tab may have written since
   paintLines(); fit(); look();
 }
 /** Shows the note of the page the student is on. */
@@ -111,14 +115,14 @@ function paintLines() { ink.replaceChildren(...lines.map(l => l.el)); undoBtn.di
 /** Lays the sheet out in its own pixels, then shows it as large as the zoom says. Zoomed out there is more sheet to see; zooming never moves a word or a line. */
 function fit() {
   const box = getComputedStyle(body), whole = (seen, side, line) => Math.min(seen, Math.floor(parseFloat(box[side]) - 2 * parseFloat(box[line])) || seen);          // clientHeight is rounded up on many phones, and a quarter of a pixel too much brings a scroll bar
-  const see = whole(body.clientWidth, 'width', 'borderLeftWidth'), tall = whole(body.clientHeight, 'height', 'borderTopWidth'), out = Math.min(1, zoom); if (!see) return;
-  const w0 = see / out; textWide = lines.length && wrap ? wrap : w0;
+  const see = whole(body.clientWidth, 'width', 'borderLeftWidth'), tall = whole(body.clientHeight, 'height', 'borderTopWidth'), kept = lines.length && form.wrap; if (!see) return;
+  const needs = kept * Math.min(1, zoom); shown = zoom * (needs > see + 1 ? Math.max(.75, see / needs) : 1); const out = Math.min(1, shown), w0 = see / out; textWide = kept || w0; paper.style.setProperty('--letters', kept && form.size ? form.size + 'px' : '');
   area.style.width = textWide + 'px'; area.style.paddingRight = ''; area.style.height = '0'; const need = area.scrollHeight; area.style.height = '';
   let right = 0, low = 0; for (const l of lines) for (const [x, y] of l.pts) { right = Math.max(right, x * UNIT); low = Math.max(low, y * UNIT); }
   const w = Math.max(w0, textWide, right), t = Math.max(tall / out, need, low ? low + ROOM : 0);
   area.style.width = w + 'px'; area.style.paddingRight = w - textWide + 14 + 'px';          // it covers the whole sheet, and the words still end where they did
-  paper.style.width = w + 'px'; paper.style.height = t + 'px'; paper.style.transform = `scale(${zoom})`;
-  sizer.style.width = Math.floor(w * zoom) + 'px'; sizer.style.height = Math.floor(t * zoom) + 'px';
+  paper.style.width = w + 'px'; paper.style.height = t + 'px'; paper.style.transform = `scale(${shown})`;
+  sizer.style.width = Math.floor(w * shown) + 'px'; sizer.style.height = Math.floor(t * shown) + 'px';
   ink.setAttribute('viewBox', `0 0 ${w / UNIT} ${t / UNIT}`); area.scrollTop = area.scrollLeft = 0;
 }
 let fitting = 0, high = 0; new ResizeObserver(() => { fitting ||= requestAnimationFrame(() => { fitting = 0; fit(); if (body.clientHeight < high) follow(); high = body.clientHeight; }); }).observe(body);          // a frame later: fit() changes the box that is watched. Lower: the keyboard came up over the line that was pressed
@@ -126,7 +130,7 @@ let fitting = 0, high = 0; new ResizeObserver(() => { fitting ||= requestAnimati
 function follow() {
   if (document.activeElement !== area) return;
   const mark = h('span', '|'); mirror.style.width = textWide + 'px'; mirror.textContent = area.value.slice(0, area.selectionEnd); mirror.append(mark);
-  const x = mark.offsetLeft * zoom, y = mark.offsetTop * zoom, line = mark.offsetHeight * zoom; mirror.textContent = '';
+  const x = mark.offsetLeft * shown, y = mark.offsetTop * shown, line = mark.offsetHeight * shown; mirror.textContent = '';
   if (x < body.scrollLeft + 12) body.scrollLeft = x - 24; else if (x > body.scrollLeft + body.clientWidth - 16) body.scrollLeft = x - body.clientWidth + 40;
   if (y < body.scrollTop) body.scrollTop = y - 12; else if (y + line > body.scrollTop + body.clientHeight) body.scrollTop = y + line - body.clientHeight + 12;
 }
@@ -136,9 +140,9 @@ document.addEventListener('selectionchange', () => { if (document.activeElement 
 
 /* ---------- zoom: the buttons, Ctrl and the wheel, two fingers ---------- */
 /** The spot of the sheet under (x, y) of the box stays there. The buttons keep the top corner: a note is read from there. */
-function setZoom(to, x = 0, y = 0, from = { zoom, x: (body.scrollLeft + x) / zoom, y: (body.scrollTop + y) / zoom }) {
+function setZoom(to, x = 0, y = 0, from = { x: (body.scrollLeft + x) / shown, y: (body.scrollTop + y) / shown }) {
   zoom = clamp(Math.round(to * 100) / 100, ZOOMS[0], ZOOMS.at(-1)); fit();
-  body.scrollLeft = from.x * zoom - x; body.scrollTop = from.y * zoom - y; paintZoom(); store.set('pad-zoom', zoom);
+  body.scrollLeft = from.x * shown - x; body.scrollTop = from.y * shown - y; paintZoom(); store.set('pad-zoom', zoom);
 }
 const zoomStep = by => setZoom(by > 0 ? ZOOMS.find(z => z > zoom + 0.01) || ZOOMS.at(-1) : ZOOMS.findLast(z => z < zoom - 0.01) || ZOOMS[0]);
 const within = (x, y) => { const r = body.getBoundingClientRect(); return [x - r.left, y - r.top]; };
@@ -147,7 +151,7 @@ let pinch = null, gesture = 1;                                     // pinch: how
 const two = e => { const [a, b] = e.touches, [x, y] = within((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2); return { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1, x, y }; };
 body.addEventListener('touchstart', e => {
   if (e.touches.length !== 2 || now?.pen) return; e.preventDefault(); finish(false);
-  const t = two(e); pinch = { d: t.d, zoom, x: (body.scrollLeft + t.x) / zoom, y: (body.scrollTop + t.y) / zoom };
+  const t = two(e); pinch = { d: t.d, zoom, x: (body.scrollLeft + t.x) / shown, y: (body.scrollTop + t.y) / shown };
 }, { passive: false });
 body.addEventListener('touchmove', e => { if (!pinch || e.touches.length !== 2) return; e.preventDefault(); const t = two(e); setZoom(pinch.zoom * t.d / pinch.d, t.x, t.y, pinch); }, { passive: false });          // the two also move the sheet
 for (const type of ['touchend', 'touchcancel']) body.addEventListener(type, e => { if (e.touches.length < 2) pinch = null; });
@@ -182,14 +186,14 @@ const remember = step => { past.push(step); if (past.length > 100) past.shift();
 function undo() {
   finish(true); const step = past.pop(); if (!step) return;
   // only what this step did is undone: a line that came from another tab meanwhile stays
-  lines = [...lines.filter(l => !step.drop.includes(l.n)), ...step.back.filter(l => !lines.includes(l))]; wrap = lines.length ? wrap || step.wrap : 0; if (step.text && !area.value) { area.value = step.text; save(); }          // a cleared text comes back, unless something new was typed
+  lines = [...lines.filter(l => !step.drop.includes(l.n)), ...step.back.filter(l => !lines.includes(l))]; form = !lines.length ? FREE : form.wrap ? form : step.form; if (step.text && !area.value) { area.value = step.text; save(); }          // a cleared text comes back, unless something new was typed
   paintLines(); fit(); writeInk(); flush();
 }
 function clear() {
   finish(true); if (loading) return; if (!lines.length && !area.value) return toast('This note is empty.');
-  remember({ back: lines, drop: [], wrap, text: area.value }); lines = []; wrap = 0; area.value = ''; paintLines(); fit(); writeInk(); writeText(); toast('Note cleared. Undo brings it back.');
+  remember({ back: lines, drop: [], form, text: area.value }); lines = []; form = FREE; area.value = ''; paintLines(); fit(); writeInk(); writeText(); toast('Note cleared. Undo brings it back.');
 }
-const spot = e => { const r = ink.getBoundingClientRect(), px = zoom * UNIT; return [(e.clientX - r.left) / px, (e.clientY - r.top) / px, e.pointerType === 'pen' ? Math.max(0.08, Math.min(1, 0.85 * Math.sqrt(e.pressure || 0.05))) : 0.5]; };
+const spot = e => { const r = ink.getBoundingClientRect(), px = shown * UNIT; return [(e.clientX - r.left) / px, (e.clientY - r.top) / px, e.pointerType === 'pen' ? Math.max(0.08, Math.min(1, 0.85 * Math.sqrt(e.pressure || 0.05))) : 0.5]; };
 function erase(to) {
   const left = lines.filter(l => !touches({ pts: l.pts, s: THICK }, now.at, to, RUB)); now.at = to;
   if (left.length !== lines.length) { lines = left; paintLines(); }
@@ -212,8 +216,8 @@ ink.addEventListener('pointermove', e => {
 /** Ends the line or the rubbing that is going on. keep: false throws away a line that is not finished. */
 function finish(keep) {
   const s = now; now = null; if (!s) return;
-  if (s.before) { const back = s.before.filter(l => !lines.includes(l)); if (back.length) remember({ back, drop: [], wrap }); }
-  else if (keep) { if (!lines.length) wrap = textWide; const l = line(color, simplify(smooth(s.raw))); lines = [...lines, l]; remember({ back: [], drop: [l.n], wrap }); }
+  if (s.before) { const back = s.before.filter(l => !lines.includes(l)); if (back.length) remember({ back, drop: [], form }); }
+  else if (keep) { if (!lines.length) form = { wrap: textWide, size: parseFloat(getComputedStyle(area).fontSize) }; const l = line(color, simplify(smooth(s.raw))); lines = [...lines, l]; remember({ back: [], drop: [l.n], form }); }
   paintLines(); fit(); writeInk(); if (late) { late = false; look(); }
 }
 ink.addEventListener('pointerup', e => { if (now?.id === e.pointerId) finish(true); });
@@ -221,6 +225,8 @@ ink.addEventListener('pointercancel', e => { if (now?.id === e.pointerId) finish
 for (const type of ['touchstart', 'touchmove']) ink.addEventListener(type, e => { if (e.cancelable) e.preventDefault(); }, { passive: false });          // iPadOS would turn handwriting into text
 
 /* ---------- all notes in one PDF ---------- */
+/** Waits until everything written here is saved. Gives back the texts that had no room: { key: text }. */
+export async function settled() { finish(true); flush(); await saved; for (let i = 0; onWay.length && i < 40; i++) await new Promise(done => setTimeout(done, 50)); return Object.fromEntries([...unsaved].map(([k, v]) => [k, v.text])); }
 /** Every note there is, the general one first, then as the topics stand in the course. One whose topic is gone from the course comes last. */
 async function everyNote() {
   finish(true); flush(); await saved; const drawings = new Map(await notes.drawn()), start = `${course.id}.pad.`; let here = []; try { here = Object.keys(localStorage).filter(k => k.startsWith(start)).map(k => k.slice(start.length)); } catch { /* private window */ }
@@ -228,7 +234,7 @@ async function everyNote() {
   for (const k of keys) {
     const e = entry(k), text = k === key ? area.value : unsaved.get(k)?.text ?? e.text, late = onWay.filter(x => x.key === k); 
     const drawn = k === key && !loading ? lines : late.reduce((items, it) => apply(it)(items), drawings.get('note:' + k) || []).filter(l => l.pts?.length >= 3).map(l => ({ c: l.c, pts: unpack(l.pts) })); if (!text.trim() && !drawn.length) continue;
-    out.push({ title: k === 'general' ? 'General notes' : topicOf.get(k.slice(6))?.title || 'A topic that is not on the site any more', text, wrap: k === key ? wrap : Number(e.wrap) || 0, lines: drawn });
+    out.push({ title: k === 'general' ? 'General notes' : topicOf.get(k.slice(6))?.title || 'A topic that is not on the site any more', text, ...(k === key ? form : formOf(e)), lines: drawn });
   }
   return out;
 }

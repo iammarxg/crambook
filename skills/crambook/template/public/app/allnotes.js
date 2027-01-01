@@ -9,13 +9,13 @@ import { bytes } from './offerpdf.js';
 const W = 794, H = 1123, SIDE = 60, TOP = 56, END = H - 64, SMALL = .88, SHARP = 2, NARROW = 380, PAD = 14;                    // PAD: the room around the words on the sheet
 const INK = { black: '#1c2130', blue: '#4338ca', red: '#b0342a', green: '#0f7450' }, MUTED = '#5b6270';          // the light colours, also from the dark mode
 
-/** notes: [{ title, text, wrap, lines: [{ c, pts }] }]. unit: pixels for one unit of a drawing, thick: how thick a line is. Returns what comes on each page. */
+/** notes: [{ title, text, wrap, size, lines: [{ c, pts }] }]. unit: pixels for one unit of a drawing, thick: how thick a line is. Returns what comes on each page. */
 function layOut(notes, unit, thick) {
   const box = h('div.pad-mirror.noted'), stage = h('div.noted-stage', { 'aria-hidden': 'true' }, box); document.body.append(stage);
-  const pages = []; let page, y = 0; const fresh = () => { pages.push(page = []); y = TOP; }, look = getComputedStyle(box), font = `${look.fontSize} ${look.fontFamily}`;
+  const pages = []; let page, y = 0; const fresh = () => { pages.push(page = []); y = TOP; }, look = getComputedStyle(box);
   fresh(); page.push({ say: `${course.code} ${course.exam}: my notes`, x: SIDE, y: y + 14, font: 'bold 24px', color: INK.black }); y += 52;
   for (const note of notes) {
-    const wide = note.lines.length ? note.wrap || NARROW : (W - 2 * SIDE) / SMALL + 2 * PAD; box.style.width = wide + 'px'; box.replaceChildren(...note.text.replace(/\s+$/, '').split('\n').map(line => h('div', { dir: 'auto' }, line || h('br'))));
+    const wide = note.lines.length ? note.wrap || NARROW : (W - 2 * SIDE) / SMALL + 2 * PAD; box.style.width = wide + 'px'; box.style.setProperty('--letters', note.lines.length && note.size ? note.size + 'px' : ''); const font = `${look.fontSize} ${look.fontFamily}`; box.replaceChildren(...note.text.replace(/\s+$/, '').split('\n').map(line => h('div', { dir: 'auto' }, line || h('br'))));
     const zero = box.getBoundingClientRect(), rows = [...box.children].flatMap(el => rowsOf(el).map(([text, r]) => ({ text, dir: getComputedStyle(el).direction, x: r.left - zero.left, top: r.top - zero.top, end: r.bottom - zero.top })));
     const lines = note.lines.map(l => { const xs = l.pts.map(p => p[0]), ys = l.pts.map(p => p[1]), edge = thick / 2; return { d: shape({ k: 'pen', s: thick, pts: l.pts }).d, color: INK[l.c] || INK.black, right: (Math.max(...xs) + edge) * unit, top: Math.max(0, Math.min(...ys) - edge) * unit, end: (Math.max(...ys) + edge) * unit }; });
     const all = [...rows, ...lines], tall = Math.max(0, ...all.map(x => x.end)), fits = END - TOP - 44; let s = Math.min(SMALL, (W - 2 * SIDE) / Math.max(wide - 2 * PAD, ...lines.map(l => l.right - PAD)));

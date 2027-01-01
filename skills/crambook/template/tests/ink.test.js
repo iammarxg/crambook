@@ -54,3 +54,6 @@ test('a line with Arabic and Latin words stands in the PDF as it is seen', () =>
   const back = s => [...s].reverse().join('');
   for (const [text, turned, is] of [['الجدولة', true, back('الجدولة')], ['الجدولة RR', true, `RR ${back('الجدولة')}`], ['بروتوكول TCP مهم', true, `${back('مهم')} TCP ${back('بروتوكول')}`], ['الفصل 3: الجدولة', true, `${back('الجدولة')} :3 ${back('الفصل')}`], ['الانتظار = 3.5 ms', true, `ms 3.5 = ${back('الانتظار')}`], ['RR تعني التناوب', false, `RR ${back('تعني التناوب')}`], ['ماذا (نعم)', true, `(${back('نعم')}) ${back('ماذا')}`], ['a (b) 12', false, 'a (b) 12'], ['', false, '']]) assert.equal(asSeen(text, turned), is, text);
 });
+test('a change that comes late does not bring back what was changed again since', () => {
+  const now = [{ i: 'c', was: ['a', 'b'], text: '56' }]; assert.deepEqual(applied(now, [{ gone: ['a'], come: [{ i: 'b', text: '34' }] }]), now); assert.deepEqual(applied([{ i: 'b', was: ['a'], text: '34' }], [{ gone: ['b'], come: [{ i: 'a', text: '12' }] }]).map(x => x.text), ['12']);
+});

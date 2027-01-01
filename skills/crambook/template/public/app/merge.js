@@ -1,4 +1,6 @@
 // Puts together a text that was changed in two tabs at the same time. The changes of both stay: a note that disappears is worse than one that has a word twice.
+import { joined } from './ink.js';
+
 const words = s => s.match(/\s+|\S+/g) || [], letters = s => [...s];
 
 /** Where two lists differ: [from, to, what is there now], one entry for each place. */
@@ -71,4 +73,31 @@ export function combined(key, was, mine, theirs, gone) {
   if (key === 'answers') return changesOf(was, mine, theirs, (_, a, b) => b.n > a.n ? b : a);
   if (['learned', 'mistakes', 'cards'].includes(key)) return changesOf(was, mine, theirs);
   return mine;
+}
+
+/* ---------- two devices that never met (move.js): there is nothing both began with, so nothing can be taken away, only put together. Notes are in onepad.js ---------- */
+/** Messages from before the names: the place in the chat is the name, as in ai.js. */
+const called = items => items.map((m, i) => (m.n ? m : { ...m, n: 'o' + i }));
+/** key: an entry of store. gone: the chats that were deleted here. */
+export function united(key, mine, theirs, gone = []) {
+  // in the same moment: any of the two, but the same one on both devices
+  const later = (_, a, b) => { const first = (a.at || 0) - (b.at || 0) || (JSON.stringify(a) > JSON.stringify(b) ? 1 : -1); return first > 0 ? a : b; };
+  if (key === 'cards' || key === 'papers') return changesOf({}, mine, theirs, later);
+  if (key === 'chats') return Object.values(changesOf({}, named(mine, 'id'), named(theirs, 'id'), (_, a, b) => ({ ...later(_, a, b), items: joined(called(b.items), called(a.items)) }))).filter(c => !gone.includes(c.id)).sort((a, b) => b.at - a.at);
+  if (key === 'answers') return changesOf({}, mine, theirs, (_, a, b) => (b.n > a.n || (b.n === a.n && !b.ok) ? b : a));          // as often on both: nobody knows which was the later one, so it is asked again
+  return changesOf({}, mine, theirs, (_, a, b) => (key === 'learned' ? Math.max(a, b) : a));
+}
+/** What is written on a page of a paper. The same thing under another name is there once, and two things with the same name are both there. Something that was changed on one device takes the place of what it was (was, from).
+ *  also: the other names of a thing that both devices wrote in the same way. When one of them changes it later, it is still known which one that was. */
+export function unitedList(mine, theirs) {
+  const look = x => JSON.stringify(['k', 'c', 's', 'x', 'y', 'text', 'pts'].map(k => x[k])), sure = i => !/^o\d+$/.test(i), names = (x, ...of) => of.flatMap(k => x[k] || []).filter(sure);          // o3 is only a place in an old list
+  const before = list => new Set(list.flatMap(x => names(x, 'from', 'was'))), replaced = (x, past, list) => [x.i, ...names(x, 'also')].some(i => past.has(i)) && !list.some(y => y.i === x.i);
+  const gone = before(theirs), past = before(mine), out = mine.filter(x => !replaced(x, gone, theirs)), here = new Map(out.map((x, n) => [look(x), n])), taken = new Set(out.map(x => x.i));
+  for (const x of theirs) {
+    const n = here.get(look(x)), twin = out[n];
+    if (twin) { const more = taken.has(x.i) ? [] : [x.i, ...names(x, 'also')].filter(i => sure(i) && i !== twin.i && !twin.also?.includes(i)); if (more.length) out[n] = { ...twin, also: [...(twin.also || []), ...more].slice(-30) }; continue; }
+    if (replaced(x, past, mine)) continue;
+    here.set(look(x), out.length); out.push(taken.has(x.i) ? { ...x, i: Math.random().toString(36).slice(2, 10) } : x); taken.add(x.i);
+  }
+  return out;
 }

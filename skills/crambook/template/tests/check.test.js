@@ -2,7 +2,8 @@ import test from 'node:test';
 import { identity } from '../public/app/check.js';
 import assert from 'node:assert/strict';
 import { BLANK, answersOf, checkBlank, checkNumber, readNumber, nearly } from '../public/app/check.js';
-import { merged } from '../public/app/merge.js';
+import { united, unitedList, merged } from '../public/app/merge.js';
+import { unitedText, onePad } from '../public/app/onepad.js';
 
 test('capitals never make a blank wrong, but the student is told', () => {
   assert.deepEqual(checkBlank('bcwp', 'BCWP'), { ok: true, expected: 'BCWP', caps: true });
@@ -133,4 +134,63 @@ test('the many ways people type a right answer count, and what only looks like i
 test('the same question on two papers is known, and a different table is a different question', () => {
   const q = { id: 'a', paper: 'x', n: 'Q1', marks: 2, topic: 't', type: 'calc', q: 'Fill in the table', layout: '<p>120 km in 2 h {{0}}</p>', parts: [{ label: 'Speed', answer: 60, tol: 0.1 }], steps: 's' }, on = more => identity({ ...q, id: 'b', paper: 'y', n: 'Q7', marks: 5, ...more });
   assert.equal(on(), identity(q)); assert.equal(on({ parts: [{ answer: 61, label: 'Speed' }], steps: 'other' }), identity(q)); assert.notEqual(on({ layout: '<p>180 km in 3 h {{0}}</p>' }), identity(q)); assert.notEqual(on({ parts: [{ label: 'Time', answer: 60 }] }), identity(q)); assert.notEqual(on({ topic: 'u' }), identity(q));
+});
+test('two devices that never met: everything of both is there once, whichever of them opens the file', () => {
+  const both = (a, b) => [unitedText(a, b), unitedText(b, a)];
+  for (const [a, b, lines] of [['one\ntwo', 'one\ntwo', ['one', 'two']], ['', 'x', ['x']], ['one', 'one\ntwo', ['one', 'two']], ['same\nhere', 'same\nthere', ['here', 'same', 'there']], ['a\nsame', 'same\nb', ['a', 'b', 'same']], ['FCFS: first', 'FCFS: first come', ['FCFS: first come']], ['a\n\nb', 'a\n\nb\nc', ['', 'a', 'b', 'c']]]) for (const now of both(a, b)) { assert.deepEqual(now.split('\n').sort(), lines, `${a} + ${b}`); assert.equal(unitedText(now, a), now); assert.equal(unitedText(now, b), now); }
+  const answers = [{ q: { ok: true, n: 1 }, r: { ok: false, n: 1 }, s: { ok: true, n: 3 } }, { q: { ok: false, n: 1 }, r: { ok: true, n: 2 }, t: { ok: true, n: 1 } }], sum = { q: { ok: false, n: 1 }, r: { ok: true, n: 2 }, s: { ok: true, n: 3 }, t: { ok: true, n: 1 } };
+  assert.deepEqual(united('answers', ...answers), sum); assert.deepEqual(united('answers', ...answers.reverse()), sum); assert.deepEqual(united('cards', { a: { box: 1, at: 5 } }, { a: { box: 2, at: 9 }, b: { box: 0, at: 1 } }), { a: { box: 2, at: 9 }, b: { box: 0, at: 1 } });
+  for (const [x, y] of [[{ a: { box: 1, at: 5 } }, { a: { box: 3, at: 5 } }], [{ a: { box: 3, at: 5 } }, { a: { box: 1, at: 5 } }]]) assert.deepEqual(united('cards', x, y), { a: { box: 3, at: 5 } });          // in the same moment: the same one on both
+  assert.deepEqual(united('learned', { a: 5 }, { a: 1, b: 2 }), { a: 5, b: 2 }); assert.deepEqual(united('learned', { a: 1 }, { a: 5 }), { a: 5 }); assert.deepEqual(united('chats', [{ id: 'x', at: 1, items: [{ n: '1' }] }], [{ id: 'x', at: 2, items: [{ n: '2' }] }, { id: 'gone', at: 3, items: [] }], ['gone']).map(c => [c.id, c.items.map(m => m.n).join()]), [['x', '1,2']]);
+  const list = unitedList([{ i: 'o0', pts: [1] }, { i: 'b', pts: [2] }], [{ i: 'o0', pts: [3] }, { i: 'c', pts: [2] }]); assert.equal(list.length, 3); assert.equal(new Set(list.map(x => x.i)).size, 3); assert.equal(unitedList(list, [{ i: 'o0', pts: [3] }]).length, 3);
+});
+test('two devices: an answer that was changed on one of them is there once, and a longer line stays one line', () => {
+  const was = { i: 'a', k: 'text', text: '12' }, now = { i: 'b', from: 'a', was: ['a'], k: 'text', text: '34' }, later = { i: 'c', from: 'b', was: ['a', 'b'], k: 'text', text: '56' }, own = { i: 'x', k: 'pen', pts: [1] }, texts = list => list.map(x => x.text || 'line').sort().join();
+  for (const [a, b, is] of [[[was], [now], '34'], [[now], [was], '34'], [[was, own], [later], '56,line'], [[now], [later], '56'], [[{ i: 'd', from: 'a', was: ['a'], k: 'text', text: '78' }], [now], '34,78'], [[{ ...was, i: 'o0' }], [{ ...now, from: 'o0', was: ['o0'] }], '12,34']]) assert.equal(texts(unitedList(a, b)), is);
+  const mine = 'Response time: until the first answer\nMine', theirs = 'Response time\nTheirs', one = unitedText(mine, theirs); assert.deepEqual(one.split('\n').sort(), ['Mine', 'Response time: until the first answer', 'Theirs']); assert.equal(unitedText(one, theirs), one); assert.equal(unitedText(one, mine), one); assert.equal(unitedText('P1', 'P1 = 18').split('\n').length, 2);
+  const twice = unitedText('Response time: until the first answer\nResponse', 'Response time\nResponse time'); assert.equal(twice, 'Response time: until the first answer\nResponse time'); assert.equal(unitedText(twice, 'Response time\nResponse time'), twice);          // the same file again
+});
+test('two devices: both wrote the same answer, and one changes it later. And an AI answer stays with its question', () => {
+  const mine = { i: 'b', from: 'a', was: ['a'], k: 'text', text: '34' }, theirs = { i: 'c', from: 'a', was: ['a'], k: 'text', text: '34' }, later = { i: 'd', from: 'c', was: ['a', 'c'], k: 'text', text: '56' }, texts = list => list.map(x => x.text).join();
+  const one = unitedList([mine], [theirs]); assert.equal(one.length, 1); assert.equal(texts(unitedList(one, [later])), '56'); assert.equal(texts(unitedList([later], one)), '56'); assert.deepEqual(unitedList(one, [theirs]), one); assert.equal(texts(unitedList([{ i: 'e', was: ['a'], k: 'text', text: '78' }], one)), '78,34');
+  const plain = n => ({ role: n[0] === 'q' ? 'user' : 'assistant', content: n }), old4 = [{ id: 'x', at: 1, items: ['q1', 'a1', 'q2', 'a2'].map(plain) }], twice = united('chats', united('chats', old4, old4), old4); assert.equal(twice[0].items.map(x => x.content).join(' '), 'q1 a1 q2 a2');          // messages from before the names
+  // answers from before the names, on both: however often the files go to and fro, there are three things
+  const pen = { k: 'pen', pts: [1], i: 'o0' }, old = n => ({ k: 'text', text: `old ${n}`, y: n, i: 'o1' }); let a = [pen, old(0)], b = [pen, old(1)]; for (let k = 0; k < 3; k++) { b = unitedList(b, a); a = unitedList(a, b); } for (const list of [a, b]) { assert.deepEqual(list.map(x => x.text || 'line').sort(), ['line', 'old 0', 'old 1']); assert.equal(new Set(list.map(x => x.i)).size, 3); }
+  const m = n => ({ n, role: n[0] === 'q' ? 'user' : 'assistant' }), chat = (...list) => [{ id: 'x', at: 1, items: list.map(m) }], order = list => list[0].items.map(x => x.n).join(' ');
+  for (const [a, b] of [[['q1', 'a1'], ['q1', 'q2', 'a2']], [['q1', 'q2', 'a2'], ['q1', 'a1']]]) assert.equal(order(united('chats', chat(...a), chat(...b))), 'q1 a1 q2 a2');
+});
+// A sheet of letters that are all as wide as half their height, in place of the browser
+const sheet = {
+  split(line, wide, size) { const most = Math.floor((wide - 28) / (size / 2)), out = ['']; for (const w of line.split(/(?<= )/)) if (out.at(-1) && (out.at(-1) + w).trimEnd().length > most) out.push(w); else out[out.length - 1] += w; return out; },
+  rows(list, wide, size) { return { high: size * 1.6, rows: list.map(t => this.split(t, wide, size).length), rtl: list.map(t => /^[\u0590-\u08ff]/.test(t)) }; }
+}, UNIT = .5;
+const seen = p => p.text.split('\n').flatMap(t => sheet.split(t, p.wrap || 1e4, p.size || 17)), note = (text, wrap = 390, size = 17) => ({ text, wrap, size, lines: [] });
+/** A circle around a word, and the word that stands in a circle. */
+const drawn = (p, word, n = word) => { const row = seen(p).findLastIndex(r => r.includes(word)), at = seen(p)[row].indexOf(word), x = 14 + at * p.size / 2, y = 12 + row * p.size * 1.6, k = 10 / UNIT; return { n, c: 'red', pts: [x, y - 3, 5, x + word.length * p.size / 2, y - 3, 5, x, y + p.size * 1.6 + 3, 5].map((v, i) => (i % 3 === 2 ? v : Math.round(v * k))) }; };
+const rowOf = (p, l) => Math.round((l.pts[1] * UNIT / 10 + 3 - 12) / (p.size * 1.6)), inCircle = (p, n) => { const l = p.lines.find(x => x.n === n), at = Math.round((l.pts[0] * UNIT / 10 - 14) / (p.size / 2)); return (seen(p)[rowOf(p, l)] || '').slice(at).split(' ')[0]; };
+const put = (mine, theirs) => onePad(mine, theirs, mine.lines, theirs.lines, sheet, UNIT), circled = (p, ...list) => ({ ...p, lines: list.map(w => drawn(p, w)) }), right = (p, ...list) => { for (const w of list) assert.equal(inCircle(p, w), w, `${w} in\n${p.text}`); };
+test('two devices: a line that was drawn stays around its words, however often the files go to and fro', () => {
+  const a = circled(note('one\ntwo'), 'two'), b = circled(note('three'), 'three'), both = put(a, b); right(both, 'two', 'three'); assert.ok(rowOf(both, both.lines[1]) > 2); assert.deepEqual(put(both, b), both);
+  // the other device goes on, and gets the note that was put together: nothing gets above the sheet, and each line stays at its words
+  const on = { ...note('three\nafter'), lines: [b.lines[0], drawn(note('three\nafter'), 'after')] }, went = put(on, both); right(went, 'two', 'three', 'after'); assert.equal(went.lines.length, 3); assert.deepEqual(seen(went).filter(Boolean), ['one', 'two', 'three', 'after']); assert.deepEqual(put(went, on), went);
+  // both wrote another line in the middle
+  const common = note('heading\nend'), x = { ...note('heading\nlocal\nend'), lines: [drawn(common, 'heading'), drawn(note('heading\nlocal\nend'), 'local')] }, y = { ...note('heading\nremote\nend'), lines: [drawn(common, 'heading'), drawn(note('heading\nremote\nend'), 'remote'), drawn(note('heading\nremote\nend'), 'end')] };
+  for (const [p, q] of [[x, y], [y, x]]) { const now = put(p, q); right(now, 'heading', 'local', 'remote', 'end'); assert.equal(seen(now).length, 4); assert.deepEqual(put(now, q), now); }
+  assert.equal(put({ ...note('one\ntwo'), wrap: 0 }, circled(note('one', 640), 'one')).wrap, 640); right(put(note('one\ntwo'), circled(note('two'), 'two')), 'two');
+});
+test('two devices: the sheet of the phone is narrower and has smaller letters, and each line still stays at its words', () => {
+  const text = 'first second third fourth fifth sixth seventh eighth ninth tenth\nlast', phone = circled(note(text, 200, 16), 'seventh', 'last'), computer = circled(note(text, 300, 17), 'second', 'ninth'), to = put(computer, phone), back = put(phone, to);
+  right(to, 'seventh', 'last', 'second', 'ninth'); assert.deepEqual(back, { ...to, lines: back.lines }); right(back, 'seventh', 'last', 'second', 'ninth'); assert.deepEqual(put(to, phone), to); assert.equal(to.size, 16); assert.ok(put(circled(note('short', 210, 17), 'short'), phone).wrap <= 201, 'wider than the phone');
+  const alone = put(note('', 0), phone); right({ ...alone, lines: alone.lines }, 'seventh', 'last'); assert.equal(alone.size, 16);
+  // Arabic stands at the right edge, which is further to the right on the wider sheet
+  const arabic = { ...note('\u0633\u0624\u0627\u0644', 200), lines: [{ n: 'r', c: 'red', pts: [3000, 300, 5, 3700, 700, 5] }] }, wide = put(circled(note('left', 300), 'left'), arabic); assert.equal(wide.lines.find(l => l.n === 'r').pts[0], 3000 + 100 / UNIT * 10);
+});
+test('two devices: a drawing below the words gets room of its own, and what was added to it stays with it', () => {
+  const sketch = (p, n, row, x = 30) => ({ n, c: 'red', pts: [x, 12 + row * 27.2 + 4, 5, x + 50, 12 + (row + 2) * 27.2 - 4, 5].map((v, i) => (i % 3 === 2 ? v : Math.round(v * 20))) }), top = (p, n) => (p.lines.find(l => l.n === n).pts[1] / 20 - 16) / 27.2, text = 'heading\nend';
+  const a = { ...note(text), lines: [drawn(note(text), 'end'), sketch(0, 's', 2)] }, b = { ...note(text + '\nmore'), lines: [drawn(note(text), 'end')] }, now = put(a, b), other = put(b, a);
+  assert.deepEqual(seen(now), ['heading', 'end', '', '', 'more']); assert.equal(Math.round(top(now, 's')), 2); assert.deepEqual(seen(other), ['heading', 'end', 'more']); assert.equal(Math.round(top(other, 's')), 3);          // it is there once, and never over words
+  for (const p of [now, other]) { right(p, 'end'); assert.deepEqual(put(p, b), p); assert.deepEqual(put(p, a), p); }
+  const two = put(a, { ...note(text), lines: [drawn(note(text), 'end'), sketch(0, 't', 2)] }); assert.equal(Math.round(Math.abs(top(two, 's') - top(two, 't'))), 2); assert.equal(seen(two).filter(r => r).length, 2);          // one on each device: not over each other
+  const low = { ...note('before\n' + text), lines: a.lines.map(l => ({ ...l, pts: l.pts.map((v, i) => (i % 3 === 1 ? v + 544 : v)) })) }, more = put(low, { ...a, lines: [...a.lines, sketch(0, 'u', 3, 60)] }); assert.equal(Math.round(top(more, 'u') - top(more, 's')), 1);
+  const long = { n: 'h', c: 'red', pts: Array.from({ length: 300000 }, (_, i) => i % 900) }; assert.equal(put({ ...note('one'), lines: [long] }, circled(note('two'), 'two')).lines.length, 2);          // more points than a function may take
 });

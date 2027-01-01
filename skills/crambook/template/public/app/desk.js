@@ -11,7 +11,7 @@ import { course, originals, questionOf, topicOf, record } from './data.js';
 import { ai, setupAI, askAbout, toggleAI, closeAI, gradeAnswer } from './ai.js';
 import { solution } from './question.js';
 import { closePad } from './notepad.js';
-import { merged } from './merge.js';
+import { merged, unitedList } from './merge.js';
 import { notes } from './kept.js';
 import { enter, grow } from './motion.js';
 import { seenFrom } from './keyboard.js';
@@ -66,7 +66,7 @@ export function desk(root, paper) {
   /** Every change goes through here, so that all of it can be taken back and is saved. */
   function change(sheet, gone, come, step = true) {
     for (const it of come) if (!it.i || gone.some(x => x.i === it.i)) it.i = newName();
-    if (gone.length === 1 && come.length === 1 && step) come[0].from = gone[0].i;
+    if (gone.length === 1 && come.length === 1 && step) { come[0].from = gone[0].i; come[0].was = [...(gone[0].was || []), ...(gone[0].also || []), gone[0].i].slice(-300); delete come[0].also; }          // was: all its names before, for two devices that are put together (merge.js)
     gone.forEach(it => drop(sheet, it)); come.forEach(it => { if (sheet.items.includes(it)) return; sheet.items.push(it); put(sheet, it); });
     if (step) { done.push({ sheet, gone, come }); if (done.length > 300) done.shift(); undone.length = 0; }
     note(sheet, gone, come); paintSteps();
@@ -77,6 +77,7 @@ export function desk(root, paper) {
     change(s.sheet, back ? s.come : s.gone, back ? s.gone : s.come, false); to.push(s); paintSteps(); const r = s.sheet.el.getBoundingClientRect(), a = scroll.getBoundingClientRect(); if (r.bottom < a.top + 40 || r.top > a.bottom - 40) toPage(s.sheet.i); return true; };
   const undo = () => step(done, undone, true), redo = () => step(undone, done, false);
   const thin = it => (it.pts ? { ...it, pts: pack(it.pts) } : it), thick = it => (it.pts ? { ...it, pts: unpack(it.pts) } : it);
+  const whole = (sheet, list) => (notes.owed.has(sheet.key) ? unitedList(withNames(list), notes.owed.get(sheet.key)) : withNames(list));
   function note(sheet, gone, come) {
     const c = { n: newName(), key: sheet.key, gone: gone.map(it => it.i), come: come.map(thin) }; (sheet.changes ||= []).push(c); const noted = store.set('desk-changes', [...journal(), c]);
     clearTimeout(sheet.timer); if (!closed) sheet.timer = setTimeout(() => write(sheet), noted ? 250 : 0);
@@ -84,7 +85,7 @@ export function desk(root, paper) {
   async function write(sheet) {
     clearTimeout(sheet.timer); sheet.timer = 0; await sheet.ready;                     // never over something that was not read yet
     const changes = sheet.changes || []; if (!changes.length) return; sheet.changes = []; sheet.saving = [...(sheet.saving || []), ...changes];        // what is on its way is not in the database yet
-    const { ok, items } = await notes.alter(sheet.key, list => applied(withNames(list), changes)); sheet.saving = sheet.saving.filter(c => !changes.includes(c));
+    const { ok, items } = await notes.alter(sheet.key, list => applied(whole(sheet, list), changes)); if (ok) notes.owed.delete(sheet.key); sheet.saving = sheet.saving.filter(c => !changes.includes(c));
     if (!ok) {                                                                        // nothing is given up: it stays in the journal and is tried again, with the next change or in a moment
       sheet.changes = [...changes, ...sheet.changes]; if (!sheet.timer && !closed && (write.tries = (write.tries || 0) + 1) < 20) sheet.timer = setTimeout(() => write(sheet), 3000);
       warn(); return;
@@ -98,7 +99,7 @@ export function desk(root, paper) {
   /** What the student wrote in the meantime stays. */
   async function read(sheet, changes = []) {
     const left = changes.filter(c => c.key === sheet.key); let items;                  // the tab was closed before these were saved
-    if (left.length) { const saved = await notes.alter(sheet.key, list => applied(withNames(list), left)); items = saved.items; if (saved.ok) cross(left); else { sheet.changes = [...left, ...(sheet.changes || [])]; warn(); } const all = store.get('inked', {}); store.set('inked', { ...all, [paper.id]: { ...all[paper.id], [sheet.page.file]: items.length } }); } else items = withNames(await notes.get(sheet.key) || []);
+    if (left.length) { const saved = await notes.alter(sheet.key, list => applied(whole(sheet, list), left)); if (saved.ok) notes.owed.delete(sheet.key); items = saved.items; if (saved.ok) cross(left); else { sheet.changes = [...left, ...(sheet.changes || [])]; warn(); } const all = store.get('inked', {}); store.set('inked', { ...all, [paper.id]: { ...all[paper.id], [sheet.page.file]: items.length } }); } else items = withNames(await notes.get(sheet.key) || []);
     merge(sheet, items);
   }
   /** Brings a page to what is saved, with what is not saved yet on top. What stays is not touched, so it can still be edited or taken back. */

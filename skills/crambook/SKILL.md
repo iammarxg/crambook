@@ -329,7 +329,7 @@ automatic checks were not run.
    ```
 3. **With `shared`**, ask the real AI one question on the site, and let it mark one written answer. Only that shows that the key and the name of the model are right.
 
-Tell the user, briefly: how to put it online or where the file is, that the site also works without internet after the first visit (on an iPhone: put it on the home screen before learning, because the app keeps its progress apart from Safari), what the papers showed (what repeats),
+Tell the user, briefly: how to put it online or where the file is, that the site also works without internet after the first visit (on an iPhone: put it on the home screen before learning, because the app keeps its progress apart from Safari), that “Use your progress on another device” at the end of the home page takes topics, answers, notes and scores along in a file (but not a timed paper that is still running, and not the answers of one that was handed in), what the papers showed (what repeats),
 which equations you left out, every place where you corrected something, and what you left out because it could not be proven, so they can ask the instructor.
 
 Last of all: did you or the user repair or invent something in this session that other courses could use too? Then “Giving something back”, once.

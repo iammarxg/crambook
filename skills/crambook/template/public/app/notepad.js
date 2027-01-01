@@ -237,7 +237,8 @@ async function everyNote() {
   }
   return out;
 }
-async function saveAll() { const all = await everyNote(); if (!all.length) return toast('There is no note yet. Write one first.'); return offerPdf(`${course.code} ${course.exam}, my notes`, 1, tell => notePages(all, { unit: UNIT, thick: THICK }, tell)); }
+let making = false;                                                                 // the button was pressed twice
+async function saveAll() { if (making) return; making = true; const all = await everyNote().finally(() => { making = false; }); if ($('dialog[open]')) return; if (!all.length) return toast('There is no note yet. Write one first.'); return offerPdf(`${course.code} ${course.exam}, my notes`, 1, tell => notePages(all, { unit: UNIT, thick: THICK }, tell)); }
 
 /* ---------- the panel ---------- */
 const dots = h('div.dots-row', { role: 'radiogroup', 'aria-label': 'Colour' }, Object.entries(COLORS).map(([name, token]) => {

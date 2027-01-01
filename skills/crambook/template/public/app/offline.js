@@ -34,7 +34,7 @@ addEventListener('appinstalled', () => { ask = null; paint(); });
 /** Then the real slides, some at a time while the page is seen. Only for a student who has opened one before, because there can be 15 MB of them, and not on a connection that is to be spared. What is missing shows its words instead. */
 let asked = false, more = false, last = null, opened = false;                     // opened: also when the storage is full
 async function slides() {
-  if (!decks.length || navigator.connection?.saveData || (!opened && store.get('slides-open', null) === null)) return; if (asked) { more = true; return; } asked = true; more = false;
+  if (!decks.length || navigator.connection?.saveData || (!opened && !store.get('slides-used', false))) return; if (asked) { more = true; return; } asked = true; more = false;
   for (let tries = 0; tries < 5;) {
     if (document.hidden) { await new Promise(done => document.addEventListener('visibilitychange', done, { once: true })); continue; }
     // while an older tab is open, the worker of this version still waits: it can keep slides already

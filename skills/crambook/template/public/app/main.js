@@ -1,9 +1,10 @@
 // The frame around every page: the bars, the addresses (#/learn/topic), the search, and where a page begins.
 import { h, fill, icon, $, $$, plain, go, number, turn, touch, moved } from './util.js';
-import { course, chapters, topics, ordered, chapterOf, isLearned, marksOf, learnedMarks, totalMarks, narrowed, within, round, slidesOf, LEVELS } from './data.js';
+import { course, chapters, topics, ordered, chapterOf, isLearned, marksOf, learnedMarks, totalMarks, narrowed, within, round, slidesOf, decks, LEVELS } from './data.js';
 import { ai, setupAI, toggleAI, setPage, askPlain, joinLink } from './ai.js';
 import { uncover } from './side.js';
 import { togglePad, turnNote, setNotePlace } from './notepad.js';
+import { toggleSlides, turnSlides } from './slides.js';
 import { toast } from './ui.js';
 import { home } from './home.js';
 import { enter, grow, light, roll, together } from './motion.js';
@@ -34,8 +35,9 @@ $('#top').append(h('div.bar',
   themeBtn));
 // always at the bottom right: floating on a computer, the last button of the tab bar on a phone
 if (ai.mode !== 'off') $('#tabbar').after(h('button.btn.ask-btn', { 'data-ai-toggle': '', 'aria-expanded': 'false', 'aria-controls': 'ai', onclick: toggleAI }, icon('spark', 20), h('span', 'Ask AI')));
-// the notes are a tab at the edge, where their panel comes from. The button is wider than what is seen of it, so a finger hits it
-$('#tabbar').after(h('button.pad-btn', { 'data-notes-toggle': '', 'aria-label': 'Notes', 'aria-expanded': 'false', 'aria-controls': 'pad', title: 'Notes', onclick: togglePad }, h('span.pad-tab', icon('pen', 18), h('span.pad-word', 'Notes'))));
+// the notes are a tab at the edge, where their panel comes from, and so are the slides, on a topic that has some. The button is wider than what is seen of it, so a finger hits it
+$('#tabbar').after(h('div.edge', h('button.pad-btn', { 'data-notes-toggle': '', 'aria-label': 'Notes', 'aria-expanded': 'false', 'aria-controls': 'pad', title: 'Notes', onclick: togglePad }, h('span.pad-tab', icon('pen', 18), h('span.pad-word', 'Notes'))),
+  decks.length ? h('button.deck-btn', { hidden: true, 'data-slides-toggle': '', 'aria-label': 'Slides', 'aria-expanded': 'false', 'aria-controls': 'slides', title: 'The slides of this topic', onclick: toggleSlides }, h('span.pad-tab', icon('slides', 18), h('span.pad-word', 'Slides'))) : null));
 // progress, under the menu on the home page: each chapter is as wide as its past-paper marks and fills up as you learn it
 const count = list => totalMarks ? [learnedMarks(list), list.reduce((sum, t) => sum + marksOf.get(t.id), 0)] : [list.filter(t => isLearned(t.id)).length, list.length];
 const unit = totalMarks ? 'marks' : 'topics', soFarNumber = h('b'), soFarRest = h('span'), soFar = h('span.progress-n', soFarNumber, soFarRest);
@@ -68,7 +70,7 @@ function route(first) {
   if (!first) $$('dialog[open]').forEach(d => d.close());                 // a box that was left open belongs to the page before
   // The same page with something else on it: the page changes itself, so what stays on screen can move. 'top' means it reads from the top again.
   const kept = !first && current?.name === view && current.update?.(parts);
-  if (kept) { document.title = `${current.title}, ${course.code} ${course.exam}`; if (kept === 'top') land(); else if (place !== null) rise(place); place = null; turnNote(); return; }
+  if (kept) { document.title = `${current.title}, ${course.code} ${course.exam}`; if (kept === 'top') land(); else if (place !== null) rise(place); place = null; turnNote(); turnSlides(current); return; }
   if (!first) uncover();                                                   // before the new page is built: a paper switches the rest of the site off itself
   current?.leave?.();
   $$('[data-view]').forEach(a => (a.dataset.view === view ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'))); moveMark();
@@ -77,6 +79,7 @@ function route(first) {
   current = Object.assign(VIEWS[view][1](main, parts) || {}, { name: view }); current.title ||= VIEWS[view][0];
   document.title = `${current.title}, ${course.code} ${course.exam}`; turnNote();
   if (first) { if (place) scrollTo(0, place); place = null; requestAnimationFrame(() => requestAnimationFrame(() => { document.documentElement.dataset.ready = ''; })); } else { land(); enter(main, { y: 8 }); }
+  turnSlides(current);
 }
 function land() { rise(place || 0); place = null; main.focus({ preventScroll: true }); uncover(); }
 /** Goes to a place on the new page and stays there. A phone may still be coasting from the last flick and carry the page on, and on a page that was zoomed with two fingers, scrollTo() moves the page but not the part of it that is seen. So it looks again for a moment, until the student touches something. */
@@ -134,7 +137,7 @@ function finder() {
 }
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); finder(); return; }
-  if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea, [role=listbox], dialog, .ai, .pad')) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea, [role=listbox], dialog, .ai, .pad, .deck')) return;
   if (e.key === '/') { e.preventDefault(); finder(); return; }
   current?.key?.(e);
 });

@@ -26,7 +26,7 @@ function hold(change) {
 // the page makes room for a panel: its columns slide over instead of jumping. from, to: the names of the panel that goes and the one that comes
 function dock(from, to, fits) {
   const list = document.body.classList, change = () => { if (from) list.remove(from + '-open'); if (to) list.add(to + '-open'); };
-  if (!fits()) return change(); if (from && to) return hold(change);
+  if (!fits()) return change();
   stretch($('.progress'), () => glide([...$('.bar').children, ...($('.reader') ? $('.reader').children : $('#main').children)], () => hold(change)));
 }
 const expanded = (name, on) => $$(`[data-${name}-toggle]`).forEach(b => b.setAttribute('aria-expanded', String(on)));
@@ -55,8 +55,8 @@ export function sidePanel(el, name, { fits = roomy, closed } = {}) {
     get open() { return current === panel; },
     show() {
       const at = document.activeElement; if (current !== panel) { if (at && at !== document.body && !current?.el.contains(at)) opener = at; }
-      const had = current === panel ? null : putAway(true);
-      if (current !== panel) { current = panel; dock(had, name, fits); }
+      const before = current, had = before === panel ? null : putAway(true);
+      if (current !== panel) { current = panel; dock(had, name, () => fits() || !!(had && before.fits())); }          // it can lie on top where the one before made room
       el.inert = false; cover(!fits()); expanded(name, true);
     },
     hide() { if (current === panel) closeSide(); }

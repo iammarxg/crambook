@@ -11,8 +11,8 @@ const versionOf = page => page.match(/<meta name="build" content="(\w+)">/)?.[1]
 // a browser doesn't run a script that comes as plain text, so such an answer must not be kept either
 const KINDS = [[/\.js$/, /script/i], [/\.css$/, /css/i], [/^$/, /html/i]];
 /** Loads a file and keeps it, but only when it is exactly the one that was built. A host can answer with a page that says "not found", or already have the next version. The page itself may be changed by a host, so there the number of the build counts. */
-async function get(cache, file) {
-  const r = await fetch(new Request(scope + file, { cache: 'no-cache' })); if (!r.ok || !KINDS.every(([name, kind]) => !name.test(file) || kind.test(r.headers.get('content-type')))) throw new Error(`${file}: ${r.status} ${r.headers.get('content-type')}`);
+async function get(cache, file, ms) {
+  const r = await fetch(new Request(scope + file, { cache: 'no-cache' }), ms ? { signal: AbortSignal.timeout?.(ms) } : {}); if (!r.ok || !KINDS.every(([name, kind]) => !name.test(file) || kind.test(r.headers.get('content-type')))) throw new Error(`${file}: ${r.status} ${r.headers.get('content-type')}`);
   if (!await right(r.clone(), file)) throw new Error(`${file} is not the one of this version, or not all of it`); await cache.put(scope + file, r);
 }
 async function right(r, file) {
@@ -31,13 +31,14 @@ async function whole() {
  *  A new version mostly has the same slides: those are taken over from the version before, without loading them again. */
 async function more() {
   const cache = await caches.open(CACHE), there = new Set((await cache.keys()).map(r => r.url.slice(scope.length))), left = Object.keys(SLIDES).filter(f => !there.has(f)), until = Date.now() + 4000; let missed = 0, row = 0;
-  // one that can't be loaded must not hold up the others. Three times nothing at all: there is no connection
-  while (left.length && row < 3 && Date.now() < until) { const some = left.splice(0, 3), got = (await Promise.all(some.map(f => get(cache, f).then(() => 1, () => 0)))).reduce((a, b) => a + b); missed += some.length - got; row = got ? 0 : row + 1; }
+  // one that can't be loaded, or never comes, must not hold up the others. Three times nothing at all: there is no connection
+  while (left.length && row < 3 && Date.now() < until) { const some = left.splice(0, 3), got = (await Promise.all(some.map(f => get(cache, f, 15_000).then(() => 1, () => 0)))).reduce((a, b) => a + b); missed += some.length - got; row = got ? 0 : row + 1; }
   return left.length + missed;
 }
-async function takeOver() {
+/** move: nobody needs the old version any more. Then each slide is taken out there before it is put in here, so a full storage has room for it. */
+async function takeOver(move) {
   const cache = await caches.open(CACHE), there = new Set((await cache.keys()).map(r => r.url.slice(scope.length)));
-  for (const n of (await caches.keys()).filter(n => n.startsWith(NAME) && n !== CACHE)) { const old = await caches.open(n); for (const f of Object.keys(SLIDES)) { if (there.has(f)) continue; const r = await old.match(scope + f); if (r && await right(r.clone(), f)) { await cache.put(scope + f, r); there.add(f); } } }
+  for (const n of (await caches.keys()).filter(n => n.startsWith(NAME) && n !== CACHE)) { const old = await caches.open(n); for (const f of Object.keys(SLIDES)) { if (there.has(f)) continue; const r = await old.match(scope + f); if (!r || !await right(r.clone(), f)) continue; const again = r.clone(); if (move) await old.delete(scope + f); try { await cache.put(scope + f, r); there.add(f); } catch (e) { if (move) await old.put(scope + f, again); throw e; } } }
 }
 /** The newest version that is complete here: this one, or one that still waits for an older tab to be closed. Nothing, when a browser cleared its storage. */
 async function newest() {
@@ -54,8 +55,10 @@ async function alone() {
 
 self.addEventListener('install', e => e.waitUntil(whole().then(() => takeOver().catch(() => {}))));                                        // something wrong: it is not installed, and the next visit tries again
 self.addEventListener('activate', e => e.waitUntil((async () => {
-  await takeOver().catch(() => {});                                                                 // slides that the version before kept while this one waited
-  for (const n of await caches.keys()) if (n.startsWith(NAME) && n !== CACHE) await caches.delete(n);          // other sites can have the same address up to the first slash
+  // of the version before only the slides are still needed: the rest goes first, which makes room. What can't move stays there, and is found there (kept)
+  const olds = (await caches.keys()).filter(n => n.startsWith(NAME) && n !== CACHE);          // other sites can have the same address up to the first slash
+  for (const n of olds) { const old = await caches.open(n); for (const r of await old.keys()) if (!Object.hasOwn(SLIDES, r.url.slice(scope.length))) await old.delete(r); }
+  if (await takeOver(true).then(() => true, () => false)) for (const n of olds) await caches.delete(n);
   if (await alone()) await self.clients.claim();
 })()));
 self.addEventListener('message', e => {
@@ -72,6 +75,7 @@ self.addEventListener('fetch', e => {
   e.respondWith((async () => {
     await remembered(); const build = tabs.get(e.clientId) ?? tabs.get('*') ?? BUILD;          // its own version, also when there are three of them
     const kept = await caches.has(NAME + build) && await (await caches.open(NAME + build)).match(scope + file); if (kept) return kept;
+    if (build === BUILD && Object.hasOwn(SLIDES, file)) for (const n of (await caches.keys()).filter(n => n.startsWith(NAME) && n !== CACHE)) { const r = await (await caches.open(n)).match(scope + file); if (r && await right(r.clone(), file)) return r; }
     const r = await fetch(build === BUILD ? request : new Request(request, { cache: 'no-cache' }));
     // the page of a paper that isn't kept: a host that has another version by now would send another page, and a student would write on the wrong one. A host that only made the picture smaller is fine
     if (r.ok && build === BUILD && (Object.hasOwn(LATER, file) || Object.hasOwn(SLIDES, file)) && !await right(r.clone(), file) && versionOf(await fetch(new Request(scope, { cache: 'no-cache' })).then(p => p.text(), () => '')) !== BUILD) return Response.error();

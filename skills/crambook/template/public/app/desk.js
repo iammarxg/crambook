@@ -112,6 +112,9 @@ export function desk(root, paper) {
   }
   const heard = e => { const s = sheets.find(s => s.key === e.data?.key); if (s) read(s); };
   others?.addEventListener('message', heard);
+  // A site that is one file: Safari lets no messages through between two tabs of it. What has left the journal is in the database, and that they do hear
+  const list = text => { try { return JSON.parse(text) || []; } catch { return []; } }, passed = e => { if (e.key !== `${course.id}.desk-changes`) return; const left = new Set(list(e.newValue).map(c => c.n)); for (const key of new Set(list(e.oldValue).filter(c => !left.has(c.n)).map(c => c.key))) heard({ data: { key } }); };
+  if (location.protocol === 'file:') addEventListener('storage', passed);
 
   /* ---------- where the paper is: w is the width of a page on the screen ---------- */
   let moving = null, settling = 0, run = 0;                                         // moving: { w, x, y } while zooming. It is only shown then, and laid out once it rests
@@ -392,5 +395,5 @@ export function desk(root, paper) {
   if (!store.get('desk-seen')) { store.set('desk-seen', 1); setTimeout(() => { if (!over) toast(!touch() ? 'Write with the mouse or a pen. Press T to type.' : set.pens ? 'Your pen writes. Your fingers move and zoom the page.' : 'Choose the pen to write with a finger. Two fingers zoom.'); }, 500); }
   return { title: paper.title,
     context() { const list = asked(paper.pages[shown]); return `The student writes on the real paper "${paper.title}", page ${shown + 1} of ${n}.${list.length ? ` On this page:\n${list.map(({ q, n }) => `${n} ${plain(q.q)}\nCorrect answer: ${solution(q).textContent}`).join('\n\n')}` : ''}`; },
-    leave() { over = true; optsBack.off(); answersBack.off(); endTyping(); if (now) finish(); stop(); settle(); left(); flush(); sized.disconnect(); others?.removeEventListener('message', heard); document.removeEventListener('keydown', down1); document.removeEventListener('keyup', up2); document.removeEventListener('visibilitychange', away); removeEventListener('pagehide', closing); removeEventListener('pageshow', again); behind.forEach(x => { x.inert = false; }); el.remove(); } };
+    leave() { over = true; optsBack.off(); answersBack.off(); endTyping(); if (now) finish(); stop(); settle(); left(); flush(); sized.disconnect(); others?.removeEventListener('message', heard); removeEventListener('storage', passed); document.removeEventListener('keydown', down1); document.removeEventListener('keyup', up2); document.removeEventListener('visibilitychange', away); removeEventListener('pagehide', closing); removeEventListener('pageshow', again); behind.forEach(x => { x.inert = false; }); el.remove(); } };
 }

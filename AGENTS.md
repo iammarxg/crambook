@@ -82,4 +82,4 @@ The checks run by themselves: a change in the documentation takes seconds, one i
 
 ## Releases (for the owner)
 
-Lines in `CHANGELOG.md` with the next number, under the headings that stand at its top, each with its person and its pull request. `npm run check -- --all`, `npm run pictures`, commit, push, `npm run deploy`, `node tools/build.mjs --notes | gh release create v<number> --title "Version <number>" --notes-file -`, then `site.mjs update` and `check_live.py` for the study sites that are still in use. A course that is over is left alone.
+Lines in `CHANGELOG.md` with the next number, under the headings that stand at its top, each with its person and its pull request. `npm run check -- --all`, `npm run pictures`, and a pull request. When it is merged, GitHub makes the release by itself, with `crambook.zip` in it (`release.yml`). Then `npm run deploy`, and `site.mjs update` and `check_live.py` for the study sites that are still in use. A course that is over is left alone.

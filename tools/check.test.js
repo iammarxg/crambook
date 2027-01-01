@@ -45,5 +45,5 @@ test('the release notes and the build reject the same headings and bullets since
   }
   await writeFile(at('CHANGELOG.md'), '## 10 (2027-01-01)\n### Added\n- See [#2](https://example.com).\n## 9 (2026-12-25)\n- Old.\n');
   const notes = run('tools/build.mjs', '--notes');
-  assert.equal(notes.status, 0, notes.stderr); assert.equal(notes.stdout.trim(), '### Added\n- See #2.');
+  assert.equal(notes.status, 0, notes.stderr); assert.match(notes.stdout, /^### Added\n- See #2\.\n\n### Install or update\n/);
 });

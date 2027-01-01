@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // node tools/build.mjs          puts together site/public (the website, with crambook.zip) and demo/ (the example site)
 // Both folders are made from skills/crambook and site/src, so they are not in git.
-// node tools/build.mjs --notes     prints the newest part of CHANGELOG.md for the release on GitHub
+// node tools/build.mjs --notes     prints the newest part of CHANGELOG.md, and how to install it, for the release on GitHub (.github/workflows/release.yml)
 // node tools/build.mjs --release   the same before a deploy. Stops when the skill is not the one that is online but has the same version number
 import { cp, mkdir, rename, readFile, rm, writeFile, readdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -25,7 +25,8 @@ for (const c of changes.filter(c => c.version > 9)) {
   const heads = [...c.part.matchAll(/^### (.+)$/gm)].map(m => m[1].trim()), loose = c.part.split(/^### /m)[0].match(/^- /m); if (loose || !heads.length || heads.some((h, i) => KINDS.indexOf(h) <= (i ? KINDS.indexOf(heads[i - 1]) : -1))) throw new Error(`CHANGELOG.md, version ${c.version}: each line stands under ${KINDS.map(k => '### ' + k).join(', ')}, in this order.`);
 }
 if (!changes.length || changes.some((c, i) => !c.version || !c.news.length || (i && c.version !== changes[i - 1].version - 1))) throw new Error('CHANGELOG.md: each version needs "## <number> (<date>)" and lines that start with "- ", newest first, with no number left out.');
-if (process.argv.includes('--notes')) { console.log(changes[0].part.split('\n').slice(1).join('\n').replace(/\[(@[\w-]+|#\d+)\]\([^)]+\)/g, '$1').trim()); process.exit(0); }          // for the release on GitHub, where @name and #1 become links by themselves
+const INSTALL = '\n\n### Install or update\n\nPaste this into your agent: `Install the skill from https://crambook.com/install.txt`\n\nOr download `crambook.zip` below, the whole skill, and unpack it into the skills folder of your agent: `~/.claude/skills` for Claude Code, `~/.agents/skills` for Codex, Antigravity, Copilot and OpenCode.';
+if (process.argv.includes('--notes')) { console.log(changes[0].part.split('\n').slice(1).join('\n').replace(/\[(@[\w-]+|#\d+)\]\([^)]+\)/g, '$1').trim() + INSTALL); process.exit(0); }          // for the release on GitHub, where @name and #1 become links by themselves
 
 node(path.join(skill, 'scripts/site.mjs'), 'seal');
 

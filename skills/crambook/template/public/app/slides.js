@@ -1,6 +1,6 @@
 // The real slides of a topic, one at a time: beside the text where there is room, else in it. Closed at first, and then as the student left it. A press makes them large (viewer.js).
 // The words of each slide are always there, for a screen reader, and instead of a picture that can't be loaded.
-import { h, icon, store, plural, rtl, reduced } from './util.js';
+import { h, icon, store, plural, rtl, reduced, $ } from './util.js';
 import { slidesOf } from './data.js';
 import { appear, enter, glide, show, roll } from './motion.js';
 import { viewer } from './viewer.js';
@@ -48,7 +48,7 @@ export function slideBox(t) {
   const button = h('button.slides-btn', { 'aria-expanded': String(open), 'aria-controls': 'slides', onclick: () => set(!open) }, icon('slides', 18), h('span', { dir: rtl(src) }, src), icon('chev', 16));
   /** The one that is seen first, then the others, so that they are there when the student goes on, or prints. */
   async function load() { if (loading) return; loading = true; const first = line.at; await pics[first].load(); if (!navigator.connection?.saveData) for (const p of pics) if (open) await p.load(); loading = false; }
-  const large = (i, by) => viewer(all, i, pics[i].img, now => { if (now !== line.at) line.go(now, true); return pics[now].img; }).addEventListener('close', () => (by.tabIndex < 0 ? items[line.at] : by).focus({ preventScroll: true }));          // Safari gives the focus to nobody
+  const large = (i, by) => $('dialog.viewer[open]') || viewer(all, i, pics[i].img, now => { if (now !== line.at) line.go(now, true); return pics[now].img; }).addEventListener('close', () => (by.tabIndex < 0 ? items[line.at] : by).focus({ preventScroll: true }));          // Safari gives the focus to nobody
   function set(to) {
     if (to === open) return; open = to; store.set('slides-open', open); dispatchEvent(new Event('slides')); button.setAttribute('aria-expanded', String(open));
     const reader = el.closest('.reader'), beside = () => getComputedStyle(el).position === 'sticky';

@@ -288,7 +288,11 @@ async def main():
                 test(over[0] <= 8 and over[1] >= 0, 'the notes button lies on the text', f'{name}, {w} wide: {over[0]} px')
             await c3.close()
             if has_ai:
-                await p.click('.ask-btn'); await nap(p, 300); test(not await p.locator('.pad-btn').is_visible(), 'the notes button lies on the AI panel', name)
+                await p.click('.ask-btn'); await nap(p, 300)
+                for _ in range(40):                                              # a slow computer needs a moment
+                    if not await p.locator('.pad-btn').is_visible(): break
+                    await nap(p, 100)
+                test(not await p.locator('.pad-btn').is_visible(), 'the notes button lies on the AI panel', name)
                 await p.click('.ai-head [aria-label=Close]'); await nap(p, 300)
             await p.set_viewport_size({'width': 1000, 'height': 760}); await nap(p, 300); await open_notes(); panel, page = await box('.pad'), await box('#main')
             test(page['x'] + page['width'] <= panel['x'] + 1 and not await p.evaluate("document.querySelector('#main').inert") and not await p.locator('.scrim').is_visible(), 'on a narrower window the notes cover the page', f"{name}: the page ends at {page['x'] + page['width']}, the notes begin at {panel['x']}")

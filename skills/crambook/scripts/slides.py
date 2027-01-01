@@ -24,7 +24,7 @@ from pathlib import Path
 
 try:
     import pymupdf
-    from PIL import Image, ImageDraw, ImageFont
+    from PIL import Image, ImageChops, ImageDraw, ImageFont
 except ImportError: sys.exit('First: pip install pymupdf pillow')
 import material
 sys.stdout.reconfigure(encoding='utf-8')
@@ -116,6 +116,15 @@ def unique(name, used):
     """The name, or the name with the next free number behind it."""
     return name if name not in used else next(f'{name}-{k}' for k in range(2, 999) if f'{name}-{k}' not in used)
 
+def grows(a, b):
+    """Is the second page the first one with something more on it, as when a slide is printed step by step? Then no word of the first is gone, and nothing that was drawn on it."""
+    if not set(a['kept']) <= set(b['kept']) or not (a['draw'] and b['draw']): return False
+    one, two = (p['draw']().convert('RGB') for p in (a, b))
+    if one.size != two.size: return False
+    def other(x, y): r, g, b = ImageChops.difference(x, y).split(); return ImageChops.lighter(ImageChops.lighter(r, g), b).point(lambda v: 255 if v else 0)
+    empty = max(one.getcolors(one.width * one.height))[1]; gone = ImageChops.darker(other(one, Image.new('RGB', one.size, empty)), other(one, two))          # where something was drawn, and something else is now
+    return not gone.getbbox()
+
 def main(source, site, look, *rest):
     source, site, look = Path(source).resolve(), Path(site).resolve(), Path(look).resolve()
     if not (site / 'public/course/topics.js').exists(): sys.exit(f'{site} is not a study site.')
@@ -180,7 +189,7 @@ def main(source, site, look, *rest):
                     ready[piece].setdefault(n, []).append({'sure': sure and seen in (None, n), 'place': place, 'prints': seen, 'counted': counted, 'draw': draw, 'kept': kept, 'parts': [(box, ' '.join(l for l in (re.sub(r'\s+', ' ', l).strip() for l in part) if l not in drop)) for box, part in parts]})
             there = ready[piece]; id = unique(short(name) or 'deck', ids.values()); ids[name] = id; (fresh / id).mkdir(); listed = []
             for n in sorted(deck['n']):
-                found = there.get(n, []); steps = len(found) > 1 and [s['place'] for s in found] == list(range(found[0]['place'], found[0]['place'] + len(found))) and (bool(pages.get(name)) or all(set(a['kept']) <= set(b['kept']) for a, b in zip(found, found[1:])))          # one slide that was printed step by step: the last one has everything. Or somebody said already which pages count
+                found = there.get(n, []); steps = len(found) > 1 and [s['place'] for s in found] == list(range(found[0]['place'], found[0]['place'] + len(found))) and (bool(pages.get(name)) or all(grows(a, b) for a, b in zip(found, found[1:])))          # one slide that was printed step by step: the last one has everything. Or somebody said already which pages count
                 if steps: found = [{**found[-1], 'sure': False}]
                 again = [s['place'] for all in there.values() for s in all if s['counted'] and s['prints'] == n and found and s['place'] != found[0]['place']] if len(found) == 1 and not steps else []
                 if again: missing.append(f'{name}, slide {n}: {n} is printed on page {found[0]["place"]} and on page {", ".join(map(str, again))} of {file.name}, because the numbers begin again. Say which pages belong to {name}: --deck "{name}={file.name}:<first page>-<last page>"' if found[0]['prints'] == n else f'{name}, slide {n}: page {n} of {file.name} prints {found[0]["prints"]}, and {n} is printed on page {", ".join(map(str, again))}. Say which pages belong to {name}: --deck "{name}={file.name}:<first page>-<last page>"'); continue

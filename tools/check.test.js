@@ -10,7 +10,7 @@ const box = async t => {
   const cwd = await mkdtemp(path.join(tmpdir(), 'checks-')), at = f => path.join(cwd, f);
   t.after(() => rm(cwd, { recursive: true, force: true }));
   await mkdir(at('tools'));
-  for (const name of ['check', 'standards', 'bot', 'build']) await cp(new URL(`./${name}.mjs`, import.meta.url), at(`tools/${name}.mjs`));
+  for (const name of ['check', 'standards', 'bot', 'build', 'keys']) await cp(new URL(`./${name}.mjs`, import.meta.url), at(`tools/${name}.mjs`));
   const git = (...args) => execFileSync('git', ['-c', 'user.name=x', '-c', 'user.email=x@example.com', ...args], { cwd, stdio: 'ignore' });
   const run = (...args) => spawnSync(process.execPath, args, { cwd, encoding: 'utf8' });
   git('init', '-q', '-b', 'main');

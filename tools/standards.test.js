@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,4 +24,10 @@ test('what is right passes, and what is wrong is named', async t => {
   const says = async (file, text) => { const old = file === PY ? '' : [CSS, LOOK].includes(file) ? '/* the look */\n' : '// What it is for.\n'; await writeFile(path.join(root, file), old + text + '\n'); const r = spawnSync(process.execPath, [tool, '--base', 'HEAD'], { cwd: root, encoding: 'utf8' }); if (file === PY) await rm(path.join(root, file)); else await writeFile(path.join(root, file), old); return r; };
   for (const [file, text] of RIGHT) { const r = await says(file, text); assert.equal(r.status, 0, `${text}\n${r.stdout}${r.stderr}`); }
   for (const [file, text, rule] of WRONG) { if (rule === 'package' && file === PY && !python) continue; const r = await says(file, text); assert.equal(r.status, 1, `${text}\n${r.stdout}${r.stderr}`); assert.ok(r.stdout.includes(`  ${rule}\n`), `${text}: ${rule}\n${r.stdout}`); }
+  const key = 'sk-' + 'example'.repeat(5);
+  await writeFile(path.join(root, HOME), `// Home\nconsole.log('${key}', '${key}');\n`);
+  const r = spawnSync(process.execPath, [tool, '--base', 'HEAD', '--json', 'rules.json'], { cwd: root, encoding: 'utf8' });
+  const report = await readFile(path.join(root, 'rules.json'), 'utf8');
+  assert.match(r.stdout, /left over/); assert.match(r.stdout, /  key\n/);
+  assert.ok(!r.stdout.includes(key) && !report.includes(key));
 });

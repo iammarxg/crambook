@@ -2,18 +2,19 @@
 // Answers a pull request: what is still to fix, how, and when all is well. Run by .github/workflows/answer.yml after each check, until nothing is left.
 //   node tools/bot.mjs <folder with what the checks wrote>        needs GITHUB_TOKEN, GITHUB_REPOSITORY, RUN_ID, HEAD_SHA, HEAD_OWNER, HEAD_BRANCH
 // It has the right to write comments, so it never runs anything from the pull request: what the checks wrote is only text, and is shown as text.
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { hide } from './keys.mjs';
 import { pathToFileURL } from 'node:url';
 
 const MARK = '<!-- crambook checks -->', NAMES = { rules: 'Looks like the rest (AGENTS.md)', test: 'Tests', use: 'Used like a hurried student', phone: 'Phones', desk: 'Writing on a real paper', scroll: 'Scroll bars', motion: 'Movement' };
 /** Text from a pull request: no mentions, no links, no HTML, nothing that ends a code block. */
-export const plain = (s, most = 300) => String(s ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/`/g, 'ˋ').replace(/@/g, '@\u200b').slice(0, most);
+export const plain = (s, most = 300) => hide(String(s ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '')).replace(/`/g, 'ˋ').replace(/@/g, '@\u200b').slice(0, most);
 /** The same outside of a code block: signs that Markdown or HTML would read are shown as they are. */
 const word = (s, most) => plain(s, most).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/[[\]()*_|#!~\\]/g, c => '\\' + c).replace(/\n/g, ' ');
 /** The part of a long output that says what is wrong. The test runner of Node prints its failures at the end or, in older versions, between everything that passed. */
 export function gist(said, most = 45, letters = 3500) {
-  const all = String(said ?? '').replace(/\u001b\[[\d;]*m/g, '').trim().split('\n'), end = all.findIndex(l => /failing tests:/.test(l)); let some = [];
+  const all = hide(String(said ?? '').replace(/\u001b\[[\d;]*m/g, '')).trim().split('\n'), end = all.findIndex(l => /failing tests:/.test(l)); let some = [];
   if (end >= 0) some = all.slice(end + 1).filter(l => l.trim() && !/^\s+at .*node:internal/.test(l));
   else { let left = 0; for (const l of all) { if (/^\s*not ok /.test(l)) left = 14; else if (/^\s*ok /.test(l) || /^# /.test(l)) left = 0; if (left > 0 && !/node:internal|duration_ms|^\s*(---|\.\.\.)$/.test(l)) { some.push(l); left--; } } }
   const text = (some.length ? some.slice(0, most) : all.slice(-most)).join('\n'); return text.length <= letters ? text : some.length ? text.slice(0, letters) : text.slice(-letters);
@@ -21,15 +22,16 @@ export function gist(said, most = 45, letters = 3500) {
 const code = s => '`' + plain(s, 160).replace(/\n/g, ' ') + '`', count = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 
 /** What a browser check calls wrong: one short line for each, without numbers and places, so that two runs can be compared. */
-export const faults = said => [...new Set(String(said ?? '').split('\n').filter(l => /^ {0,2}\S/.test(l) && !/^\s*(Note|Not on this site|Looked at|No ugly|Pictures|\d+ (of|to fix))|\d+ of \d+ /.test(l)).map(l => l.trim().replace(/^(FAIL|JUMPS)\s+/, '').replace(/\s{2,}[[{(\d].*$|: (jumped|popped|vanished|did not|was|is still)\b.*$/, '').replace(/\d+(\.\d+)?/g, '#').slice(0, 120)))];
+export const faults = said => [...new Set(hide(said).split('\n').filter(l => /^ {0,2}\S/.test(l) && !/^\s*(Note|Not on this site|Looked at|No ugly|Pictures|\d+ (of|to fix))|\d+ of \d+ /.test(l)).map(l => l.trim().replace(/^(FAIL|JUMPS)\s+/, '').replace(/\s{2,}[[{(\d].*$|: (jumped|popped|vanished|did not|was|is still)\b.*$/, '').replace(/\d+(\.\d+)?/g, '#').slice(0, 120)))];
 
 /** jobs: { rules: 'success', phone: 'failure', … }. found: from standards.mjs. said: { phone: 'what the check printed' }. changes: from compare.py. body: the description of the pull request. before: the points that were open last time, or null. */
 export function answer({ jobs, found = [], said = {}, changes = [], body = '', before = null, run }) {
   const failed = Object.keys(NAMES).filter(n => ['failure', 'timed_out'].includes(jobs[n])), broken = !failed.length && ['plan', 'done'].some(n => jobs[n] && jobs[n] !== 'success'), stopped = !failed.length && Object.values(jobs).includes('cancelled');
   const list = (Array.isArray(found) ? found : []).filter(f => f && typeof f === 'object').slice(0, 200), fix = list.filter(f => f.level === 'fix'), look = list.filter(f => f.level === 'look').slice(0, 12), ask = [];
-  const sentence = body.replace(/<!--[\s\S]*?-->/g, '').match(/## What is new[^\n]*\n([\s\S]*?)(\n## |$)/)?.[1]?.trim();
+  const visible = body.replace(/<!--[\s\S]*?(?:-->|$)/g, '');
+  const sentence = visible.replace(/^[ \t]*\*\*Kind:\*\*.*$/gm, '').match(/## What is new[^\n]*\n([\s\S]*?)(\n## |$)/)?.[1]?.trim();
   if (!sentence) ask.push('Write one plain sentence under “What is new” in the description, as a student would say it. It goes into the list of changes.');
-  if (changes.length && !/!\[|<img|user-attachments/i.test(body)) ask.push('The look has changed. Add a picture of it on a computer and one on a phone to the description.');
+  if (changes.length && !/!\[|<img|user-attachments/i.test(visible)) ask.push('The look has changed. Add a picture of it on a computer and one on a phone to the description.');
   const open = [...failed, ...(broken ? ['run'] : []), ...(ask.length ? ['description'] : [])], out = [MARK, `<!-- open: ${open.join(',')} -->`];
   out.push(!open.length ? '**Everything passes.** Thank you! Somebody looks at it next. If they ask for something, it is about the idea or the wording, the checks are done.' : `Thank you for this. **${count(open.length, 'point')} to fix** before somebody looks at it${before === null ? '' : ', then push again and I check again'}.`);
   out.push('', '| | |', '|---|---|', ...Object.entries(NAMES).filter(([n]) => jobs[n] && jobs[n] !== 'skipped').map(([n, name]) => `| ${name} | ${failed.includes(n) ? '**to fix**' : jobs[n] === 'success' ? 'passed' : 'not finished'} |`));
@@ -54,13 +56,45 @@ export function results(list) {
   return { ...jobs, done: jobs.done ?? 'missing' };
 }
 
+// Two pull requests can point from the same branch to different bases.
+export function which(pulls, sha, number) {
+  const matches = pulls.filter(p => p.head.sha === sha);
+  if (matches.length === 1 && (!number || matches[0].number === number)) return matches[0];
+}
+
+/** The newest finished run of a pull request. For one from a fork GitHub leaves the number out: then it counts only when no other pull request, open or closed, ever had this commit (alone). */
+export function latest(runs, number, alone) {
+  const done = runs.filter(r => r.status === 'completed' && r.conclusion !== 'cancelled');
+  for (const r of done.sort((a, b) => b.id - a.id)) {
+    const pulls = r.pull_requests;
+    if (!pulls?.length) return alone ? r.id : undefined;
+    if (pulls.some(p => p.number === number)) return pulls.length === 1 ? r.id : undefined;
+  }
+}
+
 async function main(folder) {
   const { GITHUB_TOKEN: token, GITHUB_REPOSITORY: repo, RUN_ID, HEAD_SHA, HEAD_OWNER, HEAD_BRANCH } = process.env;
   const api = async (method, where, data) => { const r = await fetch(`https://api.github.com/repos/${repo}/${where}`, { method, headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'user-agent': 'crambook-checks' }, body: data && JSON.stringify(data) }); if (!r.ok && r.status !== 404 && r.status !== 422) throw new Error(`${method} ${where}: ${r.status}`); return r.status === 204 ? null : r.json(); };
-  // which pull request: asked from GitHub, never read from what the run wrote
-  const pull = (await api('GET', `pulls?state=open&head=${encodeURIComponent(`${HEAD_OWNER}:${HEAD_BRANCH}`)}`)).find(p => p.head.sha === HEAD_SHA); if (!pull) return console.log('No open pull request for this commit. Somebody pushed again, or it is closed.');
+  const event = process.env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')) : {}, edit = event.pull_request, linked = event.workflow_run?.pull_requests;
+  if (folder === '--run') {
+    if (event.workflow_run) return console.log(event.workflow_run.id);
+    const runs = [];
+    for (let page = 1; page <= 10; page++) {
+      const { workflow_runs } = await api('GET', `actions/workflows/check.yml/runs?event=pull_request&status=completed&head_sha=${edit.head.sha}&per_page=100&page=${page}`);
+      runs.push(...workflow_runs);
+      if (workflow_runs.length < 100) break;
+    }
+    const all = await api('GET', `pulls?state=all&head=${encodeURIComponent(edit.head.label)}&per_page=100`);
+    const id = latest(runs, edit.number, all.length < 100 && which(all, edit.head.sha, edit.number));
+    if (id) console.log(id);
+    return;
+  }
+  // Only GitHub can say which pull request this is. Never take its number from the files of the run.
+  const pulls = await api('GET', `pulls?state=open&head=${encodeURIComponent(`${HEAD_OWNER}:${HEAD_BRANCH}`)}&per_page=100`);
+  const pull = which(pulls, HEAD_SHA, edit?.number || linked?.[0]?.number);
+  if (!pull || linked?.length > 1 || pulls.length === 100) return console.log('No single open pull request for this run.');
   const jobs = results((await api('GET', `actions/runs/${RUN_ID}/jobs?per_page=100`)).jobs || []);
-  const read = f => { const p = path.join(folder, f); return existsSync(p) ? readFileSync(p, 'utf8').slice(0, 400_000) : ''; }, json = f => { try { return JSON.parse(read(f)); } catch { return null; } };
+  const read = f => { const p = path.join(folder, f); return existsSync(p) ? hide(readFileSync(p, 'utf8')).slice(0, 400_000) : ''; }, json = f => { try { return JSON.parse(read(f)); } catch { return null; } };
   const said = Object.fromEntries(Object.keys(NAMES).map(n => [n, n === 'test' ? read('said-test-ubuntu-latest/said.txt') || read('said-test-windows-latest/said.txt').replace(/^(?=.)/, 'Only on Windows:\n') : read(`said-${n}/said.txt`)])), changes = json('pictures/changes.json');
   const old = (await api('GET', `issues/${pull.number}/comments?per_page=100`)).find(c => c.body?.startsWith(MARK) && c.user?.type === 'Bot'), last = old?.body.match(/<!-- open: ([\w,]*) -->/);
   const a = answer({ jobs, found: json('said-rules/rules.json')?.found, said, changes: Array.isArray(changes) ? changes : [], body: pull.body || '', before: last ? last[1].split(',').filter(Boolean) : null, run: `https://github.com/${repo}/actions/runs/${RUN_ID}` });

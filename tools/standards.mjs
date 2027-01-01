@@ -7,12 +7,13 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { hide } from './keys.mjs';
 
 const args = process.argv.slice(2), flag = n => (args.includes(n) ? args[args.indexOf(n) + 1] : ''), git = (...a) => execFileSync('git', a, { encoding: 'utf8', maxBuffer: 1e8 });
 const root = git('rev-parse', '--show-toplevel').trim(); process.chdir(root);
 const since = () => { for (const main of ['origin/main', 'main']) try { return execFileSync('git', ['merge-base', 'HEAD', main], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { /* not here */ } return 'HEAD~1'; }, base = flag('--base') || since();
 const APP = 'skills/crambook/template/public/app/', STYLES = [APP + 'style.css', 'site/src/site.css'], found = [];
-const say = level => (rule, file, line, text, how) => found.push({ level, rule, file, line, text: String(text).trim().slice(0, 160), how }), fix = say('fix'), look = say('look');
+const say = level => (rule, file, line, text, how) => found.push({ level, rule, file: hide(file), line, text: hide(text).trim().slice(0, 160), how: hide(how) }), fix = say('fix'), look = say('look');
 
 /* ---------- the changed lines: { file: [[number, text], …] } ---------- */
 const added = new Map(), isNew = new Set(), untracked = git('ls-files', '-o', '--exclude-standard', '-z').split('\0').filter(Boolean); let file = '', at = 0;
@@ -89,7 +90,7 @@ each(f => TEXT.test(f) && !/^VERSION-10\.md$|standards\.mjs$|quality\.mjs$|tests
   if (/—/.test(raw) && !/[‐‑–]—|—\]|\[[^\]]*—/.test(raw)) fix('em dash', f, n, raw, 'Use a full stop, a comma, a colon or brackets');
   if (!f.endsWith('.test.js') && /\p{Extended_Pictographic}/u.test(raw.replace(/[©®™↔↕↩↪▶◀✓✔✏]/g, ''))) fix('emoji', f, n, raw, 'No emoji. Icons are drawn lines: icon() in util.js');
   if (/[\w-]+\.workers\.dev/.test(raw) && !/\*\.workers\.dev|`/.test(raw)) fix('private', f, n, raw, 'This address shows the name of an account');
-  if (/\b(sk-[\w-]{16,}|AIza[\w-]{20,}|ghp_\w{20,}|xox[bp]-)/.test(raw)) fix('key', f, n, 'a key', 'Delete this key at the provider now. What was pushed once can be read by everyone, also after it is deleted here');
+  if (hide(raw) !== raw) fix('key', f, n, 'a key', 'Delete this key at the provider now. What was pushed once can be read by everyone, also after it is deleted here');
   if (/https?:\/\/[^\s'")]*\b(cdn|googleapis\.com\/css|unpkg|jsdelivr|google-analytics|googletagmanager|plausible|hotjar)/.test(raw) && f.startsWith('skills/crambook/template/public')) fix('from elsewhere', f, n, raw, 'A site loads nothing from other servers: no CDN, no fonts from elsewhere, nothing that counts visitors');
 });
 

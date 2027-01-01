@@ -1,7 +1,8 @@
 // What the bot of a pull request says. It shows text that strangers wrote, so nothing in it may work as a mention, a link or HTML.
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { results, gist, answer, plain, faults } from './bot.mjs';
+import { results, gist, answer, plain, faults, which, latest } from './bot.mjs';
 
 const body = '## What is new, in one sentence\n\nStudents can write notes.\n\n## Pictures\n\n![a](https://github.com/user-attachments/1)', run = 'https://github.com/x/y/actions/runs/1', good = { rules: 'success', test: 'success', phone: 'success', motion: 'skipped' };
 test('all is well', () => { const a = answer({ jobs: good, body, run }); assert.deepEqual(a.open, []); assert.match(a.text, /Everything passes/); assert.doesNotMatch(a.text, /Movement/); assert.equal(a.news, ''); });
@@ -35,4 +36,36 @@ test('the same fault is known again in a second run, and another one is another'
   const desk = n => `Notes\nFAIL  Safari, mouse: a line lands where the mouse was   [{'box': [${n}, 306]}]\n185 of 186 checks of the desk passed.`.replace('Notes\n', ''), use = `  Enter on "All" does not clear the boxes\n      webkit: 3\nNote: no AI\n479 of 480 checks of everyday use passed.`;
   assert.deepEqual(faults(desk(298)), faults(desk(311))); assert.equal(faults(desk(1)).length, 1); assert.deepEqual(faults(use), ['Enter on "All" does not clear the boxes']); assert.deepEqual(faults('JUMPS  filter: glide .a: jumped (2 steps)\n234 of 235 movements are smooth.'), ['filter: glide .a']);
   assert.ok(!faults('JUMPS  filter: glide .b: popped in').includes(faults('JUMPS  filter: glide .a: popped in')[0]));
+});
+
+test('the untouched form and a picture inside a comment still need an answer', () => {
+  const form = readFileSync(new URL('../.github/PULL_REQUEST_TEMPLATE.md', import.meta.url), 'utf8');
+  const ask = (body, changes) => answer({ jobs: good, body, changes, run }).open;
+  assert.deepEqual(ask(form), ['description']);
+  assert.deepEqual(ask(form.replace('Added / Changed / Removed / Fixed', 'Fixed')), ['description']);
+  assert.deepEqual(ask(body.replace(/!\[.*/, '<!-- ![a](picture) -->'), [{}]), ['description']);
+  assert.deepEqual(ask(body, [{}]), []);
+});
+test('no part of a run shows a key, even at the end of a long line', () => {
+  for (const prefix of ['sk-', 'ghp_', 'AIza', 'xox' + 'b-', 'xox' + 'p-']) {
+    const key = prefix + 'example'.repeat(6), found = [{ level: 'fix', rule: key, file: key, how: key, text: key }];
+    const a = answer({ jobs: { ...good, test: 'failure' }, body, run, found, changes: [{ page: key, layout: key }], said: { test: key + ' ' + key } });
+    for (const s of [a.text, gist(' '.repeat(5) + key), plain(key, 12), ...faults(key)]) assert.ok(!s.includes('example'));
+  }
+});
+test('the bot says nothing when two pull requests have the same head', () => {
+  const head = { sha: 'a' }, a = { number: 11, head }, b = { number: 12, head };
+  assert.equal(which([b, a], 'a'), undefined);
+  assert.equal(which([b], 'a', 11), undefined);
+  assert.equal(which([a], 'a', 11), a);
+  assert.equal(which([a], 'b'), undefined);
+});
+test('editing the description uses only the newest completed check of this pull request', () => {
+  const check = (id, ...numbers) => ({ id, status: 'completed', conclusion: 'failure', pull_requests: numbers.map(number => ({ number })) });
+  const runs = [check(80, 11), check(82, 12), check(81, 11), { ...check(83, 11), status: 'in_progress' }, { ...check(84, 11), conclusion: 'cancelled' }];
+  assert.equal(latest(runs, 11), 81);
+  assert.equal(latest(runs, 13), undefined);
+  assert.equal(latest([...runs, check(85)], 11), undefined);
+  assert.equal(latest([...runs, check(85)], 11, true), 85);          // from a fork: GitHub gives no number
+  assert.equal(latest([...runs, check(85, 11, 12)], 11), undefined);
 });

@@ -20,22 +20,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@v7
+        with: { ref: '${{ github.event.repository.default_branch }}', persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
       - name: Which run
         id: run
         env:
-          GH_TOKEN: ${{ github.token }}
-          THIS: ${{ github.event.workflow_run.id }}
-          SHA: ${{ github.event.pull_request.head.sha }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
-          # none yet: the checks are still running, and answer when they are done
-          id="$THIS"; [ -n "$id" ] || id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow check.yml --commit "$SHA" --event pull_request --json databaseId,status,conclusion --jq '[.[] | select(.status == "completed" and .conclusion != "cancelled")][0].databaseId // empty')
+          id=$(node tools/bot.mjs --run)
           echo "id=$id" >> "$GITHUB_OUTPUT"
-      - if: steps.run.outputs.id
-        uses: actions/checkout@v7
-        with: { ref: '${{ github.event.repository.default_branch }}', persist-credentials: false }
-      - if: steps.run.outputs.id
-        uses: actions/setup-node@v7
-        with: { node-version: 22 }
       - name: What the checks wrote
         if: steps.run.outputs.id
         env:

@@ -54,6 +54,10 @@ async def main():
 
         async def moving(name, engine):
             c = await context(engine, name, h=520); p = await c.new_page(); await go(p, 'learn'); here = await p.evaluate('location.hash')
+            await p.keyboard.press('Control+k'); await nap(p)
+            if await p.locator('#found-1').count():
+                await p.hover('#found-1'); test(await p.locator('.finder input').get_attribute('aria-activedescendant') == 'found-1', 'the first movement of the mouse misses a search result', name)
+            await p.keyboard.press('Escape'); await nap(p, 350)
             await p.evaluate("document.querySelector('.skip').focus()"); await p.keyboard.press('Enter'); await nap(p); test(await p.evaluate("document.documentElement.dataset.page") == 'learn' and await p.evaluate(focus, '#main'), '"Skip to content" leaves the page', name)
             await p.keyboard.press('Shift+ArrowRight'); await nap(p); test(await p.evaluate('location.hash') == here, 'Shift and an arrow key, for selecting text, opens another topic', name)
             if len(topics) > 1:
@@ -116,6 +120,11 @@ async def main():
                 return False
             whole = await total(); n = await rows.count()
             if n > 2:
+                await button.focus(); await p.keyboard.press('Enter'); await nap(p)
+                await rows.nth(1).hover()
+                test(await button.get_attribute('aria-activedescendant') == await rows.nth(1).get_attribute('id'), 'the first movement of the mouse leaves the mark on the first row', name)
+                await p.keyboard.press('Home'); await rows.nth(1).dispatch_event('pointermove', {'pointerType': 'touch', 'screenX': 17, 'screenY': 19})
+                test(await button.get_attribute('aria-activedescendant') == await rows.first.get_attribute('id'), 'a finger scrolling a list changes what Enter will choose', name); await p.keyboard.press('Escape')
                 await button.click(); await rows.nth(n - 1).click(); one = await total(); await rows.nth(n - 2).click(); two = await total()
                 test(await p.evaluate(is_open), 'a dropdown with tick boxes closes after the first tick', name); test(0 < one < two <= whole, 'two ticked topics do not add up', f'{name}: {one}, then {two} of {whole}'); marks = await p.evaluate(ticked)
                 await p.reload(); await stand_in.until(p, READY); await nap(p); test(marks == await p.evaluate(ticked) and await total() == two, 'ticked topics are gone after a reload', name)

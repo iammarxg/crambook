@@ -41,7 +41,7 @@ function listbox({ label, rows, many, compact, start, pick }) {
   const away = outside(root, () => hide(), many);
   let group = null;
   rows.forEach(({ el, group: g }, i) => {
-    el.id = `${id}-${i}`; el.addEventListener('pointermove', () => { if (active !== i && moved()) mark(i, false); }); el.addEventListener('click', () => choose(i));
+    el.id = `${id}-${i}`; for (const type of ['pointerover', 'pointermove']) el.addEventListener(type, e => { if (active !== i && moved(e)) mark(i, false); }); el.addEventListener('click', () => choose(i));
     if (g && g !== group) { group = g; menu.append(h('li.group', { role: 'presentation' }, h('bdi', g))); } menu.append(el);
   });
   function mark(i, scroll = true) {

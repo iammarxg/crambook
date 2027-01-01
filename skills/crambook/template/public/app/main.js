@@ -121,7 +121,7 @@ function finder() {
     const q = input.value.trim(), must = ordered.filter(t => (narrowed() ? within(t.id) : t.level === 'must')), hits = q ? find(q) : (must.length ? must : ordered).slice(0, 7);
     rows = hits.map(t => ({ run: () => go('learn/' + t.id), el: turn(h('li', { role: 'option' }, h('span', t.title, h('small', chapterOf(t).title)), h('em', within(t.id) ? LEVELS[t.level] : `Not in “${narrowed().label}”`)), t.title) }));
     if (q && ai.on) rows.push({ run: () => askPlain(q), el: h('li.ask', { role: 'option' }, icon('spark', 18), h('span', 'Ask AI: ', h('bdi', q))) });
-    rows.forEach((r, i) => { r.el.id = `found-${i}`; r.el.addEventListener('click', () => pick(i)); r.el.addEventListener('pointermove', () => { if (at !== i && moved()) mark(i); }); });
+    rows.forEach((r, i) => { r.el.id = `found-${i}`; r.el.addEventListener('click', () => pick(i)); for (const type of ['pointerover', 'pointermove']) r.el.addEventListener(type, e => { if (at !== i && moved(e)) mark(i); }); });
     list.replaceChildren(...(rows.length ? rows.map(r => r.el) : [h('li.none', 'Nothing matches. Try another word.')])); mark(0);
   };
   const mark = i => { at = i; rows.forEach((r, k) => r.el.setAttribute('aria-selected', String(k === i))); light(list, rows[i]?.el); rows[i]?.el.scrollIntoView({ block: 'nearest' }); rows[i] ? input.setAttribute('aria-activedescendant', `found-${i}`) : input.removeAttribute('aria-activedescendant'); };

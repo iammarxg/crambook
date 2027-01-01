@@ -31,15 +31,14 @@ window.__rec = (selectors, ms) => {
 };"""
 
 def between(values, least):
-    """How many frames were clearly between the first and the last value. None when nothing changed."""
-    a, b = values[0], values[-1]
-    if abs(b - a) < least: return None
-    low, high = min(a, b), max(a, b); edge = (high - low) * .04
-    return len({round(v, 1) for v in values if low + edge < v < high - edge})
+    """How many frames were clearly between the first and the last value, or a little beyond the end: a switch goes too far and comes back. None when nothing changed."""
+    a, b = values[0], values[-1]; way = abs(b - a)
+    if way < least: return None
+    return len({round(v, 1) for v in values if min(a, b) - way * .3 < v < max(a, b) + way * .3 and abs(v - a) > way * .04 and abs(v - b) > way * .04})
 
 def needed(most, times, values):
-    """How many steps there must be: all that could be seen in the 150 ms after it began, and at least one."""
-    began = next((i for i, v in enumerate(values) if v != values[0]), 0); drawn = [t for t in times if times[max(0, began - 1)] < t <= times[max(0, began - 1)] + 150]
+    """How many steps there must be: all that could be seen in the 100 ms after it began (the shortest movement takes 130), and at least one."""
+    began = next((i for i, v in enumerate(values) if v != values[0]), 0); drawn = [t for t in times if times[max(0, began - 1)] < t <= times[max(0, began - 1)] + 100]
     return max(1, min(most, len(drawn) - 1))
 
 def judge(kind, frames, sel, before):

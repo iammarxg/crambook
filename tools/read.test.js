@@ -61,12 +61,21 @@ d = pymupdf.open(); p = d.new_page(width=480, height=270); p.insert_text((40, 60
   run('-c', `import sys, pymupdf
 d = pymupdf.open(sys.argv[1]); pic = d[0].get_pixmap(); e = pymupdf.open(); e.new_page(width=480, height=270).insert_image(pymupdf.Rect(0, 0, 480, 270), pixmap=pic); d.close(); e.save(sys.argv[1])`, path.join(dir, 'decks/Chapter 8.pdf')); assert.equal(go().status, 0); assert.equal((await list())[1].slides[0].words, '', 'the words of a page that is a picture now');
   await topics(['a', 'الأولى, slide 1; الثانية, slide 1; deck 2, slide 1']); const ids = go('--deck', 'الأولى=Chapter 7.pdf', '--deck', 'الثانية=Chapter 8.pdf', '--deck', 'deck 2=Chapter 2 Hubs.pdf'); assert.equal(ids.status, 0, ids.stderr); assert.equal(new Set((await list()).map(d => d.id)).size, 3);
+  // the same number on two pages: one slide that was printed step by step, or two different ones. Then it asks
+  const twice = run('-c', `import sys, pymupdf
+for name, all in (('Chapter 5 Doubles', (('1', 'The title'), ('1', 'What comes today'), ('2', 'Hubs'), ('3', 'Ports'))), ('Chapter 6 Steps', (('1', 'Hubs'), ('2', 'A hub repeats'), ('2', 'A hub repeats|to every port'), ('3', 'Ports')))):
+    d = pymupdf.open()
+    for n, said in all:
+        p = d.new_page(width=480, height=270); [p.insert_text((40, 60 + 40 * i), l) for i, l in enumerate(said.split('|'))]; p.insert_text((440, 250), n)
+    d.save(sys.argv[1] + '/' + name + '.pdf')`, path.join(dir, 'decks')); assert.equal(twice.status, 0, twice.stderr);
+  await topics(['a', 'Ch 5, slide 1']); assert.match(go().stderr, /Ch 5, slide 1: it is there more than once, on the pages 1, 2[^]*--deck "Ch 5=/); assert.equal(go('--deck', 'Ch 5=Chapter 5 Doubles.pdf:2-4').status, 0); assert.match((await list())[0].slides[0].words, /What comes today/);
+  await topics(['a', 'Ch 6, slide 2']); const step = go(); assert.equal(step.status, 0, step.stderr); assert.match((await list())[0].slides[0].words, /repeats[^]*every port/);
   await topics(['a', 'Final Q1']); assert.match(go().stderr, /are deleted/); assert.deepEqual(await there(), []); assert.deepEqual(await list(), []); assert.deepEqual((await readdir(site)).filter(f => /new/.test(f)), []);
 });
 test('the number of a slide is the printed one, also with a bullet before it, and a number in the text stays', { skip: !has('import sys') && 'no Python' }, () => {
   const r = run('-c', `import sys, json; sys.path.insert(0, sys.argv[1]); import material as m
-print(json.dumps([[n for n, _ in m.numbers([(1, ['A', '• 11']), (2, ['B', '• 12']), (3, ['C']), (4, ['D', '• 14'])])], m.tidy([(1, ['Sample values', '1', 'is the first value'])])[0][1], m.tidy([(1, ['Example values', '• 1', 'Explanation', '1'])])[0][1], [x[1] for x in m.tidy([(1, ['A', '• 11']), (2, ['B', '• 12'])])], m.numbers([(1, ['A', '1']), (2, ['B', '2']), (3, ['C', '1']), (4, ['D', '2'])]), [n for n, _ in m.numbers([(1, ['Title']), (2, ['Outline']), (3, ['C', '1']), (4, ['D', '2']), (5, ['E', '3']), (6, ['F', '4'])])]]))`, scripts);
-  assert.deepEqual(JSON.parse(r.stdout || `"${r.stderr}"`), [[11, 12, 13, 14], ['Sample values', '1', 'is the first value'], ['Example values', '• 1', 'Explanation'], [['A'], ['B']], [[1, true], [2, true], [3, false], [4, false]], [0, 0, 1, 2, 3, 4]]);
+print(json.dumps([[n for n, _ in m.numbers([(1, ['A', '• 11']), (2, ['B', '• 12']), (3, ['C']), (4, ['D', '• 14'])])], m.tidy([(1, ['Sample values', '1', 'is the first value'])])[0][1], m.tidy([(1, ['Example values', '• 1', 'Explanation', '1'])])[0][1], [x[1] for x in m.tidy([(1, ['A', '• 11']), (2, ['B', '• 12'])])], m.numbers([(1, ['A', '1']), (2, ['B', '2']), (3, ['C', '1']), (4, ['D', '2'])]), [n for n, _ in m.numbers([(1, ['Title']), (2, ['Outline']), (3, ['C', '1']), (4, ['D', '2']), (5, ['E', '3']), (6, ['F', '4'])])], [n for n, _ in m.numbers([(1, ['A', '11', '[notes] said aloud']), (2, ['B', '12', '[notes] 7'])])], m.tidy([(1, ['A', '11', '[notes] said aloud']), (2, ['B', '12'])])[0][1]]))`, scripts);
+  assert.deepEqual(JSON.parse(r.stdout || `"${r.stderr}"`), [[11, 12, 13, 14], ['Sample values', '1', 'is the first value'], ['Example values', '• 1', 'Explanation'], [['A'], ['B']], [[1, true], [2, true], [3, false], [4, false]], [0, 0, 1, 2, 3, 4], [11, 12], ['A', '[notes] said aloud']]);
 });
 test('even with a day left, all topics and requested photos come before handover', async () => {
   const guide = await readFile(path.join(scripts, '../SKILL.md'), 'utf8');

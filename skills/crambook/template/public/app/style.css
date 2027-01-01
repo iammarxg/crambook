@@ -74,7 +74,7 @@ code, kbd { font-family: var(--mono); font-size: .92em; }
 .skip:focus { top: 0; }
 
 /* ---------- buttons ---------- */
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 8px 18px; border-radius: 10px; background: var(--pen); color: var(--pen-ink); border: 1px solid var(--pen); font-weight: 600; line-height: 1.25; text-decoration: none; text-align: center; transition: background .15s, border-color .15s, color .15s; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 8px 18px; border-radius: 21px; background: var(--pen); color: var(--pen-ink); border: 1px solid var(--pen); font-weight: 600; line-height: 1.25; text-decoration: none; text-align: center; transition: background .15s, border-color .15s, color .15s; }
 @media (hover: hover) { .btn:hover:not(:disabled) { background: var(--pen-hover); border-color: var(--pen-hover); } }
 .btn:active:not(:disabled) { transform: translateY(1px); }
 .btn.ghost { background: transparent; color: var(--ink); border-color: var(--line-strong); }

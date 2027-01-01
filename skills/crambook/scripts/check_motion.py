@@ -197,6 +197,13 @@ async def main():
             await check('another colour of the pen', '.pad .dot:nth-child(2)', ('same', '.pad-paper'), ('stay', '.pad-tools')); await check('back to typing', '.pad-tools [data-value=type]', ('glide', '.pad-tools .segmented .pill'), ('same', '.pad-paper'))
             await p.fill('.pad textarea', 'One line'); await p.wait_for_timeout(350); await check('all notes as a PDF', '.pad-head [aria-label="All notes as a PDF"]', ('enter', 'dialog.box'), ms=800); await p.wait_for_selector('.confirm a.btn', timeout=15000); await p.wait_for_timeout(300); await check('the box of the PDF closes', '.confirm .btn.ghost', ('leave', 'dialog.box')); await p.wait_for_timeout(250)
             await check('the notes close', '.pad-head [aria-label="Close the notes"]', ('glide', '.pad'), *([('glide', '.topic')] if p.viewport_size['width'] > 760 else []), ('stay', '.top'))
+        async def move(p, go, check):
+            """The box for the progress on another device."""
+            await go('home')
+            if not await p.locator('.move .link').count(): skipped.append('the progress on another device'); return
+            await check('the box of the progress opens', '.move .link', ('enter', 'dialog.box'), ('same', '.confirm .btn.ghost')); await p.click('dialog .btn.ghost'); await p.wait_for_timeout(300)
+            at = "[...document.querySelectorAll('.confirm .btn')].map(b => b.offsetLeft)"; first = await p.evaluate("() => { document.querySelector('.move .link').click(); return " + at + "; }"); await stand_in.until(p, "document.querySelector('.confirm .btn:not(.ghost):not([aria-disabled])')"); then = await p.evaluate(at); results.append((len(first) == 3 and first == then, 'the file is ready: stay .confirm .btn', f'the buttons were pushed aside: {first} {then}')); text = await p.evaluate("""import('./app/data.js').then(d => JSON.stringify({ is: 'progress of Crambook', course: d.course.id, at: Date.now(), saved: { learned: { [d.ordered[0].id]: Date.now() } }, pads: {}, drawn: {}, chats: [] }))""")
+            await check('a file with progress is opened', lambda: p.set_input_files('dialog input[type=file]', files=[{'name': 'x.txt', 'mimeType': 'text/plain', 'buffer': text.encode()}]), ('enter', '.confirm h2'), ('same', 'dialog.box'), ms=900); await check('both are put together', 'dialog .btn:not(.ghost)', ('enter', '.confirm h2'), ('glide', '.confirm'), ('same', 'dialog.box'), ms=1400); await check('the box of the progress closes', 'dialog .btn', ('leave', 'dialog.box'))
         async def slides(p, go, check):
             topic = await p.goto(BASE) and await p.evaluate("import('./app/data.js').then(d => d.ordered.find(t => d.slidesOf?.get(t.id)?.length > 1)?.id)")
             if not topic: skipped.append('the real slides (this course shows none)'); return
@@ -228,7 +235,7 @@ async def main():
             await go('home'); await check('phone tab bar', '.tabbar a[data-view=learn]', ('glide', '.tabbar .nav-mark'), ('enter', '.topic'))
             await check('phone topic list', '.toc-mobile > .dis-btn', ('glide', '.toc-mobile > .dis-body'), ('turn', '.toc-mobile > .dis-btn .i-chev'))
 
-        groups = [group(tabs), group(pages), group(questions), group(boxes), group(ai), group(phone, 390), group(desk), group(desk_phone, 390), group(notes), group(notes, 390), group(slides), group(slides, 390)]
+        groups = [group(tabs), group(pages), group(questions), group(boxes), group(ai), group(phone, 390), group(desk), group(desk_phone, 390), group(notes), group(notes, 390), group(slides), group(slides, 390), group(move), group(move, 390)]
         for i in range(0, len(groups), 3): await asyncio.gather(*groups[i:i + 3])      # three at a time, so frames are not lost
         for name in ('webkit', 'firefox'):                                  # Safari and Firefox close things in their own way
             try: other = await getattr(pw, name).launch()

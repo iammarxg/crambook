@@ -10,7 +10,8 @@ export const notes = (() => {
   let none = false; const open = async () => { for (let i = 0; ; i++) try { const now = await once(); none = false; return now; } catch (e) { if (none || i > 1) { none = true; throw e; } await new Promise(done => setTimeout(done, 90 * (i + 1))); } };
   const run = async (mode, work) => { const db = await open(); return new Promise((done, fail) => { const t = db.transaction('pages', mode), r = work(t.objectStore('pages')); t.oncomplete = () => done(r.result); t.onerror = t.onabort = () => fail(t.error); }); };
   // Safari keeps a page that was left for the Back button, as it is. A transaction that is still open in it then blocks the next page for good
-  return { kept: true, readOnly: false, shut() { db?.close(); db = opened = null; },
+  // owed: what a file of another device brought for a paper when there was no room (move.js). It goes along with the next change of that paper
+  return { kept: true, readOnly: false, owed: new Map(), shut() { db?.close(); db = opened = null; },
     async get(key) { if ((this.readOnly || unsaved.has(key)) && spare.has(key)) return spare.get(key); try { return await run('readonly', s => s.get(key)); } catch { this.kept = false; return spare.get(key); } },
     /** Reads and writes in one go, so that nothing another tab wrote in between is lost. work(list, waiting): waiting is what had no room before and is only here. */
     async alter(key, work) {

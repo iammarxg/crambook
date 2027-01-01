@@ -18,7 +18,8 @@ function layOut(notes, unit, thick) {
     const wide = note.lines.length ? note.wrap || NARROW : (W - 2 * SIDE) / SMALL + 2 * PAD; box.style.width = wide + 'px'; box.replaceChildren(...note.text.replace(/\s+$/, '').split('\n').map(line => h('div', { dir: 'auto' }, line || h('br'))));
     const zero = box.getBoundingClientRect(), rows = [...box.children].flatMap(el => rowsOf(el).map(([text, r]) => ({ text, dir: getComputedStyle(el).direction, x: r.left - zero.left, top: r.top - zero.top, end: r.bottom - zero.top })));
     const lines = note.lines.map(l => { const xs = l.pts.map(p => p[0]), ys = l.pts.map(p => p[1]), edge = thick / 2; return { d: shape({ k: 'pen', s: thick, pts: l.pts }).d, color: INK[l.c] || INK.black, right: (Math.max(...xs) + edge) * unit, top: Math.max(0, Math.min(...ys) - edge) * unit, end: (Math.max(...ys) + edge) * unit }; });
-    const all = [...rows, ...lines], tall = Math.max(0, ...all.map(x => x.end)), s = Math.min(SMALL, (W - 2 * SIDE) / Math.max(wide - 2 * PAD, ...lines.map(l => l.right - PAD)));
+    const all = [...rows, ...lines], tall = Math.max(0, ...all.map(x => x.end)), fits = END - TOP - 44; let s = Math.min(SMALL, (W - 2 * SIDE) / Math.max(wide - 2 * PAD, ...lines.map(l => l.right - PAD)));
+    if (lines.length && tall * s > fits && tall * s < fits * 1.25) s = fits / tall;          // a little smaller, and it is not cut
     /** Where the page ends that begins at from, when the piece stands at y: between two lines of text, and never in a drawing, unless that is taller than a page. from: nothing fits. */
     const cut = (from, y) => {
       const room = from + (END - y) / s; if (tall <= room) return tall;

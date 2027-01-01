@@ -195,6 +195,7 @@ async def main():
             await check('the notes open', opens, ('glide', '.pad'), *([('glide', '.topic')] if p.viewport_size['width'] > 760 else [('enter', '#scrim')]), ('stay', '.top')); await p.wait_for_timeout(300)
             await check('from typing to the pen', '.pad-tools [data-value=pen]', ('glide', '.pad-tools .segmented .pill'), ('same', '.pad-paper'), ('stay', '.pad-tools .segmented'))
             await check('another colour of the pen', '.pad .dot:nth-child(2)', ('same', '.pad-paper'), ('stay', '.pad-tools')); await check('back to typing', '.pad-tools [data-value=type]', ('glide', '.pad-tools .segmented .pill'), ('same', '.pad-paper'))
+            await p.fill('.pad textarea', 'One line'); await p.wait_for_timeout(350); await check('all notes as a PDF', '.pad-head [aria-label="All notes as a PDF"]', ('enter', 'dialog.box'), ms=800); await p.wait_for_selector('.confirm a.btn', timeout=15000); await p.wait_for_timeout(300); await check('the box of the PDF closes', '.confirm .btn.ghost', ('leave', 'dialog.box')); await p.wait_for_timeout(250)
             await check('the notes close', '.pad-head [aria-label="Close the notes"]', ('glide', '.pad'), *([('glide', '.topic')] if p.viewport_size['width'] > 760 else []), ('stay', '.top'))
         async def slides(p, go, check):
             topic = await p.goto(BASE) and await p.evaluate("import('./app/data.js').then(d => d.ordered.find(t => d.slidesOf?.get(t.id)?.length > 1)?.id)")

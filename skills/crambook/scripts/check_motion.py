@@ -11,6 +11,7 @@ Kinds of check:
   light   the one light of a list glides to another row
   stay    it does not move at all, although something beside it changes
   same    the element is still the same one afterwards (a rebuilt element can never animate from its old state)
+A movement needs three steps between its start and its end. A slow computer, such as those of GitHub, draws only two or three pictures in that time: then it needs one in each of them. A jump has none, on any computer.
 Controls that this course does not have are listed as not checked, and so is the AI when it is off. Exits with 1 when something jumps.
 """
 import asyncio, sys
@@ -26,7 +27,7 @@ window.__rec = (selectors, ms) => {
   const look = s => { const e = find(s); if (!e || !e.isConnected) return null; if (!first[s]) first[s] = e;
     const r = e.getBoundingClientRect(); let o = 1; for (let n = e; n && n.nodeType === 1; n = n.parentElement) { const c = getComputedStyle(n); o *= c.visibility === 'hidden' && n === e ? 0 : Number(c.opacity); }
     const c = getComputedStyle(e), m = new DOMMatrix(c.transform); return { x: r.x, y: r.y, w: r.width, h: r.height, o: r.width && r.height ? o : 0, turn: Math.round(Math.atan2(m.b, m.a) * 57.3), color: c.color + c.backgroundColor, same: e === first[s], light: new DOMMatrix(getComputedStyle(e, '::after').transform).f }; };
-  return new Promise(done => { const step = () => { frames.push(Object.fromEntries(selectors.map(s => [s, look(s)]))); window.__vt ||= document.getAnimations().some(a => a.effect?.pseudoElement?.startsWith('::view-transition')); performance.now() - t0 < ms ? requestAnimationFrame(step) : done(frames); }; step(); });
+  return new Promise(done => { const step = () => { const t = performance.now(); frames.push(Object.fromEntries(selectors.map(s => { const it = look(s); if (it) it.t = t; return [s, it]; }).concat([['t', t]]))); window.__vt ||= document.getAnimations().some(a => a.effect?.pseudoElement?.startsWith('::view-transition')); performance.now() - t0 < ms ? requestAnimationFrame(step) : done(frames); }; step(); });
 };"""
 
 def between(values, least):
@@ -36,25 +37,32 @@ def between(values, least):
     low, high = min(a, b), max(a, b); edge = (high - low) * .04
     return len({round(v, 1) for v in values if low + edge < v < high - edge})
 
+def needed(most, times, values):
+    """How many steps there must be: all that could be seen in the 150 ms after it began, and at least one."""
+    began = next((i for i, v in enumerate(values) if v != values[0]), 0); drawn = [t for t in times if times[max(0, began - 1)] < t <= times[max(0, began - 1)] + 150]
+    return max(1, min(most, len(drawn) - 1))
+
 def judge(kind, frames, sel, before):
     seen = [f[sel] for f in frames]; got = [s for s in seen if s]
     if not got: return False, 'was never on screen'
     if kind == 'same': return got[-1]['same'], 'was rebuilt'
-    if kind == 'light': n = between([s['light'] for s in got], 8); return bool(n) and n >= 3, 'did not follow the pointer' if n is None else f'jumped ({n} steps)'
+    times = [s['t'] for s in got]
+    if kind == 'light': way = [s['light'] for s in got]; n = between(way, 8); return bool(n) and n >= needed(3, times, way), 'did not follow the pointer' if n is None else f'jumped ({n} steps)'
     if kind == 'stay': far = max(abs(got[-1][k] - (before.get(sel) or got[0])[k]) for k in 'xyw'); return far <= 2, f'was pushed or resized by {far:.0f} px'
     if kind in ('color', 'turn'):
-        if kind == 'turn': n = len({s['turn'] for s in got}) - 2; return n >= 2, f'{max(n, 0)} steps'
+        if kind == 'turn': n = len({s['turn'] for s in got}) - 2; return n >= needed(2, times, [s['turn'] for s in got]), f'{max(n, 0)} steps'
         n = len({s['color'] for s in got}) - 2; return n >= 1, f'{max(n, 0)} steps'
     if kind == 'glide':
         got = [s for s in got if s['w'] or s['h']]; start = before.get(sel)   # while it is display: none it has no place
         if not got: return False, 'was never on screen'
         if not start or not (start['w'] or start['h']): start = got[0]
-        best = [between([start[k]] + [s[k] for s in got], 4) for k in 'xywh']; best = [b for b in best if b is not None]
-        return bool(best) and max(best) >= 3, 'did not move at all' if not best else f'jumped ({max(best)} steps)'
+        ways = [[start[k]] + [s[k] for s in got] for k in 'xywh']; times = [got[0]['t'] - 1] + [s['t'] for s in got]; best = [(between(way, 4), needed(3, times, way)) for way in ways]; best = [b for b in best if b[0] is not None]
+        return any(n >= need for n, need in best), 'did not move at all' if not best else f'jumped ({max(best)[0]} steps)'
     if kind == 'enter':
-        n = len({round(s['o'], 2) for s in got if .02 < s['o'] < .98}) + len({round(s['h']) for s in got}) - 1; return n >= 3 and got[-1]['o'] > .9, 'popped in'
+        faint = len({round(s['o'], 2) for s in got if .02 < s['o'] < .98}); need = needed(3, [f['t'] for f in frames], [(s['o'], s['h']) if s else None for s in seen])
+        n = faint + (len({round(s['h']) for s in got}) - 1 if need == 3 else between([s['h'] for s in got], 4) or 0); return n >= need and got[-1]['o'] > .9, 'popped in'          # with so few pictures, only what is really in between counts
     if kind == 'leave':
-        n = len({round(s['o'], 2) for s in got if .02 < s['o'] < .98}); return n >= 2 and (not seen[-1] or seen[-1]['o'] < .05), 'vanished at once' if n < 2 else 'is still there'
+        n = len({round(s['o'], 2) for s in got if .02 < s['o'] < .98}); need = needed(2, [f['t'] for f in frames], [s and s['o'] for s in seen]); return n >= need and (not seen[-1] or seen[-1]['o'] < .05), 'vanished at once' if n < need else 'is still there'
 
 async def main():
     async with async_playwright() as pw:

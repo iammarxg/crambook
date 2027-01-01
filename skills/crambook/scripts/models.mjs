@@ -2,7 +2,8 @@
 // node models.mjs                       every AI service that Crambook knows, and with which kind of key it works
 // node models.mjs <provider> [words]    its models today with prices, newest first. words: only names with them in it, such as "flash" or "claude"
 // The names and prices come from models.dev, a public list, so they are never written from memory. It sends nothing about the user and needs no key.
-import { pathToFileURL } from 'node:url';
+import { existsSync, realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { PRESETS } from '../template/worker/ai.js';
 
 const TOKENS = 30_000, ANSWER = 500;                    // a normal course and a normal answer, for the example of what questions cost
@@ -19,7 +20,8 @@ export async function models(id, ms = 12_000) {
     .sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// an installed skill is often a link to its folder: Node knows this file by its real path, while argv has the path that was typed
+if (existsSync(process.argv[1] || '') && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [id, ...words] = process.argv.slice(2);
   if (!id || !PRESETS[id]) {
     if (id) console.log(`Unknown provider "${id}".\n`);

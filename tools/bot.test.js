@@ -6,7 +6,7 @@ import { crc32, deflateSync } from 'node:zlib';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { results, gist, answer, plain, faults, which, latest } from './bot.mjs';
+import { results, gist, answer, plain, faults, which, latest, unread } from './bot.mjs';
 import { choose, clean, put } from './shown.mjs';
 import { missing } from './form.mjs';
 
@@ -109,6 +109,10 @@ test('the bot says nothing when two pull requests have the same head', () => {
   assert.equal(which([b], 'a', 11), undefined);
   assert.equal(which([a], 'a', 11), a);
   assert.equal(which([a], 'b'), undefined);
+});
+test('CodeRabbit is asked once, and only when it left the change out', () => {
+  const rabbit = body => ({ user: { login: 'coderabbitai[bot]' }, body }), skipped = rabbit('<!-- This is an auto-generated comment: skip review by coderabbit.ai -->\n- [ ] Trigger review'), me = body => ({ user: { login: 'somebody' }, body });
+  assert.ok(unread([me('Hello'), skipped])); assert.ok(!unread([])); assert.ok(!unread([rabbit('I read it')])); assert.ok(!unread([me('skip review by coderabbit')])); assert.ok(!unread([skipped, me('Done.\n@coderabbitai review')])); assert.ok(!unread([skipped, me('@coderabbitai full review')]));
 });
 test('editing the description uses only the newest completed check of this pull request', () => {
   const check = (id, ...numbers) => ({ id, status: 'completed', conclusion: 'failure', pull_requests: numbers.map(number => ({ number })) });

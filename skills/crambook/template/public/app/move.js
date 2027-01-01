@@ -43,7 +43,7 @@ const only = (o, good) => Object.fromEntries(Object.entries(object(o)).filter(([
 const points = l => Array.isArray(l?.pts) && l.pts.length >= 3 && l.pts.every(v => Number.isFinite(v) && Math.abs(v) < 1e7), named = (x, name) => typeof x?.[name] === 'string' && x[name].length < 40;
 const id = v => (typeof v === 'string' && v.length < 60) || (Number.isSafeInteger(v) && v > 0), said = m => typeof m?.content === 'string' && ['user', 'assistant'].includes(m.role);
 /** One thing on a paper, with nothing in it that does not belong there. */
-const known = v => list(v).filter(i => typeof i === 'string' && i.length < 40), thing = it => ({ ...Object.fromEntries(['k', 'c', 's', 'x', 'y', 'text', 'pts'].filter(k => it[k] !== undefined).map(k => [k, it[k]])), ...(named(it, 'i') ? { i: it.i } : {}), ...(named(it, 'from') ? { from: it.from } : {}), ...Object.fromEntries(['was', 'also'].map(k => [k, known(it[k])]).filter(([, v]) => v.length)) });
+const known = v => list(v).filter(i => typeof i === 'string' && i.length < 40), thing = it => ({ ...Object.fromEntries(['k', 'c', 's', ...(it.k === 'text' ? ['x', 'y', 'text'] : ['pts'])].map(k => [k, it[k]])), ...(named(it, 'i') ? { i: it.i } : {}), ...(named(it, 'from') ? { from: it.from } : {}), ...Object.fromEntries(['was', 'also'].map(k => [k, known(it[k])]).filter(([, v]) => v.length)) });
 const message = m => ({ ...Object.fromEntries(['role', 'content', 'selection', 'label'].filter(k => typeof m[k] === 'string').map(k => [k, m[k]])), ...(id(m.n) ? { n: m.n } : {}), ...(m.cut ? { cut: true } : {}) });
 const chat = c => ({ id: c.id, title: String(c.title ?? ''), at: Number(c.at) || 1, items: c.items.filter(said).map(message) });
 /* A question that the AI wrote stands whole in the list of mistakes. It is only taken when everything is there that this kind needs, or the page could not show it. */
@@ -60,13 +60,14 @@ function open(text) {
   let f; try { f = JSON.parse(text); } catch { /* something else */ } if (f?.is !== MARK || !f.saved) return 'This is not a file with progress, or not all of it arrived. Save a new one on the other device.';
   if (f.course !== course.id) return `This file belongs to another course: ${String(f.name || f.course).slice(0, 60)}.`;
   const time = v => Number.isFinite(v) && v > 0 && v < Date.now() + DAY, count = v => Number.isSafeInteger(v) && v > 0 && v < 1e6, s = f.saved;
-  const written = it => (it?.k === 'text' ? typeof it.text === 'string' && Number.isFinite(it.x) && Number.isFinite(it.y) : ['pen', 'marker'].includes(it?.k) && points(it)) && typeof it.c === 'string' && it.s > 0 && it.s < 1e3;
+  const from = (v, least, most) => (Number.isFinite(v) && v >= least && v <= most ? v : 0);
+  const written = it => (it?.k === 'text' ? typeof it.text === 'string' && Number.isFinite(it.x) && Number.isFinite(it.y) : ['pen', 'marker'].includes(it?.k) && points(it)) && typeof it.c === 'string' && Number.isFinite(it.s) && it.s > 0 && it.s < 1e3;
   const ink = Object.entries(object(f.drawn)).map(([k, all]) => [k, k.startsWith('note:') ? list(all).filter(l => named(l, 'n') && points(l) && typeof l.c === 'string') : withNames(list(all).filter(written).map(thing))]);
   return { at: time(f.at) ? f.at : 0, drawn: new Map(ink.filter(([k, all]) => all.length && !/^(copy|sitting):/.test(k))),
     saved: { learned: only(s.learned, time), answers: only(s.answers, v => typeof v?.ok === 'boolean' && count(v.n)), cards: only(s.cards, v => [0, 1, 2, 3].includes(v?.box) && time(v.at)), papers: only(s.papers, v => Number.isFinite(v?.total) && v.total > 0 && Number.isFinite(v.score) && time(v.at)),
       mistakes: only(Object.fromEntries(Object.entries(only(s.mistakes, (v, k) => questionOf.has(k) || object(v) === v)).map(([k, v]) => [k, questionOf.has(k) ? 1 : question(v)])), v => v === 1 || whole(v)) },
     chats: list(f.chats).filter(c => id(c?.id) && Array.isArray(c.items)).map(c => ({ ...chat(c), at: time(c.at) ? c.at : 1 })),
-    pads: Object.fromEntries(Object.entries(only(f.pads, v => typeof v?.text === 'string')).map(([k, v]) => [k, { text: v.text, wrap: v.wrap > 100 && v.wrap < 1e4 ? v.wrap : 0, size: v.size >= 12 && v.size <= 80 ? v.size : 0 }])) };
+    pads: Object.fromEntries(Object.entries(only(f.pads, v => typeof v?.text === 'string')).map(([k, v]) => [k, { text: v.text, wrap: from(v.wrap, 100, 1e4), size: from(v.size, 12, 80) }])) };
 }
 const size = (n, one, many) => (n ? [plural(n, one, many)] : []);
 /** "12 topics learned, 45 questions answered and 3 notes" */

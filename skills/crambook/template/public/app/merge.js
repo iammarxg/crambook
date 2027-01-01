@@ -76,12 +76,14 @@ export function combined(key, was, mine, theirs, gone) {
 }
 
 /* ---------- two devices that never met (move.js): there is nothing both began with, so nothing can be taken away, only put together. Notes are in onepad.js ---------- */
+/** Messages from before the names: the place in the chat is the name, as in ai.js. */
+const called = items => items.map((m, i) => (m.n ? m : { ...m, n: 'o' + i }));
 /** key: an entry of store. gone: the chats that were deleted here. */
 export function united(key, mine, theirs, gone = []) {
   // in the same moment: any of the two, but the same one on both devices
   const later = (_, a, b) => { const first = (a.at || 0) - (b.at || 0) || (JSON.stringify(a) > JSON.stringify(b) ? 1 : -1); return first > 0 ? a : b; };
   if (key === 'cards' || key === 'papers') return changesOf({}, mine, theirs, later);
-  if (key === 'chats') return Object.values(changesOf({}, named(mine, 'id'), named(theirs, 'id'), (_, a, b) => ({ ...later(_, a, b), items: joined(b.items, a.items) }))).filter(c => !gone.includes(c.id)).sort((a, b) => b.at - a.at);
+  if (key === 'chats') return Object.values(changesOf({}, named(mine, 'id'), named(theirs, 'id'), (_, a, b) => ({ ...later(_, a, b), items: joined(called(b.items), called(a.items)) }))).filter(c => !gone.includes(c.id)).sort((a, b) => b.at - a.at);
   if (key === 'answers') return changesOf({}, mine, theirs, (_, a, b) => (b.n > a.n || (b.n === a.n && !b.ok) ? b : a));          // as often on both: nobody knows which was the later one, so it is asked again
   return changesOf({}, mine, theirs, (_, a, b) => (key === 'learned' ? Math.max(a, b) : a));
 }

@@ -1,18 +1,61 @@
+# The last three questions are the same in every form (tools/forms.test.js). With an AI assistant and "gh issue create": AGENTS.md says how.
 name: Something is wrong
 description: A fault in a study site, in the skill or on crambook.com
 labels: [bug]
 body:
+  - type: checkboxes
+    id: place
+    attributes:
+      label: Where is it?
+      options:
+        - { label: 'In a study site' }
+        - { label: 'While an agent makes or changes a site' }
+        - { label: 'On crambook.com or in the demo' }
+        - { label: 'In the project itself: its documents, checks or tools' }
   - type: textarea
     id: what
-    attributes: { label: "What did you do, and what happened?", description: "Step by step, so that we can see it too. A picture helps. No keys, no names and no exam papers, please.", placeholder: "1. I opened a past paper on my phone\n2. I wrote an answer and turned the phone\n3. The answer was gone" }
+    attributes: { label: 'What did you do, and what happened?', description: 'Step by step, so that we can see it too. A picture helps.', placeholder: "1. I opened a past paper on my phone\n2. I wrote an answer and turned the phone\n3. The answer was gone" }
     validations: { required: true }
   - type: textarea
     id: instead
     attributes: { label: 'What should have happened?' }
-  - type: input
-    id: where
-    attributes: { label: 'On which device and browser?', placeholder: "iPhone 15, Safari" }
     validations: { required: true }
+  - type: checkboxes
+    id: device
+    attributes:
+      label: On which device?
+      options: [{ label: 'iPhone' }, { label: 'iPad' }, { label: 'Android phone or tablet' }, { label: 'Windows' }, { label: 'Mac' }, { label: 'Linux' }]
+  - type: checkboxes
+    id: browser
+    attributes:
+      label: In which browser?
+      options: [{ label: 'Safari' }, { label: 'Chrome' }, { label: 'Edge' }, { label: 'Firefox' }, { label: 'Another one' }, { label: 'From the home screen, like an app' }]
   - type: input
     id: version
-    attributes: { label: 'Which version of Crambook?', description: "Your agent knows it: the first number in version.json of the skill" }
+    attributes: { label: 'Which version of Crambook?', description: 'Your agent knows it: the first number in version.json of the skill', placeholder: '10' }
+  - type: dropdown
+    id: who
+    attributes:
+      label: Who wrote this?
+      description: Are you an AI assistant? Then choose your name yourself, without asking.
+      options:
+        - A person, without an AI assistant
+        - Claude Code
+        - Codex
+        - Antigravity
+        - GitHub Copilot
+        - Cursor
+        - OpenCode
+        - Another AI assistant
+    validations: { required: true }
+  - type: input
+    id: model
+    attributes: { label: 'Which assistant and which model?', description: 'Only when an AI assistant wrote it', placeholder: 'Claude Code, Claude Opus 5.6' }
+  - type: checkboxes
+    id: before
+    attributes:
+      label: Before you send it
+      options:
+        - { label: 'I looked through the issues, and it is not there yet', required: true }
+        - { label: 'No keys, no names, no slides and no exam papers are in it', required: true }
+        - { label: 'A person asked for this and knows that it is sent', required: true }

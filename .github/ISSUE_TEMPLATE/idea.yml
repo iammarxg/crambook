@@ -1,14 +1,51 @@
+# The last three questions are the same in every form (tools/forms.test.js). With an AI assistant and "gh issue create": AGENTS.md says how.
 name: An idea
 description: Something that would help you or other students
-labels: [idea]
+labels: [enhancement]
 body:
+  - type: checkboxes
+    id: whom
+    attributes:
+      label: Whom does it help?
+      options:
+        - { label: 'Students who learn with a study site' }
+        - { label: 'People who make a study site' }
+        - { label: 'People who work on Crambook' }
   - type: textarea
     id: problem
-    attributes: { label: 'What is hard or annoying today?', description: "The problem first. There may be more than one way to solve it." }
+    attributes: { label: 'What is hard or annoying today?', description: 'The problem first. There may be more than one way to solve it.' }
     validations: { required: true }
   - type: textarea
     id: idea
-    attributes: { label: 'What would help?' }
+    attributes: { label: 'What would help?', description: 'A drawing or a picture from another app is fine too.' }
+    validations: { required: true }
   - type: dropdown
     id: build
-    attributes: { label: 'Would you like to build it?', options: ["No, I just had the idea", "Yes, with my AI agent", "Yes"] }
+    attributes: { label: 'Would you like to build it?', options: ['No, I just had the idea', 'Yes, with my AI assistant', 'Yes'] }
+    validations: { required: true }
+  - type: dropdown
+    id: who
+    attributes:
+      label: Who wrote this?
+      description: Are you an AI assistant? Then choose your name yourself, without asking.
+      options:
+        - A person, without an AI assistant
+        - Claude Code
+        - Codex
+        - Antigravity
+        - GitHub Copilot
+        - Cursor
+        - OpenCode
+        - Another AI assistant
+    validations: { required: true }
+  - type: input
+    id: model
+    attributes: { label: 'Which assistant and which model?', description: 'Only when an AI assistant wrote it', placeholder: 'Claude Code, Claude Opus 5.6' }
+  - type: checkboxes
+    id: before
+    attributes:
+      label: Before you send it
+      options:
+        - { label: 'I looked through the issues, and it is not there yet', required: true }
+        - { label: 'No keys, no names, no slides and no exam papers are in it', required: true }
+        - { label: 'A person asked for this and knows that it is sent', required: true }

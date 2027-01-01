@@ -1,0 +1,38 @@
+# The last three questions are the same in every form (tools/forms.test.js). With an AI assistant and "gh issue create": AGENTS.md says how.
+name: A question
+description: You are stuck, or something is not clear
+labels: [question]
+body:
+  - type: textarea
+    id: question
+    attributes: { label: 'What would you like to know?' }
+    validations: { required: true }
+  - type: textarea
+    id: tried
+    attributes: { label: 'What did you try or read already?' }
+  - type: dropdown
+    id: who
+    attributes:
+      label: Who wrote this?
+      description: Are you an AI assistant? Then choose your name yourself, without asking.
+      options:
+        - A person, without an AI assistant
+        - Claude Code
+        - Codex
+        - Antigravity
+        - GitHub Copilot
+        - Cursor
+        - OpenCode
+        - Another AI assistant
+    validations: { required: true }
+  - type: input
+    id: model
+    attributes: { label: 'Which assistant and which model?', description: 'Only when an AI assistant wrote it', placeholder: 'Claude Code, Claude Opus 5.6' }
+  - type: checkboxes
+    id: before
+    attributes:
+      label: Before you send it
+      options:
+        - { label: 'I looked through the issues, and it is not there yet', required: true }
+        - { label: 'No keys, no names, no slides and no exam papers are in it', required: true }
+        - { label: 'A person asked for this and knows that it is sent', required: true }

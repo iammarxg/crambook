@@ -4,7 +4,7 @@ Crambook is free, and students with an exam in two days depend on it. Whatever y
 
 ## Three ways
 
-**Tell us something.** A fault, a wrong sentence, an idea: [open an issue](https://github.com/iammarxg/crambook/issues/new/choose). Say what you did, what happened, and which phone or computer you have.
+**Tell us something.** A fault, a wrong sentence, an idea: [open an issue](https://github.com/iammarxg/crambook/issues/new/choose). A short form asks what you did, what happened, and which phone or computer you have. Stuck? There is one for questions too.
 
 **Let your agent do it.** Did you change something while you made your own site, and it is good? Tell your agent: "Give this back to Crambook." It prepares everything and shows it to you before it is sent. You need no GitHub account for that.
 

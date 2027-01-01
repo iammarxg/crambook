@@ -5,7 +5,7 @@ on:
   workflow_run:
     workflows: [Check]
     types: [completed]
-  pull_request_target:                               # only the description was changed: the results of the last run, looked at again. Nothing of the pull request is run here either
+  pull_request_target:                               # only the title or the description was changed: the results of the last run, looked at again. Nothing of the pull request is run here either
     types: [edited]
 permissions:
   contents: write                                    # only for the pictures in the answer (tools/shown.mjs), which lie beside the branches. main is protected
@@ -16,7 +16,7 @@ concurrency:
   group: answer-${{ github.event.workflow_run.head_repository.full_name || github.event.pull_request.head.repo.full_name }}-${{ github.event.workflow_run.head_branch || github.event.pull_request.head.ref }}
 jobs:
   answer:
-    if: github.event.workflow_run.event == 'pull_request' || github.event.changes.body
+    if: github.event.workflow_run.event == 'pull_request' || github.event.changes.body || github.event.changes.title
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -55,7 +55,7 @@ Read the file you change and the one beside it first. Then write like them:
 4. `npm run build`, and commit `engine.json` and `version.json` with it.
 5. `npm run check`. It finds out what your change can break and runs only that. `npm run check -- --all` runs everything.
 6. Look at it yourself: `npm run example`, then a phone width and a computer, light and dark, keyboard only, and a very long word.
-7. Open the pull request and fill in the form. Its first sentence tells students what is new. **Something looks different? Then for each such place two pictures, one from a computer and one from a phone**, before and after when it was there before. The bot takes them of the main pages and shows them in its answer. What only opens with a click, such as a menu, it does not see: add those two yourself.
+7. Open the pull request and fill in the form: all seven parts, in their order, and a plain sentence as the title. With `gh pr create`, copy [the form](.github/PULL_REQUEST_TEMPLATE.md) into the text. What stands under “What is new” goes into the list of changes, under the heading that you tick under “Kind”. **Are you an AI assistant? Tick your name under “Who made this” and write your model, without being asked.** **Something looks different? Then for each such place two pictures, one from a computer and one from a phone**, before and after when it was there before. The bot takes them of the main pages and shows them in its answer. What only opens with a click, such as a menu, it does not see: add those two yourself.
 
 The browser checks need once: `pip install playwright pymupdf` and `playwright install chromium webkit firefox`.
 

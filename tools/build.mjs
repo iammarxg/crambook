@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { deflateRawSync, crc32 } from 'node:zlib';
+import { KINDS } from './form.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), at = (...p) => path.join(root, ...p), skill = at('skills/crambook'), example = path.join(skill, 'references/example');
 const node = (...args) => execFileSync(process.execPath, args, { stdio: ['ignore', 'pipe', 'inherit'] }).toString().trim();
@@ -19,7 +20,6 @@ const changes = (await readFile(at('CHANGELOG.md'), 'utf8')).split(/^## /m).slic
 // what an agent tells the user: plain text, without links and bold words. What matters most, such as a new licence, comes first, because only ten lines are shown
 function news(part) { const all = [...part.matchAll(/^- (.+)$/gm)].map(m => m[1]), first = l => l.startsWith('**Important:**'); return [...all.filter(first), ...all.filter(l => !first(l))].map(l => l.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/\*\*/g, '')); }
 // since version 10 the lines stand under the same few headings, in this order
-const KINDS = ['Added', 'Changed', 'Deprecated', 'Removed', 'Fixed', 'Security'];
 for (const c of changes.filter(c => c.version > 9)) {
   if (/^[ \t]*[*+]/m.test(c.part)) throw new Error('CHANGELOG.md, version ' + c.version + ': each line starts with "- ".');
   const heads = [...c.part.matchAll(/^### (.+)$/gm)].map(m => m[1].trim()), loose = c.part.split(/^### /m)[0].match(/^- /m); if (loose || !heads.length || heads.some((h, i) => KINDS.indexOf(h) <= (i ? KINDS.indexOf(heads[i - 1]) : -1))) throw new Error(`CHANGELOG.md, version ${c.version}: each line stands under ${KINDS.map(k => '### ' + k).join(', ')}, in this order.`);

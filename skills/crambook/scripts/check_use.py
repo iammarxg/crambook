@@ -477,6 +477,10 @@ async def main():
             await c.close()
             # a phone: in the text, as wide as it, and nothing sticks out
             c = await context(engine, name, 390, 800); p = await c.new_page(); await go(p, 'learn/' + topic); await p.click('.slides-btn'); await nap(p, 400); r = await p.evaluate("(() => { const s = document.querySelector('.slide-row').getBoundingClientRect(), b = document.querySelector('.prose').getBoundingClientRect(); return [Math.abs(s.width - b.width) < 2, s.bottom <= b.top, document.documentElement.scrollWidth <= innerWidth]; })()"); test(all(r), 'on a phone the slide is not in its place in the text', f'{name}: {r}'); await c.close()
+            # a small phone, and one on its side: the slide that was asked for can be seen, and the tab of the notes lies on none of its buttons
+            for w, high in ((375, 560), (760, 340)):
+                c = await context(engine, name, w, high); p = await c.new_page(); await go(p, 'learn/' + topic); await p.click('.slides-btn'); await nap(p, 700); r = await p.evaluate("(() => { const s = document.querySelector('.slide-row').getBoundingClientRect(), t = document.querySelector('.tabbar'), low = t.offsetHeight ? t.getBoundingClientRect().top : innerHeight; return [s.top < low - 60, s.bottom <= low + 1 || s.top <= 120]; })()"); test(all(r), 'the slide opens where nobody sees it', f'{name}, {w} wide: {r}')
+                r = await p.evaluate("(() => { const tab = document.querySelector('.pad-btn')?.getBoundingClientRect(); return !tab || [...document.querySelectorAll('.slide-bar button')].every(b => b.getBoundingClientRect().right <= tab.left + 1); })()"); test(r, 'the tab of the notes can lie on a button of the slide', f'{name}, {w} wide'); await c.close()
 
         async def offline(name, engine):
             """No internet, a line that hardly works, and a new version. The site keeps itself on the device (app/sw.js)."""

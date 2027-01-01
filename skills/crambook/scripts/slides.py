@@ -45,39 +45,40 @@ def office():
     return next((p for p in (shutil.which('soffice'), shutil.which('libreoffice'), '/Applications/LibreOffice.app/Contents/MacOS/soffice', r'C:\Program Files\LibreOffice\program\soffice.exe', r'C:\Program Files (x86)\LibreOffice\program\soffice.exe') if p and Path(p).exists()), None)
 
 def read(path, wide, temp):
-    """Every slide of a file, in order: ([lines of text], a function that draws it, [its paragraphs, each a list of lines, from the top down])."""
-    def drawn(doc): return [lambda page=page: (lambda pic: Image.frombytes('RGB', (pic.width, pic.height), pic.samples))(page.get_pixmap(matrix=pymupdf.Matrix(wide / page.rect.width, wide / page.rect.width), alpha=False)) for page in doc]
-    def text(doc): return [page.get_text().strip().split('\n') for page in doc]
-    def parts(doc): return [[b[4].strip().split('\n') for b in page.get_text('blocks', sort=True) if b[6] == 0] for page in doc]                        # a PDF may have the title last
-    alone = lambda lines: [[l] for l in lines]
+    """Every slide of a file, in order: ([lines of text], a function that draws it, its paragraphs from the top down: [(place, [lines])])."""
     def opened(file):
         try: doc = pymupdf.open(file)
         except Exception as e: raise RuntimeError(f'{Path(file).name} could not be opened: {e}')
         if doc.needs_pass: raise RuntimeError(f'{Path(file).name} needs a password. Ask the user to save it without one.')
         return doc
-    if path.suffix.lower() == '.pdf': doc = opened(path); return list(zip(text(doc), drawn(doc), parts(doc)))
+    def text(page): return page.get_text().strip().split('\n')
+    def draw(page): pic = page.get_pixmap(matrix=pymupdf.Matrix(wide / page.rect.width, wide / page.rect.width), alpha=False); return Image.frombytes('RGB', (pic.width, pic.height), pic.samples)
+    def parts(page): w, h = page.rect.width / 1000, page.rect.height / 1000; return [((b[0] / w, b[1] / h, b[2] / w, b[3] / h), b[4].strip().split('\n')) for b in page.get_text('blocks', sort=True) if b[6] == 0]          # a PDF may have the title last
+    kind = path.suffix.lower()
+    if kind == '.pdf': return [(text(page), lambda page=page: draw(page), parts(page)) for page in opened(path)]
     words = []
-    if path.suffix.lower() == '.pptx': material.pptx(path, None, words); words = [lines for _, lines in words]
+    if kind == '.pptx': material.pptx(path, None, words); words = [lines for _, lines in words]
     beside = next((p for p in path.parent.iterdir() if p.stem.lower() == path.stem.lower() and p.suffix.lower() == '.pdf'), None)
-    if beside: print(f'{path.name}: the pictures come from {beside.name} beside it.'); pictures = opened(beside)
-    elif sys.platform == 'win32' and (done := powerpoint(path, wide, temp)):
-        files, said = done; words = words or said
-        if len(files) != len(words): raise RuntimeError(f'{path.name} has {len(words)} slides, but PowerPoint made {len(files)} pictures. Save it as PDF with the same name, beside it, and run this again.')
-        return [(lines, lambda f=f: Image.open(f).convert('RGB'), alone(lines)) for lines, f in zip(words, files)]
-    elif office():
-        out = Path(temp) / ('pdf-' + path.stem); hidden = '{"ExportHiddenSlides":{"type":"boolean","value":"true"}}'
-        for kind in ('pdf:impress_pdf_Export:' + hidden, 'pdf'):                                                   # an older LibreOffice doesn't know the first one
-            subprocess.run([office(), f'-env:UserInstallation={(Path(temp) / "office").as_uri()}', '--headless', '--convert-to', kind, '--outdir', str(out), str(path)], capture_output=True, timeout=600)
-            made = next(out.glob('*.pdf'), None) if out.exists() else None
-            if made: break
-        if not made: raise RuntimeError(f'LibreOffice could not turn {path.name} into a PDF. Save it as PDF with the same name, beside it, and run this again.')
-        pictures = opened(made)
-    else: raise RuntimeError(f'{path.name}: there is no PowerPoint (Windows) and no LibreOffice here to draw it. Ask the user to save it as PDF and to put that beside it, with the same name: File, Export or Save as, PDF in PowerPoint or Keynote, or File, Download, PDF in Google Slides. Then run this again.')
-    if not words: return list(zip(text(pictures), drawn(pictures), parts(pictures)))
+    if beside: print(f'{path.name}: the pictures come from {beside.name} beside it.'); pages = opened(beside)
+    else:
+        made = powerpoint(path, temp) if sys.platform == 'win32' else None
+        if not made and office(): made = libre(path, temp); print(f'{path.name}: drawn with LibreOffice. Where a font is missing it can put boxes in place of signs, so look closely.')
+        if not made: raise RuntimeError(f'{path.name}: there is no PowerPoint (Windows) and no LibreOffice here to draw it. Ask the user to save it as PDF and to put that beside it, with the same name: File, Export or Save as, PDF in PowerPoint or Keynote, or File, Download, PDF in Google Slides. Then run this again.')
+        pages = opened(made)
+    if not words: return [(text(page), lambda page=page: draw(page), parts(page)) for page in pages]
     shown = [i for i in range(len(words)) if i not in unseen(path)]                                            # a PDF is often without the hidden slides
-    places = range(len(words)) if len(pictures) == len(words) else shown if len(pictures) == len(shown) else None
-    if places is None: raise RuntimeError(f'{path.name} has {len(words)} slides, but its PDF has {len(pictures)} pages, so nobody can say which is which. Save it as PDF again, one slide on each page.')
-    at = dict(zip(places, drawn(pictures))); return [(lines, at.get(i), alone(lines)) for i, lines in enumerate(words)]
+    places = range(len(words)) if len(pages) == len(words) else shown if len(pages) == len(shown) else None
+    if places is None: raise RuntimeError(f'{path.name} has {len(words)} slides, but its PDF has {len(pages)} pages, so nobody can say which is which. Save it as PDF again, one slide on each page, put that beside it with the same name, and run this again.')
+    at = dict(zip(places, pages)); return [(lines, (lambda page=at[i]: draw(page)) if i in at else None, parts(at[i]) if i in at else []) for i, lines in enumerate(words)]
+
+def libre(path, temp):
+    """A PDF of the slides, made with LibreOffice."""
+    out = Path(temp) / ('pdf-' + path.stem); hidden = '{"ExportHiddenSlides":{"type":"boolean","value":"true"}}'
+    for kind in ('pdf:impress_pdf_Export:' + hidden, 'pdf'):                                                       # an older LibreOffice doesn't know the first one
+        subprocess.run([office(), f'-env:UserInstallation={(Path(temp) / "office").as_uri()}', '--headless', '--convert-to', kind, '--outdir', str(out), str(path)], capture_output=True, timeout=900)
+        made = next(out.glob('*.pdf'), None) if out.exists() else None
+        if made: return made
+    raise RuntimeError(f'LibreOffice could not turn {path.name} into a PDF. Save it as PDF with the same name, beside it, and run this again.')
 
 def unseen(path):
     """Which slides of a .pptx are hidden. Their place, from 0."""
@@ -88,15 +89,11 @@ def unseen(path):
         order = [rels.get(s.get(material.R + 'id')) for s in ET.fromstring(z.read('ppt/presentation.xml')).iter() if s.tag.endswith('}sldId')]
         return {i for i, n in enumerate(order) if n in z.namelist() and ET.fromstring(z.read(n)).get('show') in ('0', 'false')}
 
-def powerpoint(path, wide, temp):
-    """Pictures and words from PowerPoint itself. Nothing when it isn't there."""
+def powerpoint(path, temp):
+    """A PDF of all slides from PowerPoint itself. Nothing when it isn't there."""
     out = Path(temp) / ('office-' + path.stem); shell = shutil.which('pwsh') or shutil.which('powershell')
-    if not shell: return None
-    r = subprocess.run([shell, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(Path(__file__).with_name('slides.ps1')), str(path), str(out), '-Wide', str(wide)], capture_output=True, timeout=900)
-    files = sorted((out / 'pages').glob('*/*.png')) if out.exists() else []
-    if not files: return None
-    said = re.split(r'^## Slide \d+[^\n]*\n?', next((out / 'text').glob('*.txt')).read_text('utf-8'), flags=re.M)[1:]
-    return files, [[l for l in s.strip().split('\n') if not l.startswith('[picture')] for s in said]
+    if shell: subprocess.run([shell, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(Path(__file__).with_name('slides.ps1')), str(path), str(out), '-Pdf'], capture_output=True, timeout=900)
+    return next((out / 'pdf').glob('*.pdf'), None) if (out / 'pdf').exists() else None
 
 def flag(rest, name):
     """Every value behind --name."""
@@ -157,17 +154,20 @@ def main(source, site, look, *rest):
                 except RuntimeError as e: shutil.rmtree(fresh, ignore_errors=True); sys.exit(f'{e}\nNothing was changed.')
                 count = material.numbers([(i, [l.strip() for l in lines if l.strip()]) for i, (lines, *_) in enumerate(slides, 1)]); clean = material.tidy([(i, lines) for i, (lines, *_) in enumerate(slides, 1)])
                 ready[file] = {}
-                for (n, sure), (_, kept), (_, draw, parts) in zip(count, clean, slides): ready[file].setdefault(n, []).append((sure, [' '.join(l.strip() for l in part if l.strip() in kept) for part in parts], draw))
+                for place, ((n, sure), (_, kept), (lines, draw, parts)) in enumerate(zip(count, clean, slides), 1):
+                    own = {re.sub(r'\s+', ' ', l).strip() for l in kept}; drop = {re.sub(r'\s+', ' ', l).strip() for l in lines} - own                                      # headers, footers and numbers
+                    ready[file].setdefault(n, []).append({'sure': sure, 'place': place, 'prints': material.printed([l.strip() for l in lines if l.strip()]), 'draw': draw, 'kept': kept, 'parts': [(box, ' '.join(l for l in (re.sub(r'\s+', ' ', l).strip() for l in part) if l not in drop)) for box, part in parts]})
             there = ready[file]; id = short(name); id = id if id and id not in ids.values() else f'{id or "deck"}-{len(ids) + 1}'; ids[name] = id; (fresh / id).mkdir(); listed = []
             for n in sorted(deck['n']):
                 found = there.get(n, [])
-                if len(found) != 1 or not found[0][2]: missing.append(f'{name}, {"page" if deck["page"] else "slide"} {n}: ' + (f'not in {file.name}, which has {min(there)} to {max(there)}' if not found else 'its number is there twice' if len(found) > 1 else 'it is hidden, so there is no picture of it') + f' (topic {", ".join(deck["n"][n])})'); continue
-                sure, lines, draw = found[0]; pic = draw()
-                for who, (a, b, c, d) in blanks:
-                    if who in ('', name):
-                        box = [round(a * pic.width / 1000), round(b * pic.height / 1000), round(c * pic.width / 1000), round(d * pic.height / 1000)]; edge = pic.crop((box[0], max(0, box[1] - 3), box[2], max(1, box[1] - 1))).resize((1, 1), Image.BOX).getpixel((0, 0)); ImageDraw.Draw(pic).rectangle(box, fill=edge)
+                if len(found) != 1 or not found[0]['draw']: missing.append(f'{name}, {"page" if deck["page"] else "slide"} {n}: ' + (f'not in {file.name}, which has {min(there)} to {max(there)}' if not found else 'its number is there twice' if len(found) > 1 else 'it is hidden, so there is no picture of it') + f' (topic {", ".join(deck["n"][n])})'); continue
+                slide = found[0]; pic = slide['draw'](); lines = slide['kept'] if file.suffix.lower() == '.pptx' else [l for _, l in slide['parts']]          # PowerPoint's own text has the formulas
+                covered = [box for who, box in blanks if who in ('', name)]
+                if covered: lines = [l for at, l in slide['parts'] if all(at[2] <= a or at[0] >= c or at[3] <= b or at[1] >= d for a, b, c, d in covered)]                     # what is covered must not stand in the words either
+                for a, b, c, d in covered:
+                    box = [round(a * pic.width / 1000), round(b * pic.height / 1000), round(c * pic.width / 1000), round(d * pic.height / 1000)]; edge = pic.crop((box[0], max(0, box[1] - 3), box[2], max(1, box[1] - 1))).resize((1, 1), Image.BOX).getpixel((0, 0)); ImageDraw.Draw(pic).rectangle(box, fill=edge)
                 said = '\n'.join(l for l in (re.sub(r'\s+', ' ', l).strip(f' {material.BULLET}') for l in lines if '[notes]' not in l) if l); said = said or words_before.get((id, n), '')
-                if not sure: unsure.append(f'{name}, slide {n}')
+                if not slide['sure']: unsure.append(f'{name}, slide {n}: page {slide["place"]} of the file' + (f', which prints {slide["prints"]}' if slide['prints'] is not None else ''))
                 if re.search(r'[\w.+-]+@[\w-]+\.\w|\b(Dr|Prof|Professor|Eng|Mr|Mrs|Ms)\b\.? [A-Z]|(?<!\w)(د|أ\.د|م)\. ?[\u0621-\u064a]', said): names.append(f'{name}, slide {n}')
                 listed.append({'n': n, 'file': f'{id}/{n:02}.webp', 'size': [pic.width, pic.height], 'topics': deck['n'][n], 'words': said}); made[name, n] = pic.resize((560, round(560 * pic.height / pic.width)), Image.LANCZOS)
                 saving.append(pool.submit(lambda pic=pic, to=fresh / id / f'{n:02}.webp': Image.frombytes('RGB', pic.size, pic.tobytes()).save(to, quality=quality, method=6)))
@@ -182,7 +182,7 @@ def main(source, site, look, *rest):
 
     n = sum(len(d['slides']) for d in out); print(f'\n{n} slides for {len({t for d in out for s in d["slides"] for t in s["topics"]})} topics, {size / 1e6:.1f} MB, in {folder}.')
     def tell(what, list_): list_ and print(f'\n{what}\n  ' + '\n  '.join(list_[:40]) + (f'\n  and {len(list_) - 40} more' if len(list_) > 40 else ''))
-    tell('No number is printed on these. Their place in the file says it, so look if it is the right slide:', unsure)
+    tell('The number on these is not the one in `src`, or there is none. They were taken by their place in the file, so look if it is the right slide. The file has more than one "slide 5"? Split it with one file for each chapter:', unsure)
     tell('None of the words of the topic is on its slides. Look at these first, the number may be wrong:', far(course, out))
     tell('There are no words in these, only a picture. Write what it shows into `words` in public/course/slides.js. It stays there when you run this again:', [f'{d["title"]}, slide {s["n"]}' for d in out for s in d['slides'] if not s['words']])
     tell('There may be a name or an address of a person on these. Cover it with --blank, or ask the user:', names)

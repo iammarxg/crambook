@@ -85,16 +85,20 @@ def highlights(lines):
     names = ', '.join(f'#{c:06x}' for c in sorted(chosen))
     return f'Words in colour ({names}). They are a hint about what matters, not proof.\n' + '\n'.join(f'{p}: ' + ' / '.join(l) for p, l in out.items()) if out else ''
 
+def printed(lines):
+    """The number that is printed on a slide: a number alone in its first or last line."""
+    return next((int(l) for l in lines[:1] + lines[-1:] if l.isdigit() and int(l) < 2000), None)
+
 def numbers(pages):
-    """The number of each slide, as students see it: the one that is printed on it. [(number, sure)]. Not sure: nothing is printed there, and its place leaves more than one. Without printed numbers it is the place in the file."""
-    printed = [next((int(l) for l in lines[:1] + lines[-1:] if l.isdigit() and int(l) < 2000), None) for _, lines in pages]; known = [p for p in printed if p is not None]
-    if len(known) <= len(pages) * .6 or known != sorted(known): return [(n, True) for n, _ in pages]
-    there = [i for i, p in enumerate(printed) if p is not None]; out = []
-    for i, p in enumerate(printed):
+    """The number of each slide, as students see it: the one that is printed on it. [(number, sure)]. Not sure: nothing is printed there, and its place leaves more than one. Without printed numbers, or when they begin again in the middle, it is the place in the file, and not sure where another one is printed."""
+    there_is = [printed(lines) for _, lines in pages]; known = [p for p in there_is if p is not None]
+    if len(known) <= len(pages) * .6 or known != sorted(known): return [(n, p in (None, n)) for (n, _), p in zip(pages, there_is)]
+    there = [i for i, p in enumerate(there_is) if p is not None]; out = []
+    for i, p in enumerate(there_is):
         a, b = max((x for x in there if x < i), default=None), min((x for x in there if x > i), default=None)
         if p is not None: out.append((p, True))
-        elif a is None: out.append((printed[b] - (b - i), False))                            # before the first one
-        else: out.append((printed[a] + i - a, b is not None and printed[b] - printed[a] == b - a))          # between 14 and 16 there is only one that it can be
+        elif a is None: out.append((there_is[b] - (b - i), False))                            # before the first one
+        else: out.append((there_is[a] + i - a, b is not None and there_is[b] - there_is[a] == b - a))          # between 14 and 16 there is only one that it can be
     return out if min(n for n, _ in out) > 0 else [(n if n > 0 else i, sure and n > 0) for i, (n, sure) in enumerate(out, 1)]
 
 def tidy(pages):
@@ -102,14 +106,14 @@ def tidy(pages):
     pages = [(n, [l.strip() for l in lines if l.strip()]) for n, lines in pages]; same = lambda l: re.sub(r'\d+', '#', l)
     # a footer or a header stands on many pages. The same words with another number are one only when that is the number of the page: "Question 3" stays
     exact = Counter(l for _, lines in pages for l in set(lines)); often = Counter(l for _, lines in pages for l in {same(l) for l in lines}); limit = max(4, len(pages) * .35)
-    count = numbers(pages); printed = [n if sure else None for n, sure in count]
+    count = numbers(pages); shown = [printed(lines) or (n if sure else None) for (_, lines), (n, sure) in zip(pages, count)]
     def drop(l, i, p, n):
         if (l.isdigit() and int(l) == p) or re.search(r'©|\bcopyright\b|all rights reserved', l, re.I): return True
         if l in BULLET or '[notes]' in l or '. ' in l: return False                         # a footer is not a sentence, and what the instructor said is never one
         many = max(4, len(pages) * .8) if i < 4 else limit                                 # near the top it is a title or a section, which may repeat
         counted = {str(x) for x in (p, n) if x is not None} & set(re.findall(r'\d+', l)) and not re.search(r'\b(question|problem|exercise|task|example|topic|chapter|part|q)\b|سؤال|تمرين', l, re.I)
         return exact[l] >= many or bool(counted and often[same(l)] >= many)
-    return [(here, [l for i, l in enumerate(lines) if not drop(l, i, p, n)]) for (n, lines), p, (here, _) in zip(pages, printed, count)]
+    return [(here, [l for i, l in enumerate(lines) if not drop(l, i, p, n)]) for (n, lines), p, (here, _) in zip(pages, shown, count)]
 
 def draft(title, pages, kind):
     """Joins what a PDF tears apart. A first draft: tables and pictures still need a human or an agent."""

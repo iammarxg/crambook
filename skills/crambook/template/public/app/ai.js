@@ -96,11 +96,12 @@ const file = h('input', { type: 'file', accept: 'image/*', multiple: true, hidde
 const attach = h('button.icon-btn', { 'aria-label': 'Add a photo', onclick: () => file.click() }, icon('photo'));
 let picked = null, photos = [], busy = null, room = null;
 let talk = { items: [] };                          // the conversation on screen: { id, title, items }. It gets its id when it is saved
-let chats = store.get('chats', []); const saved = () => (chats = store.get('chats', chats));         // read again each time: another tab saves chats too
+let chats = store.get('chats', []), roomless = [];                // roomless: chats that localStorage had no room for
+const saved = () => { const all = store.get('chats', chats); return chats = [...roomless.filter(c => !all.some(x => x.id === c.id && x.at >= c.at)), ...all.filter(c => !roomless.some(x => x.id === c.id && x.at > c.at))]; };         // read again each time: another tab saves chats too
 
 const history = menuButton(h('button.icon-btn', { 'aria-label': 'Your chats' }, icon('history')), () => [...rooms().map(r => ({ label: `Shared chat ${r.code}`, hint: r.owner ? 'You started it' : 'You joined it', on: room?.code === r.code, icon: 'share', run: () => backTo(r.code), remove: () => { forgetRoom(r.code); if (room?.code === r.code) newChat(); } })), ...saved().map(c => ({
   label: c.title, hint: new Date(c.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), on: c.id === talk.id, run: () => openChat(c),
-  remove: () => { chats = saved().filter(x => x.id !== c.id); store.set('chats', chats); store.set('chats-gone', [c.id, ...store.get('chats-gone', [])].slice(0, 60)); if (c.id === talk.id) { talk.gone = true; newChat(); } }
+  remove: () => { chats = saved().filter(x => x.id !== c.id); roomless = roomless.filter(x => x.id !== c.id); store.set('chats', chats); store.set('chats-gone', [c.id, ...store.get('chats-gone', [])].slice(0, 60)); if (c.id === talk.id) { talk.gone = true; newChat(); } }
 }))], 'Your chats will be listed here.');
 const backTo = async code => { if (room?.code === code) return; const error = await join(code); if (error) { toast(error); if (/No chat has that code/.test(error)) forgetRoom(code); } };
 // the shared chats of this browser, so that nobody needs the code again after a reload
@@ -244,7 +245,7 @@ function save(t) {
   t.id ||= Date.now(); t.title ||= (t.items[0].content || 'A photo').slice(0, 60);
   const chat = { id: t.id, title: t.title, at: Date.now(), items: t.items.map(({ n, role, content, selection, label, cut }) => ({ n, role, content, selection, label, cut })) };       // photos are not kept: they would fill the browser's storage
   chats = [chat, ...saved().filter(c => c.id !== t.id)].slice(0, 25);
-  const fit = [...chats]; while (!store.set('chats', fit) && fit.length > 1) fit.pop();
+  const fit = [...chats]; let ok; while (!(ok = store.set('chats', fit)) && fit.length > 1) fit.pop(); roomless = ok ? [] : chats; if (!ok) store.set('chats', chats);          // not even one has room: the second copy has them all
 }
 /** Puts another conversation on screen. An answer that is being written stops, but not in a shared chat: the others are still reading it. */
 function change(next = { items: [] }) { if (!room) busy?.stop(); leave(); setBusy(null); talk = next; photos = []; paintPhotos(); setPicked(null); }

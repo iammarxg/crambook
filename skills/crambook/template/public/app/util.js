@@ -68,7 +68,11 @@ export const store = {
       return v === null || (fallback && typeof fallback === 'object' && kind(v) !== kind(fallback)) ? fallback : v;
     } catch { return fallback; }
   },
-  set(key, value) { const at = `${course.id}.${key}`; let old; try { old = localStorage.getItem(at); localStorage.setItem(at, JSON.stringify(value)); } catch { return false; } this.changed?.(key, old); this.spare.delete(key); return true; },
+  /** false when there is no room. The second copy gets it all the same. */
+  set(key, value) {
+    const at = `${course.id}.${key}`, raw = JSON.stringify(value); let old = null, ok = true; try { old = localStorage.getItem(at); localStorage.setItem(at, raw); } catch { ok = false; }
+    this.changed?.(key, old, ok ? null : raw); if (ok) this.spare.delete(key); return ok;
+  },
   changed: null                                                                       // copy.js makes a second copy of what changed
 };
 

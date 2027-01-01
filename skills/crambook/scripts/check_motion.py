@@ -192,7 +192,7 @@ async def main():
             await go('learn'); opens = '[data-notes-toggle]:not(.ai *)'
             if not await p.locator(f'{opens}:visible').count(): skipped.append('the notes (switched off on this site)'); return
             await p.evaluate("for (const b of document.querySelectorAll('[data-notes-toggle]')) if (b.getClientRects().length && !b.closest('.ai')) b.dataset.is = 'notes'"); opens = '[data-is=notes]'
-            await check('the notes open', opens, ('glide', '.pad'), *([('glide', '.topic')] if p.viewport_size['width'] > 760 else [('enter', '#scrim')]), ('stay', '.top')); await p.wait_for_timeout(300)
+            await check('the notes open', opens, ('glide', '.pad'), *([('glide', '.topic')] if p.viewport_size['width'] > 760 else [('enter', '#scrim')]), *([('glide', '.ask-btn')] if p.viewport_size['width'] > 760 and await p.evaluate("document.documentElement.dataset.ai") == 'on' else []), ('stay', '.top')); await p.wait_for_timeout(300)
             await check('from typing to the pen', '.pad-tools [data-value=pen]', ('glide', '.pad-tools .segmented .pill'), ('same', '.pad-paper'), ('stay', '.pad-tools .segmented'))
             await check('another colour of the pen', '.pad .dot:nth-child(2)', ('same', '.pad-paper'), ('stay', '.pad-tools')); await check('back to typing', '.pad-tools [data-value=type]', ('glide', '.pad-tools .segmented .pill'), ('same', '.pad-paper'))
             await p.fill('.pad textarea', 'One line'); await p.wait_for_timeout(350); await check('all notes as a PDF', '.pad-head [aria-label="All notes as a PDF"]', ('enter', 'dialog.box'), ms=800); await p.wait_for_selector('.confirm a.btn', timeout=15000); await p.wait_for_timeout(300); await check('the box of the PDF closes', '.confirm .btn.ghost', ('leave', 'dialog.box')); await p.wait_for_timeout(250)
@@ -215,7 +215,7 @@ async def main():
             await check('the large slide goes back', '.viewer [aria-label="Close"]', ('leave', 'dialog.viewer'), ('glide', '.viewer-page:nth-child(1) .slide-pic')); await p.wait_for_timeout(300)
             if wide and await p.evaluate("document.documentElement.dataset.ai") == 'on' and not await p.locator('.key-form').count():
                 await check('from the slides to Ask AI', lambda: p.evaluate("document.querySelector('.ask-btn').click()"), ('glide', '.ai'), ('glide', '.topic'), ('stay', '.top')); await p.wait_for_timeout(400); await p.keyboard.press('Escape'); await p.wait_for_timeout(500); await p.evaluate("document.querySelector('.deck-btn').click()"); await p.wait_for_timeout(600)
-            await check('the slides close', '.deck [aria-label="Close the slides"]', ('glide', '.deck'), *([('glide', '.topic')] if wide else []), ('stay', '.top')); await p.wait_for_timeout(400)
+            await check('the slides close', '.deck [aria-label="Close the slides"]', ('glide', '.deck'), *([('glide', '.topic')] if wide else []), *([('glide', '.ask-btn')] if wide and await p.evaluate("document.documentElement.dataset.ai") == 'on' else []), ('stay', '.top')); await p.wait_for_timeout(400)
             none = await p.evaluate("import(document.querySelector('script[type=importmap]') ? 'app/data.js' : './app/data.js').then(d => d.ordered.find(t => !d.slidesOf.has(t.id))?.id)")
             if none: await check('the tab goes at a topic without slides', lambda: p.evaluate("t => { location.hash = '#/learn/' + t; }", none), ('glide', '.deck-btn'))
         async def ai(p, go, check):

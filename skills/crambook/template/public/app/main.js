@@ -34,7 +34,7 @@ $('#top').append(h('div.bar',
   h('button.search-btn', { 'aria-label': 'Search', 'aria-keyshortcuts': mac ? 'Meta+K' : 'Control+K', onclick: () => finder() }, icon('search', 18), h('span', 'Search'), h('kbd', { 'aria-hidden': 'true', 'data-keys': mac ? '⌘K' : 'Ctrl K' })),
   themeBtn));
 // always at the bottom right: floating on a computer, the last button of the tab bar on a phone
-if (ai.mode !== 'off') $('#tabbar').after(h('button.btn.ask-btn', { 'data-ai-toggle': '', 'aria-expanded': 'false', 'aria-controls': 'ai', onclick: toggleAI }, icon('spark', 20), h('span', 'Ask AI')));
+if (ai.mode !== 'off') $('#tabbar').after(h('button.btn.ask-btn', { 'data-ai-toggle': '', 'aria-label': 'Ask AI', title: 'Ask AI', 'aria-expanded': 'false', 'aria-controls': 'ai', onclick: toggleAI }, icon('spark', 20), h('span', 'Ask AI')));
 // the notes are a tab at the edge, where their panel comes from, and so are the slides, on a topic that has some. The button is wider than what is seen of it, so a finger hits it
 $('#tabbar').after(h('div.edge', h('button.pad-btn', { 'data-notes-toggle': '', 'aria-label': 'Notes', 'aria-expanded': 'false', 'aria-controls': 'pad', title: 'Notes', onclick: togglePad }, h('span.pad-tab', icon('pen', 18), h('span.pad-word', 'Notes'))),
   decks.length ? h('button.deck-btn', { hidden: true, 'data-slides-toggle': '', 'aria-label': 'Slides', 'aria-expanded': 'false', 'aria-controls': 'slides', title: 'The slides of this topic', onclick: toggleSlides }, h('span.pad-tab', icon('slides', 18), h('span.pad-word', 'Slides'))) : null));

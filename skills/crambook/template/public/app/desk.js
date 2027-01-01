@@ -188,8 +188,8 @@ export function desk(root, paper) {
     else { now = { ...base, kind: 'draw', k: t, c: color(t), s: size(t), raw: [spot(e, rect)], ahead: [], steady: e.pointerType === 'pen' ? 0.7 : 0.5, line: false, still: [e.clientX, e.clientY] }; hold(); if (e.shiftKey) now.shift = true; }
     soon(); return true;
   }
-  /** Resting at the end of a line for a moment makes it straight. It can still be moved then. */
-  function hold() { clearTimeout(now.timer); now.timer = setTimeout(() => { const s = now; if (s?.kind !== 'draw' || s.line || s.raw.length < 5) return; const a = s.raw[0], b = s.raw.at(-1); if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 25) return; s.line = true; s.raw = straight(a, b); soon(); }, 600); }
+  /** Resting at the end of a line for a moment makes it straight. It can still be moved then. A device that was stuck hands the movements over late, so wait for them: two pictures more. */
+  function hold() { clearTimeout(now.timer); const mine = now.timer = setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(rested)), 600), rested = () => { const s = now; if (s?.timer !== mine || s.kind !== 'draw' || s.line || s.raw.length < 5) return; const a = s.raw[0], b = s.raw.at(-1); if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 25) return; s.line = true; s.raw = straight(a, b); soon(); }; }
   function follow(e) {
     const s = now, list = e.getCoalescedEvents?.() || [];
     if (s.kind === 'erase') { for (const x of list.length ? list : [e]) erase(spot(x, s.rect)); s.x = e.clientX; s.y = e.clientY; return soon(); }
@@ -243,8 +243,8 @@ export function desk(root, paper) {
     } else if (kind === 'touch') {
       if (now?.by === 'pen' || performance.now() - penAt < 500 || (set.pens && Math.max(e.width, e.height) > 60)) return;       // a hand that rests on the glass
       if (now?.by === 'touch') { if (performance.now() - now.since > 350 && now.raw?.length > 12) return; const first = now; finish(false); fingers.set(first.id, { x: first.x, y: first.y, x0: first.x, y0: first.y }); }       // a second finger: they want to zoom
-      else if (!fingers.size && writes() && (!set.pens || set.finger)) { catchIt(e); endTyping(); if (start(e, tool)) { tap = { n: 1, at: performance.now(), x: e.clientX, y: e.clientY, far: false }; return; } }
-      if (tap && performance.now() - tap.at < 250) tap.n = Math.max(tap.n, fingers.size + 1); else tap = { n: 1, at: performance.now(), x: e.clientX, y: e.clientY, far: false };
+      else if (!fingers.size && writes() && (!set.pens || set.finger)) { catchIt(e); endTyping(); if (start(e, tool)) { tap = { n: 1, at: e.timeStamp, x: e.clientX, y: e.clientY, far: false }; return; } }
+      if (tap && e.timeStamp - tap.at < 250) tap.n = Math.max(tap.n, fingers.size + 1); else tap = { n: 1, at: e.timeStamp, x: e.clientX, y: e.clientY, far: false };
     } else {
       if (e.button === 2) return;
       if (e.button === 0 && writes()) { e.preventDefault(); endTyping(); scroll.focus({ preventScroll: true }); catchIt(e); if (start(e, tool)) return; }
@@ -268,11 +268,11 @@ export function desk(root, paper) {
   function up1(e) {
     if (carry?.id === e.pointerId) return land(e);
     if (now?.id === e.pointerId) { if (now.by === 'pen') penAt = performance.now(); if (e.type === 'pointercancel') finish(now.by === 'pen'); else { if (now.kind === 'draw' && !now.line) now.raw.push([...spot(e, now.rect).slice(0, 2), now.raw.at(-1)[2]]); finish(); } tap = null; return; }
-    const quick = tap && !tap.far && performance.now() - tap.at < 280, before = fingers.size; letGo(e.pointerId, e.pointerType === 'touch');
+    const quick = tap && !tap.far && e.timeStamp - tap.at < 280, before = fingers.size; letGo(e.pointerId, e.pointerType === 'touch');
     if (e.type === 'pointercancel' || !before || fingers.size) return; const t = tap; tap = null; if (!quick || e.pointerType !== 'touch') return;
     if (t.n === 2) { if (undo()) toast('Undone. Tap with three fingers to redo.'); lastTap = null; return; } if (t.n === 3) { redo(); return; }
     if (tool !== 'move') return;
-    if (lastTap && performance.now() - lastTap.at < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) { lastTap = null; const a = scroll.getBoundingClientRect(); zoomTo(e.clientX - a.left, e.clientY - a.top, w > fit * 1.3 ? fit : fit * 2.2); } else lastTap = { at: performance.now(), x: e.clientX, y: e.clientY };
+    if (lastTap && e.timeStamp - lastTap.at < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) { lastTap = null; const a = scroll.getBoundingClientRect(); zoomTo(e.clientX - a.left, e.clientY - a.top, w > fit * 1.3 ? fit : fit * 2.2); } else lastTap = { at: e.timeStamp, x: e.clientX, y: e.clientY };
   }
   scroll.addEventListener('pointerdown', press1); scroll.addEventListener('pointermove', move1); for (const end of ['pointerup', 'pointercancel']) scroll.addEventListener(end, up1);
   scroll.addEventListener('pointerleave', () => { if (hover) { hover = null; soon(); } });

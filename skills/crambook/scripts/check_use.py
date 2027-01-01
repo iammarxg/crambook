@@ -485,6 +485,13 @@ async def main():
             test('another' in (await p.evaluate(SAVED, 'learned') or ''), 'a tab that starts slowly brings an old copy over what another tab has done since', f"{name}: {await p.evaluate(SAVED, 'learned')}")
             test('written meanwhile' in await note() and kept in await note(), 'what comes late from the database and what was written meanwhile are not both there', f'{name}: {await note()!r}'); await c.close()
 
+        async def first_look(name, engine):
+            """Opening a page is no change: everything is in its place from the first frame."""
+            c = await engine.new_context(service_workers='block', viewport={'width': 1280, 'height': 800}); c.set_default_timeout(7000); await stand_in.ai(c); p = await c.new_page(); await go(p, ''); data = "import(document.querySelector('script[type=importmap]') ? 'app/data.js' : './app/data.js')"
+            await p.evaluate(f"{data}.then(d => d.setLearned(d.ordered[1].id, true))"); await nap(p, 500)
+            await c.add_init_script("(() => { const wide = window.wide = new Set(); (function look() { for (const b of document.querySelectorAll('#main .btn')) { const w = Math.round(b.getBoundingClientRect().width); if (w) wide.add(b.textContent + ' ' + w); } if (performance.now() < 1500) requestAnimationFrame(look); })(); })()")
+            await p.reload(); await p.wait_for_selector('#main .btn'); await nap(p, 900); seen = await p.evaluate("[...window.wide]"); test(len(seen) == await p.locator('#main .btn:visible').count(), 'a button grows or changes while the page opens', f'{name}: {seen[:4]}'); await c.close()
+
         async def marks(name, engine):
             c = await context(engine, name); p = await c.new_page(); await go(p, ''); wrong = await p.evaluate("import(document.querySelector('script[type=importmap]') ? 'app/data.js' : './app/data.js').then(d => d.questions.filter(q => d.earned(1, q.marks || 1) !== (q.marks || 1) || d.earned(0.5, q.marks || 1) > (q.marks || 1)).map(q => q.id))"); test(not wrong, 'a full answer does not get exactly its marks', f'{name}: {wrong[:5]}')
             if 'questions' in tabs:
@@ -496,7 +503,7 @@ async def main():
         if COURSE: jobs.append(marks('chromium', engines[0][1]))
         for name, e in [] if COURSE else engines:
             jobs.append(marks(name, e)); jobs.append(noting(name, e))
-            jobs += [moving(name, e), damaged(name, e), focused(name, e), changing(name, e), filtering(name, e), twice(name, e), two_tabs(name, e), slow_start(name, e), bad_line(name, e), offline(name, e), ended(name, e), full_up(name, e), same_place(name, e)] + ([practice(name, e), ticking(name, e)] if 'questions' in tabs else []) + [paper(name, e, r) for r in papers[:2]] + [together(name, e, r) for r in papers[:1]] + ([helper(name, e)] if has_ai else [])
+            jobs += [moving(name, e), damaged(name, e), focused(name, e), changing(name, e), filtering(name, e), twice(name, e), two_tabs(name, e), slow_start(name, e), bad_line(name, e), offline(name, e), ended(name, e), first_look(name, e), full_up(name, e), same_place(name, e)] + ([practice(name, e), ticking(name, e)] if 'questions' in tabs else []) + [paper(name, e, r) for r in papers[:2]] + [together(name, e, r) for r in papers[:1]] + ([helper(name, e)] if has_ai else [])
         jobs.append(sides('chromium', engines[0][1])); part = -(-len(topics) // 4); jobs += [answers('chromium', engines[0][1], topics[i:i + part]) for i in range(0, len(topics), part)]
         gate = asyncio.Semaphore(6)
         async def run(j):

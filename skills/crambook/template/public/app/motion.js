@@ -59,7 +59,7 @@ export function stretch(el, change, ms = 280) {
 
 const shaping = new WeakMap(), rolled = new WeakMap(), rooms = new WeakMap();            // kept here, not on the element: a link has a "shape" of its own
 export function relabel(el, change, ms = 240) {
-  const a = can(el) && el.getBoundingClientRect(); change(); if (!a || !a.width) return;
+  const a = el.textContent && can(el) && el.getBoundingClientRect(); change(); if (!a || !a.width) return;          // empty: it is drawn for the first time, and then nothing moves
   shaping.get(el)?.cancel(); const b = el.getBoundingClientRect(), hold = { whiteSpace: 'nowrap', overflow: 'clip' };
   if (Math.abs(a.width - b.width) > 1 && Math.abs(a.height - b.height) < 1) shaping.set(el, el.animate([{ width: a.width + 'px', ...hold }, { width: b.width + 'px', ...hold }], { duration: ms, easing: EASE }));
   for (const words of el.children) enter(words, { y: 5 });

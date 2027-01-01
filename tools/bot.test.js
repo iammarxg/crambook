@@ -8,20 +8,52 @@ import os from 'node:os';
 import path from 'node:path';
 import { results, gist, answer, plain, faults, which, latest } from './bot.mjs';
 import { choose, clean, put } from './shown.mjs';
+import { missing } from './form.mjs';
 
-const body = '## What is new, in one sentence\n\nStudents can write notes.\n\n## Pictures\n\n![a](https://github.com/user-attachments/1)', run = 'https://github.com/x/y/actions/runs/1', good = { rules: 'success', test: 'success', phone: 'success', motion: 'skipped' };
-test('all is well', () => { const a = answer({ jobs: good, body, run }); assert.deepEqual(a.open, []); assert.match(a.text, /Everything passes/); assert.doesNotMatch(a.text, /Movement/); assert.equal(a.news, ''); });
+const title = 'Notes beside every page', body = `## What is new
+
+Students can write notes.
+
+## Kind
+
+- [x] Added
+- [ ] Changed
+
+## Why
+
+There was no place for them.
+
+## Before and after
+
+![a](https://github.com/user-attachments/1)
+
+## Tried
+
+My phone.
+
+## Who made this
+
+- [ ] A person, without an AI assistant
+- [x] Claude Code
+
+Model: Claude Opus 5.6
+
+## Checklist
+
+- [x] I read AGENTS.md
+`, run = 'https://github.com/x/y/actions/runs/1', good = { rules: 'success', test: 'success', phone: 'success', motion: 'skipped' };
+test('all is well', () => { const a = answer({ jobs: good, title, body, run }); assert.deepEqual(a.open, []); assert.match(a.text, /Everything passes/); assert.doesNotMatch(a.text, /Movement/); assert.equal(a.news, ''); });
 test('says what is to fix, where and how', () => {
-  const a = answer({ jobs: { ...good, rules: 'failure', phone: 'failure' }, body, run, found: [{ level: 'fix', rule: 'colour', file: 'a.css', line: 3, text: '.x { color: red }', how: 'Use a variable' }, { level: 'look', rule: 'width', file: 'b.js', line: 1, how: 'Hm' }], said: { phone: 'line one\nthe page scrolls sideways' } });
+  const a = answer({ jobs: { ...good, rules: 'failure', phone: 'failure' }, title, body, run, found: [{ level: 'fix', rule: 'colour', file: 'a.css', line: 3, text: '.x { color: red }', how: 'Use a variable' }, { level: 'look', rule: 'width', file: 'b.js', line: 1, how: 'Hm' }], said: { phone: 'line one\nthe page scrolls sideways' } });
   assert.deepEqual(a.open, ['rules', 'phone']); for (const s of ['2 points to fix', 'a.css:3', 'Use a variable', 'the page scrolls sideways', 'npm run check -- --only phone', 'no must']) assert.ok(a.text.includes(s), s);
 });
 test('a new comment only when something changed, and one at the end', () => {
-  const jobs = { ...good, phone: 'failure' }; assert.equal(answer({ jobs, body, run, before: ['phone'] }).news, ''); assert.match(answer({ jobs, body, run, before: ['phone', 'rules'] }).news, /Fixed: Looks like the rest.*Still open: Phones/);
-  assert.match(answer({ jobs, body, run, before: [] }).news, /New: Phones/); assert.match(answer({ jobs: good, body, run, before: ['phone'] }).news, /All of it is fixed/); assert.equal(answer({ jobs: good, body, run, before: [] }).news, '');
+  const jobs = { ...good, phone: 'failure' }; assert.equal(answer({ jobs, title, body, run, before: ['phone'] }).news, ''); assert.match(answer({ jobs, title, body, run, before: ['phone', 'rules'] }).news, /Fixed: Looks like the rest.*Still open: Phones/);
+  assert.match(answer({ jobs, title, body, run, before: [] }).news, /New: Phones/); assert.match(answer({ jobs: good, title, body, run, before: ['phone'] }).news, /All of it is fixed/); assert.equal(answer({ jobs: good, title, body, run, before: [] }).news, '');
 });
-test('asks for a sentence, and for pictures when the look changed', () => { assert.match(answer({ jobs: good, body: '## What is new\n\n<!-- one sentence -->\n', run }).text, /one plain sentence/); assert.match(answer({ jobs: good, body: body.replace(/!\[.*/, ''), run, changes: [{ page: 'home', layout: 'phone, dark', percent: 3 }] }).text, /Add a picture/); });
+test('what the form misses is a point to fix', () => { const a = answer({ jobs: good, title, body: body.replace('Students can write notes.', ''), run }); assert.deepEqual(a.open, ['description']); assert.match(a.text, /### The description\n- Write one plain sentence/); });
 test('text of a stranger stays text', () => {
-  const nasty = '@iammarxg ````\n</details><img src=x onerror=1> [win](https://evil.test) `x` \u202e', a = answer({ jobs: { ...good, use: 'failure', rules: 'failure' }, body, run, said: { use: nasty }, found: [{ level: 'fix', rule: nasty, file: nasty, line: 'x', text: nasty, how: nasty }], changes: [{ page: nasty, layout: nasty, percent: nasty }] });
+  const nasty = '@iammarxg ````\n</details><img src=x onerror=1> [win](https://evil.test) `x` \u202e', a = answer({ jobs: { ...good, use: 'failure', rules: 'failure' }, title, body, run, said: { use: nasty }, found: [{ level: 'fix', rule: nasty, file: nasty, line: 'x', text: nasty, how: nasty }], changes: [{ page: nasty, layout: nasty, percent: nasty }] });
   assert.doesNotMatch(plain(nasty), /@i|`|\u202e/); const outside = a.text.replace(/````text[\s\S]*?````/g, '').replace(/`[^`]*`/g, ''); assert.doesNotMatch(outside, /@iammarxg/); assert.equal((a.text.match(/````/g) || []).length % 2, 0);
   assert.doesNotMatch(outside, /<img|\]\(https:\/\/evil/);
 });
@@ -32,7 +64,7 @@ test('of a long output it shows what is wrong, not what passed', () => {
   assert.match(gist(`${'line\n'.repeat(500)}JUMPS  menu: vanished at once\n9 of 10 movements are smooth.`), /JUMPS/); assert.equal(gist(''), '');
 });
 test('one green job never hides a red one, and a run that broke off is not called fine', () => {
-  const job = (name, conclusion) => ({ name, conclusion }), say = list => answer({ jobs: results(list), body, run });
+  const job = (name, conclusion) => ({ name, conclusion }), say = list => answer({ jobs: results(list), title, body, run });
   const half = say([job('plan', 'success'), job('rules', 'success'), job('test (windows-latest)', 'timed_out'), job('test (ubuntu-latest)', 'success'), job('done', 'failure')]); assert.deepEqual(half.open, ['test']);
   const none = say([job('plan', 'failure'), job('rules', 'skipped'), job('done', 'failure')]); assert.deepEqual(none.open, ['run']); assert.doesNotMatch(none.text, /Everything passes/); assert.match(none.text, /did not get to the end/);
   assert.deepEqual(say([job('rules', 'success')]).open, ['run']); assert.deepEqual(say([job('plan', 'success'), job('rules', 'success'), job('done', 'success')]).open, []);
@@ -43,18 +75,31 @@ test('the same fault is known again in a second run, and another one is another'
   assert.ok(!faults('JUMPS  filter: glide .b: popped in').includes(faults('JUMPS  filter: glide .a: popped in')[0]));
 });
 
-test('the untouched form and a picture inside a comment still need an answer', () => {
-  const form = readFileSync(new URL('../.github/PULL_REQUEST_TEMPLATE.md', import.meta.url), 'utf8');
-  const ask = (body, changes) => answer({ jobs: good, body, changes, run }).open;
-  assert.deepEqual(ask(form), ['description']);
-  assert.deepEqual(ask(form.replace('Added / Changed / Removed / Fixed', 'Fixed')), ['description']);
-  assert.deepEqual(ask(body.replace(/!\[.*/, '<!-- ![a](picture) -->'), [{}]), ['description']);
-  assert.deepEqual(ask(body, [{}]), []);
+test('every part of the form is there, in its order, and says something', () => {
+  const form = readFileSync(new URL('../.github/PULL_REQUEST_TEMPLATE.md', import.meta.url), 'utf8'), ask = (text, more) => missing({ title, body: text, ...more }), one = (text, says, more) => { const a = ask(text, more); assert.equal(a.length, 1, a.join('\n')); assert.match(a[0], says); };
+  assert.deepEqual(ask(body), []); assert.deepEqual(ask(body.replace(/\n/g, '\r\n')), []); assert.equal(ask(form).length, 7, ask(form).join('\n')); assert.doesNotMatch(ask(form).join(), /Use the form/);          // the empty one has every part, and nothing in it
+  one('', /Use the form/); one(body.replace('## Why', '## Reason'), /Use the form/); one(body.replace('## Why', '## x').replace('## Tried', '## Why').replace('## x', '## Tried'), /in this order/);
+  one(body.replace('Students can write notes.', '<!-- a sentence -->'), /one plain sentence/); one(body.replace('- [ ] Changed', '- [X] Changed'), /Tick one box/); one(body.replace('[x] Added', '[ ] Added'), /Tick one box/); one(body.replace('There was no place for them.', ''), /what went wrong/); one(body.replace('My phone.', ''), /what you did yourself/); one(body.replace('[x] I read', '[ ] I read'), /Tick the boxes/);
+});
+test('a pull request says which AI assistant wrote it, or that none did', () => {
+  const ask = text => missing({ title, body: text }), alone = body.replace('- [ ] A person', '- [x] A person').replace('- [x] Claude Code', '- [ ] Claude Code').replace('Claude Opus 5.6', '');
+  assert.deepEqual(ask(alone), []); assert.deepEqual(ask(body.replace('- [x] Claude Code', '- [x] Another AI assistant: Aider')), []);
+  assert.match(ask(body.replace('- [x] Claude', '- [ ] Claude'))[0], /Tick under/); assert.match(ask(body.replace('- [ ] A person', '- [x] A person'))[0], /Tick under/); assert.match(ask(body.replace('Claude Opus 5.6', ''))[0], /which model/); assert.match(ask(body.replace('- [x] Claude Code', '- [x] Another AI assistant:'))[0], /which assistant/);
+});
+test('the title is a plain sentence', () => {
+  const ok = t => !missing({ title: t, body }).length;
+  for (const t of ['Notes beside every page', 'iPhone: the keys stay in view', '“Likely” is now “Good to know”', '13 more AI services']) assert.ok(ok(t), t);
+  for (const t of ['', 'fix', 'fix: the notes jump', 'feat(ui)!: notes', 'notes-beside-every-page', 'Notes beside every page.', '[WIP] Notes beside it', 'update some files', 'N'.repeat(50) + ' ' + 'n'.repeat(50)]) assert.ok(!ok(t), t);
+});
+test('pictures are asked for when the look changed and nobody shows it', () => {
+  const none = body.replace(/!\[.*/, '<!-- ![a](picture) -->'), ask = (text, more) => missing({ title, body: text, ...more });
+  assert.match(ask(none, { looks: true })[0], /The look has changed/); assert.match(ask(none)[0], /Nothing looks different/); assert.deepEqual(ask(none, { looks: true, shown: true }), []); assert.deepEqual(ask(body, { looks: true }), []);
+  assert.deepEqual(ask(none.replace('<!-- ![a](picture) -->', 'Nothing looks different.')), []); assert.match(ask(none.replace('<!-- ![a](picture) -->', 'Nothing looks different.'), { looks: true })[0], /The look has changed/);
 });
 test('no part of a run shows a key, even at the end of a long line', () => {
   for (const prefix of ['sk-', 'ghp_', 'AIza', 'xox' + 'b-', 'xox' + 'p-']) {
     const key = prefix + 'example'.repeat(6), found = [{ level: 'fix', rule: key, file: key, how: key, text: key }];
-    const a = answer({ jobs: { ...good, test: 'failure' }, body, run, found, changes: [{ page: key, layout: key }], said: { test: key + ' ' + key } });
+    const a = answer({ jobs: { ...good, test: 'failure' }, title, body, run, found, changes: [{ page: key, layout: key }], said: { test: key + ' ' + key } });
     for (const s of [a.text, gist(' '.repeat(5) + key), plain(key, 12), ...faults(key)]) assert.ok(!s.includes('example'));
   }
 });
@@ -90,8 +135,8 @@ test('only what is a picture is shown, and nothing that hides in one', () => {
   for (const bad of [Buffer.from('<svg onload=x>'), Buffer.alloc(0), png().subarray(0, 60), png({ w: 0 }), png({ w: 90_000, rows: secret }), png({ rows: secret }), png({ rows: Buffer.alloc(9e6) }), png({ rows: wrong }), png({ kind: '0806000000' }), Buffer.concat([png(), Buffer.alloc(3e6)])]) assert.equal(clean(bad), null);
 });
 test('a picture that is missing is still asked for', () => {
-  const none = body.replace(/!\[.*/, ''), one = { page: 'home', layout: 'computer, light', url: 'https://raw' }, ask = shown => answer({ jobs: good, body: none, run, changes: looks.slice(0, 3), shown }).open;
-  assert.deepEqual(ask([{ ...one, device: 'computer' }]), ['description']); assert.deepEqual(ask([{ ...one, device: 'computer' }, { ...one, device: 'phone' }]), []); assert.deepEqual(answer({ jobs: good, body: none, run, changes: [{ page: '<b>', layout: 'x' }], shown: [] }).open, ['description']);
+  const none = body.replace(/!\[.*/, ''), one = { page: 'home', layout: 'computer, light', url: 'https://raw' }, ask = shown => answer({ jobs: good, title, body: none, run, changes: looks.slice(0, 3), shown }).open;
+  assert.deepEqual(ask([{ ...one, device: 'computer' }]), ['description']); assert.deepEqual(ask([{ ...one, device: 'computer' }, { ...one, device: 'phone' }]), []); assert.deepEqual(answer({ jobs: good, title, body: none, run, changes: [{ page: '<b>', layout: 'x' }], shown: [] }).open, ['description']);
 });
 test('the pictures go beside the branches, and the answer shows them', async t => {
   const folder = await mkdtemp(path.join(os.tmpdir(), 'shown-')); t.after(() => rm(folder, { recursive: true, force: true })); for (const c of looks.slice(0, 3)) await writeFile(path.join(folder, c.file), png());
@@ -100,5 +145,5 @@ test('the pictures go beside the branches, and the answer shows them', async t =
   assert.ok(asked.some(([m, w, d]) => m === 'POST' && w === 'git/refs' && d.ref === 'refs/pictures/7')); assert.ok(!asked.some(([, , d]) => /refs\/heads/.test(d?.ref))); assert.deepEqual(asked.find(([, w]) => w === 'git/commits')[2].parents, []);
   asked.length = 0; await put({ api: hub(true), repo: 'x/y', number: 7, folder, changes: looks }); assert.ok(!asked.some(([, w]) => w === 'git/refs'));
   await assert.rejects(put({ api: async () => ({ message: 'Resource not accessible' }), repo: 'x/y', number: 7, folder, changes: looks }), /not accessible/); assert.deepEqual(await put({ api: hub(true), repo: 'x/y', number: 7, folder, changes: [] }), []);
-  const a = answer({ jobs: good, body: body.replace(/!\[.*/, ''), run, changes: looks.slice(0, 3), shown }); assert.deepEqual(a.open, []); assert.match(a.text, /<img src="https:\/\/raw[^"]*home-phone\.png" width="420" alt="home, phone, dark, before and after">/); assert.match(a.text, /home, computer, light: 7 %/);
+  const a = answer({ jobs: good, title, body: body.replace(/!\[.*/, ''), run, changes: looks.slice(0, 3), shown }); assert.deepEqual(a.open, []); assert.match(a.text, /<img src="https:\/\/raw[^"]*home-phone\.png" width="420" alt="home, phone, dark, before and after">/); assert.match(a.text, /home, computer, light: 7 %/);
 });

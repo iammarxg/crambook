@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { hide } from './keys.mjs';
 import { complete, put } from './shown.mjs';
+import { missing } from './form.mjs';
 import { pathToFileURL } from 'node:url';
 
 const MARK = '<!-- crambook checks -->', NAMES = { rules: 'Looks like the rest (AGENTS.md)', test: 'Tests', use: 'Used like a hurried student', phone: 'Phones', desk: 'Writing on a real paper', scroll: 'Scroll bars', motion: 'Movement' };
@@ -25,14 +26,11 @@ const code = s => '`' + plain(s, 160).replace(/\n/g, ' ') + '`', count = (n, one
 /** What a browser check calls wrong: one short line for each, without numbers and places, so that two runs can be compared. */
 export const faults = said => [...new Set(hide(said).split('\n').filter(l => /^ {0,2}\S/.test(l) && !/^\s*(Note|Not on this site|Looked at|No ugly|Pictures|\d+ (of|to fix))|\d+ of \d+ /.test(l)).map(l => l.trim().replace(/^(FAIL|JUMPS)\s+/, '').replace(/\s{2,}[[{(\d].*$|: (jumped|popped|vanished|did not|was|is still)\b.*$/, '').replace(/\d+(\.\d+)?/g, '#').slice(0, 120)))];
 
-/** jobs: { rules: 'success', phone: 'failure', … }. found: from standards.mjs. said: { phone: 'what the check printed' }. changes: from compare.py. shown: their pictures, from shown.mjs. body: the description of the pull request. before: the points that were open last time, or null. */
-export function answer({ jobs, found = [], said = {}, changes = [], shown = [], body = '', before = null, run }) {
+/** jobs: { rules: 'success', phone: 'failure', … }. found: from standards.mjs. said: { phone: 'what the check printed' }. changes: from compare.py. shown: their pictures, from shown.mjs. title, body: the description of the pull request. before: the points that were open last time, or null. */
+export function answer({ jobs, found = [], said = {}, changes = [], shown = [], title = '', body = '', before = null, run }) {
   const failed = Object.keys(NAMES).filter(n => ['failure', 'timed_out'].includes(jobs[n])), broken = !failed.length && ['plan', 'done'].some(n => jobs[n] && jobs[n] !== 'success'), stopped = !failed.length && Object.values(jobs).includes('cancelled');
   const list = (Array.isArray(found) ? found : []).filter(f => f && typeof f === 'object').slice(0, 200), fix = list.filter(f => f.level === 'fix'), look = list.filter(f => f.level === 'look').slice(0, 12), ask = [];
-  const visible = body.replace(/<!--[\s\S]*?(?:-->|$)/g, '');
-  const sentence = visible.replace(/^[ \t]*\*\*Kind:\*\*.*$/gm, '').match(/## What is new[^\n]*\n([\s\S]*?)(\n## |$)/)?.[1]?.trim();
-  if (!sentence) ask.push('Write one plain sentence under “What is new” in the description, as a student would say it. It goes into the list of changes.');
-  if (changes.length && !complete(changes, shown) && !/!\[|<img|user-attachments/i.test(visible)) ask.push('The look has changed. Add a picture of it on a computer and one on a phone to the description.');
+  ask.push(...missing({ title, body, looks: changes.length > 0, shown: complete(changes, shown) }));
   const open = [...failed, ...(broken ? ['run'] : []), ...(ask.length ? ['description'] : [])], out = [MARK, `<!-- open: ${open.join(',')} -->`];
   out.push(!open.length ? '**Everything passes.** Thank you! Somebody looks at it next. If they ask for something, it is about the idea or the wording, the checks are done.' : `Thank you for this. **${count(open.length, 'point')} to fix** before somebody looks at it${before === null ? '' : ', then push again and I check again'}.`);
   out.push('', '| | |', '|---|---|', ...Object.entries(NAMES).filter(([n]) => jobs[n] && jobs[n] !== 'skipped').map(([n, name]) => `| ${name} | ${failed.includes(n) ? '**to fix**' : jobs[n] === 'success' ? 'passed' : 'not finished'} |`));
@@ -104,7 +102,7 @@ async function main(folder) {
   const said = Object.fromEntries(Object.keys(NAMES).map(n => [n, n === 'test' ? read('said-test-ubuntu-latest/said.txt') || read('said-test-windows-latest/said.txt').replace(/^(?=.)/, 'Only on Windows:\n') : read(`said-${n}/said.txt`)])), changes = json('pictures/changes.json');
   const old = (await api('GET', `issues/${pull.number}/comments?per_page=100`)).find(c => c.body?.startsWith(MARK) && c.user?.type === 'Bot'), last = old?.body.match(/<!-- open: ([\w,]*) -->/);
   const shown = await put({ api, repo, number: pull.number, folder: path.join(folder, 'pictures'), changes }).catch(e => { console.log('No pictures in the answer: ' + e.message); return []; });
-  const a = answer({ jobs, shown, found: json('said-rules/rules.json')?.found, said, changes: Array.isArray(changes) ? changes : [], body: pull.body || '', before: last ? last[1].split(',').filter(Boolean) : null, run: `https://github.com/${repo}/actions/runs/${RUN_ID}` });
+  const a = answer({ jobs, shown, found: json('said-rules/rules.json')?.found, said, changes: Array.isArray(changes) ? changes : [], title: pull.title, body: pull.body || '', before: last ? last[1].split(',').filter(Boolean) : null, run: `https://github.com/${repo}/actions/runs/${RUN_ID}` });
   if (a.stopped) return console.log('The run was stopped, because of a newer one. That one answers.');
   old ? await api('PATCH', `issues/comments/${old.id}`, { body: a.text }) : await api('POST', `issues/${pull.number}/comments`, { body: a.text }); if (a.news) await api('POST', `issues/${pull.number}/comments`, { body: a.news });
   const [on, off] = a.open.length ? ['to fix', 'ready to look at'] : ['ready to look at', 'to fix']; await api('POST', 'labels', { name: on, color: a.open.length ? 'b0342a' : '0f7450' }); await api('POST', `issues/${pull.number}/labels`, { labels: [on] }); if (pull.labels.some(l => l.name === off)) await api('DELETE', `issues/${pull.number}/labels/${encodeURIComponent(off)}`);

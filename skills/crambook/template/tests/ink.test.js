@@ -1,7 +1,7 @@
 // The lines on a real paper: their shape, the eraser, how they are saved, and the PDF.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { smooth, simplify, pack, unpack, outline, shape, touches, rub, straight, pdf, withNames, applied, joined } from '../public/app/ink.js';
+import { asSeen, smooth, simplify, pack, unpack, outline, shape, touches, rub, straight, pdf, withNames, applied, joined } from '../public/app/ink.js';
 
 const wave = Array.from({ length: 200 }, (_, i) => [100 + i * 2, 300 + Math.sin(i / 9) * 20, 0.3 + 0.4 * Math.abs(Math.sin(i / 30))]);
 /** Every point of an outline, also those that bend a curve. */
@@ -46,7 +46,11 @@ test('a chat that goes on in two tabs keeps each answer with its question', () =
 });
 test('the words of a page can be searched in the PDF, in every language, and its table of places stays right', () => {
   const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), word = (text, y, turned) => ({ text, x: .1, y, size: .02, wide: .3, turned }), all = Buffer.concat(pdf([{ jpeg, w: 100, h: 141, words: [word('Don’t π ≤ 5 €', .2), word('RR تعني', .3), word('صف 12 ab', .4, true)] }, { jpeg, w: 100, h: 141 }]).map(p => Buffer.from(p))), text = all.toString('latin1');
-  assert.deepEqual([...text.matchAll(/<([0-9a-f]+)> Tj/g)].map(m => String.fromCharCode(...m[1].match(/.{4}/g).map(x => parseInt(x, 16)))), ['Don’t π ≤ 5 €', 'RR ينعت', ' 12 abفص']);
+  assert.deepEqual([...text.matchAll(/<([0-9a-f]+)> Tj/g)].map(m => String.fromCharCode(...m[1].match(/.{4}/g).map(x => parseInt(x, 16)))), ['Don’t π ≤ 5 €', 'RR ينعت', 'ab 12 فص']);
   const map = text.match(/beginbfrange[^]*?endcmap/)[0]; for (const c of ['<00', '<06', '<22', '<fe']) assert.ok(map.includes(`${c}00> ${c}ff> ${c}00>`), c); assert.ok(!map.includes('<d800>'));
   const at = Number(text.match(/startxref\n(\d+)/)[1]), places = [...text.slice(at).matchAll(/^(\d{10}) 00000 n/gm)].map(m => Number(m[1])); assert.equal(places.length, 12); places.forEach((p, i) => assert.ok(text.startsWith(`${i + 1} 0 obj`, p), `object ${i + 1}`));
+});
+test('a line with Arabic and Latin words stands in the PDF as it is seen', () => {
+  const back = s => [...s].reverse().join('');
+  for (const [text, turned, is] of [['الجدولة', true, back('الجدولة')], ['الجدولة RR', true, `RR ${back('الجدولة')}`], ['بروتوكول TCP مهم', true, `${back('مهم')} TCP ${back('بروتوكول')}`], ['الفصل 3: الجدولة', true, `${back('الجدولة')} :3 ${back('الفصل')}`], ['الانتظار = 3.5 ms', true, `ms 3.5 = ${back('الانتظار')}`], ['RR تعني التناوب', false, `RR ${back('تعني التناوب')}`], ['ماذا (نعم)', true, `(${back('نعم')}) ${back('ماذا')}`], ['a (b) 12', false, 'a (b) 12'], ['', false, '']]) assert.equal(asSeen(text, turned), is, text);
 });

@@ -68,7 +68,7 @@ self.addEventListener('fetch', e => {
   const { request } = e, url = new URL(request.url), at = url.origin + url.pathname; if (request.method !== 'GET' || !at.startsWith(scope)) return;
   const file = at.slice(scope.length);
   if (request.mode === 'navigate') { if (file === '' || file === 'index.html') e.respondWith(open(e)); return; }
-  if (!Object.hasOwn(mine, file) || request.cache === 'reload') return;
+  if (request.cache === 'reload' || !(Object.hasOwn(mine, file) || /^(app|course|ai)\//.test(file))) return;          // a tab of the next version can ask for a file that this one never had
   e.respondWith((async () => {
     await remembered(); const build = tabs.get(e.clientId) ?? tabs.get('*') ?? BUILD;          // its own version, also when there are three of them
     const kept = await caches.has(NAME + build) && await (await caches.open(NAME + build)).match(scope + file); if (kept) return kept;

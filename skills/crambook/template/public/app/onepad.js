@@ -57,13 +57,13 @@ function rowsUnder({ y0, y1 }) { const mid = (y0 + y1) / 2 - .2, [from, to] = (y
 
 /** How wide the sheet of a note has to be with letters of this size. A little more than needed: a word that only just fitted must still fit. */
 const widthAs = (note, size) => { const own = note.wrap || 390, k = size / (note.size || 17); return k === 1 ? own : Math.ceil((own - 2 * SIDE) * k) + 2 * SIDE + 1; };
-/** The same note on a sheet that is wider or has larger letters. Where a line would break at another word now, it is broken by hand where it was, so each word stays in its row and its place. */
+/** The same note on a sheet that is wider or has letters of another size. Where a line would break at another word now, it is broken by hand where it was, so each word stays in its row and its place. */
 function fitted(note, lines, wide, size, sheet, unit) {
   const list = note.text.split('\n'), own = note.wrap || 390, old = note.size || 17; if (!lines.length || (own === wide && old === size)) return { list, lines };
   const k = size / old, out = list.flatMap(t => { const was = words(t) ? sheet.split(t, own, old) : []; return was.length > 1 && was.join('\n') !== sheet.split(t, wide, size).join('\n') ? was.map(r => r.trimEnd()) : [t]; });
   const { high, rows, rtl } = sheet.rows(out, wide, size), turned = rows.flatMap((n, i) => Array(n).fill(rtl[i])), right = (wide - widthAs(note, size)) / unit * 10;          // Arabic stands at the right edge, which is somewhere else now
-  const larger = l => (k === 1 ? l : { ...l, pts: l.pts.map((v, i) => { const edge = (i % 3 ? ABOVE : SIDE) / unit * 10; return i % 3 === 2 ? v : Math.round((v - edge) * k + edge); }) });
-  return { list: out, lines: lines.map(larger).map(l => moved(l, rowsUnder(boxOf(l, high, unit)).some(r => turned[r]) ? right : 0, 0)) };
+  const scaled = l => (k === 1 ? l : { ...l, pts: l.pts.map((v, i) => { const edge = (i % 3 ? ABOVE : SIDE) / unit * 10; return i % 3 === 2 ? v : Math.round((v - edge) * k + edge); }) });
+  return { list: out, lines: lines.map(scaled).map(l => moved(l, rowsUnder(boxOf(l, high, unit)).some(r => turned[r]) ? right : 0, 0)) };
 }
 /** A note as its rows stand on the sheet. theirs: the names of the lines that the other note has too. An empty row under a drawing knows what is drawn there, also below the text. */
 function laid({ list, lines }, theirs, sheet, wide, size, unit) {
@@ -95,7 +95,9 @@ function together(a, b, strict, sheet, wide, size, unit) {
 export function onePad(mine, theirs, lines, others, sheet, unit) {
   if (!lines.length && !others.length) return { text: unitedText(mine.text, theirs.text), wrap: 0, size: 0, lines };
   if (!words(theirs.text) && !others.length) return { text: mine.text, wrap: mine.wrap, size: mine.size, lines }; if (!words(mine.text) && !lines.length) return { text: theirs.text, wrap: theirs.wrap, size: theirs.size, lines: others };
-  const drawn = [lines.length && mine, others.length && theirs].filter(Boolean), size = Math.max(...drawn.map(p => p.size || 17)), wrap = Math.max(...drawn.map(p => widthAs(p, size))), names = l => new Set(l.map(x => x.n));
+  const drawn = [lines.length && mine, others.length && theirs].filter(Boolean), sizes = drawn.map(p => p.size || 17), names = l => new Set(l.map(x => x.n));
+  // the smaller letters, or a note of a phone would be wider than the phone afterwards. But not below 16: an iPhone zooms into a field with smaller ones
+  const size = new Set(sizes).size > 1 ? Math.max(16, Math.min(...sizes)) : sizes[0], wrap = Math.max(...drawn.map(p => widthAs(p, size)));
   const A = fitted(mine, lines, wrap, size, sheet, unit), B = fitted(theirs, others, wrap, size, sheet, unit), a = laid(A, names(others), sheet, wrap, size, unit), b = laid(B, names(lines), sheet, wrap, size, unit), inA = holds(a.list, b.list), inB = holds(b.list, a.list);
   const both = b.drawn.find(y => a.drawn.some(x => x.l.n === y.l.n)), lower = !!both && both.box.y0 > a.drawn.find(x => x.l.n === both.l.n).box.y0;          // where the notes stand below each other already, a line of both is lower, so that one is right
   const begins = (short, long) => { const s = short.list.join('\n').replace(/\n+$/, ''); return words(s) && `${long.list.join('\n')}\n`.startsWith(`${s}\n`); }, turn = inA === inB ? lower : inB, pair = turn ? [b, a] : [a, b];

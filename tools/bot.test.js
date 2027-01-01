@@ -57,6 +57,15 @@ test('text of a stranger stays text', () => {
   assert.doesNotMatch(plain(nasty), /@i|`|\u202e/); const outside = a.text.replace(/````text[\s\S]*?````/g, '').replace(/`[^`]*`/g, ''); assert.doesNotMatch(outside, /@iammarxg/); assert.equal((a.text.match(/````/g) || []).length % 2, 0);
   assert.doesNotMatch(outside, /<img|\]\(https:\/\/evil/);
 });
+test('an address of a stranger is no link, and broken lists stop nothing', () => {
+  const where = 'https://evil.example/a www.evil.example/b http://evil.example GH-1', a = answer({ jobs: { ...good, rules: 'failure' }, title, body, run, found: [{ level: 'fix', rule: where, file: 'a.js', how: where }, { level: 'look', rule: where, file: 'a.js', how: where }, null, 7], changes: [{ page: where, layout: where, percent: 1 }, null, 'x'] });
+  const outside = a.text.replaceAll(run, '').replace(/https:\/\/github\.com\/iammarxg\/crambook\S*/g, '').replace(/`[^`]*`/g, ''); assert.doesNotMatch(outside, /:\/\/|www\.|GH-1/i); assert.match(a.text, /evil\.example/);
+  for (const changes of [[null], 'text', { a: 1 }, null]) assert.doesNotThrow(() => answer({ jobs: good, title, body, run, changes, found: changes }));
+});
+test('a draft is not called finished: no browser has looked at it', () => {
+  const jobs = results([{ name: 'plan', conclusion: 'success' }, { name: 'rules', conclusion: 'success' }, { name: 'draft', conclusion: 'success' }]), a = answer({ jobs, title, body, run, draft: true }); assert.deepEqual(a.open, []); assert.match(a.text, /quick checks pass/); assert.doesNotMatch(a.text, /Everything passes/);
+  assert.match(readFileSync(new URL('../.github/workflows/check.yml', import.meta.url), 'utf8'), /name: \$\{\{ github\.event\.pull_request\.draft && 'draft' \|\| 'done' \}\}/);
+});
 test('of a long output it shows what is wrong, not what passed', () => {
   const fine = Array.from({ length: 90 }, (_, i) => `ok ${i + 1} - fine ${i}\n  ---\n  duration_ms: 1.2\n  ...`).join('\n');
   const tap = gist(`TAP version 13\n${fine}\nnot ok 91 - marks add up\n  ---\n  duration_ms: 3\n  error: '7 is not 8'\n  ...\n${fine}\n# pass 180\n# fail 1`); assert.match(tap, /marks add up/); assert.match(tap, /7 is not 8/); assert.doesNotMatch(tap, /fine/);
@@ -115,13 +124,16 @@ test('CodeRabbit is asked once, and only when it left the change out', () => {
   assert.ok(unread([me('Hello'), skipped])); assert.ok(!unread([])); assert.ok(!unread([rabbit('I read it')])); assert.ok(!unread([me('skip review by coderabbit')])); assert.ok(!unread([skipped, me('Done.\n@coderabbitai review')])); assert.ok(!unread([skipped, me('@coderabbitai full review')]));
 });
 test('editing the description uses only the newest completed check of this pull request', () => {
-  const check = (id, ...numbers) => ({ id, status: 'completed', conclusion: 'failure', pull_requests: numbers.map(number => ({ number })) });
+  const head = { ref: 'fix', repo: { full_name: 'alice/crambook' } }, check = (id, ...numbers) => ({ id, status: 'completed', conclusion: 'failure', head_branch: 'fix', head_repository: head.repo, pull_requests: numbers.map(number => ({ number })) });
   const runs = [check(80, 11), check(82, 12), check(81, 11), { ...check(83, 11), status: 'in_progress' }, { ...check(84, 11), conclusion: 'cancelled' }];
-  assert.equal(latest(runs, 11), 81);
-  assert.equal(latest(runs, 13), undefined);
-  assert.equal(latest([...runs, check(85)], 11), undefined);
-  assert.equal(latest([...runs, check(85)], 11, true), 85);          // from a fork: GitHub gives no number
-  assert.equal(latest([...runs, check(85, 11, 12)], 11), undefined);
+  assert.equal(latest(runs, 11, false, head), 81);
+  assert.equal(latest(runs, 13, false, head), undefined);
+  assert.equal(latest([...runs, check(85)], 11, false, head), undefined);
+  assert.equal(latest([...runs, check(85)], 11, true, head), 85);          // from a fork: GitHub gives no number
+  assert.equal(latest([...runs, check(85, 11, 12)], 11, false, head), undefined);
+  // somebody else pushed the same commit, as a draft, where no browser looks
+  for (const other of [{ head_branch: 'draft' }, { head_repository: { full_name: 'eve/crambook' } }, { head_repository: null }]) assert.equal(latest([...runs, { ...check(90), conclusion: 'success', ...other }], 11, true, head), 81);
+  assert.equal(latest([check(90)], 11, true, { ref: 'fix', repo: null }), undefined);
 });
 
 const part = (name, data = Buffer.alloc(0)) => { const n = Buffer.from(name, 'latin1'), size = Buffer.alloc(4), sum = Buffer.alloc(4); size.writeUInt32BE(data.length); sum.writeUInt32BE(crc32(Buffer.concat([n, data]))); return Buffer.concat([size, n, data, sum]); };

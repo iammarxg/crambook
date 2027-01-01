@@ -80,26 +80,26 @@ export function latest(runs, number, alone, head) {
   }
 }
 
-async function main(folder) {
-  const { GITHUB_TOKEN: token, GITHUB_REPOSITORY: repo, RUN_ID, HEAD_SHA, HEAD_OWNER, HEAD_BRANCH } = process.env;
-  const api = async (method, where, data) => { const r = await fetch(`https://api.github.com/repos/${repo}/${where}`, { method, headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'user-agent': 'crambook-checks' }, body: data && JSON.stringify(data) }); if (!r.ok && r.status !== 404 && r.status !== 422) throw new Error(`${method} ${where}: ${r.status}`); return r.status === 204 ? null : r.json(); };
-  const event = process.env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')) : {}, edit = event.pull_request, linked = event.workflow_run?.pull_requests;
-  if (folder === '--run') {
-    if (event.workflow_run) return console.log(event.workflow_run.id);
-    const runs = [];
-    for (let page = 1; page <= 10; page++) {
-      const { workflow_runs } = await api('GET', `actions/workflows/check.yml/runs?event=pull_request&status=completed&head_sha=${edit.head.sha}&per_page=100&page=${page}`);
-      runs.push(...workflow_runs);
-      if (workflow_runs.length < 100) break;
-    }
-    const all = await api('GET', `pulls?state=all&head=${encodeURIComponent(edit.head.label)}&per_page=100`);
-    const id = latest(runs, edit.number, all.length < 100 && which(all, edit.head.sha, edit.number), edit.head);
-    if (id) console.log(id);
-    return;
+/** The run of the checks that the answer is about: the one that has just ended or, when only the text of a pull request was changed, its last one. */
+export async function runOf({ workflow_run: run }, api) {
+  if (run.name !== 'Edited') return run.id;
+  const head = { ref: run.head_branch, repo: run.head_repository }, runs = [], pulls = state => api('GET', `pulls?state=${state}&head=${encodeURIComponent(`${run.head_repository.owner.login}:${run.head_branch}`)}&per_page=100`);
+  for (let page = 1; page <= 10; page++) {
+    const { workflow_runs } = await api('GET', `actions/workflows/check.yml/runs?event=pull_request&status=completed&head_sha=${run.head_sha}&per_page=100&page=${page}`);
+    runs.push(...workflow_runs);
+    if (workflow_runs.length < 100) break;
   }
+  const open = which(await pulls('open'), run.head_sha), all = open && await pulls('all');
+  return open && latest(runs, open.number, all.length < 100 && which(all, run.head_sha, open.number), head);
+}
+
+async function main(folder) {
+  const { GITHUB_TOKEN: token, GITHUB_REPOSITORY: repo, RUN_ID, HEAD_SHA, HEAD_OWNER, HEAD_BRANCH } = process.env, event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')), linked = event.workflow_run.pull_requests;
+  const api = async (method, where, data) => { const r = await fetch(`https://api.github.com/repos/${repo}/${where}`, { method, headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'user-agent': 'crambook-checks' }, body: data && JSON.stringify(data) }); if (!r.ok && r.status !== 404 && r.status !== 422) throw new Error(`${method} ${where}: ${r.status}`); return r.status === 204 ? null : r.json(); };
+  if (folder === '--run') { const id = await runOf(event, api); if (id) console.log(id); return; }
   // Only GitHub can say which pull request this is. Never take its number from the files of the run.
   const pulls = await api('GET', `pulls?state=open&head=${encodeURIComponent(`${HEAD_OWNER}:${HEAD_BRANCH}`)}&per_page=100`);
-  const pull = which(pulls, HEAD_SHA, edit?.number || linked?.[0]?.number);
+  const pull = which(pulls, HEAD_SHA, linked?.[0]?.number);
   if (!pull || linked?.length > 1 || pulls.length === 100) return console.log('No single open pull request for this run.');
   const jobs = results((await api('GET', `actions/runs/${RUN_ID}/jobs?per_page=100`)).jobs || []);
   const read = f => { const p = path.join(folder, f); return existsSync(p) ? hide(readFileSync(p, 'utf8')).slice(0, 400_000) : ''; }, json = f => { try { return JSON.parse(read(f)); } catch { return null; } };

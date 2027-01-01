@@ -54,6 +54,7 @@ they don't wobble. Lines of text stay under about 75 characters.
 - **Steps in width:** 73.75em, or 1180 (below it the AI panel lies over the page), 62.5em, or 1000 (the topic list becomes a dropdown), 47.5em, or 760 (phone: tab bar at the bottom), 23.125em, or 370 (very small). Always in `em`: a student who
   made the text larger then gets the layout for a narrower screen. In code, ask `roomy()`, never `innerWidth`. A table with three or more columns becomes cards when its own space is under 520, unless `table()` marked it as `fit`: short words and numbers.
 - **Icons** are drawn lines: 24 box, 1.8 line, round ends, `icon('name', size)`. No emoji, no icon library.
+- **The icon of a site** is the short name of the course in white on pen, with a marker behind it. `icon.mjs` draws it for the home screen, with more room around the word for Android, which cuts a circle out of it.
 
 ## Motion
 
@@ -98,7 +99,7 @@ How to build them, and what never moves: [motion.md](motion.md).
   Only the colour of a ticked row changes, because a bolder one would make the open menu wider. Ticks of one kind add up (2023 or 2024), and kinds narrow each other (and not answered yet). Pressing beside the menu only closes it: that press must never answer
   the question behind it. `select()` stays for things where only one makes sense, such as how many questions, or an answer.
 - When a choice changes and what is on screen still fits it, it stays: a flashcard on the table, a calculation in progress.
-- Scroll bars are thin and rounded without arrows, and the topic list fades at its edge instead of having one.
+- Scroll bars are thin and rounded without arrows, and the topic list fades at its edge instead of having one. Phones keep their own, also those with a pen.
 - The highlighter has uneven corners (`.5em .15em .45em .2em`), like a real pen stroke.
 - After an answer: the right option is green, the chosen wrong one red, the others fade. The reason is always shown. Wrong text gets a line through it with the right word beside it.
 - Right letters but wrong capitals count as right, with a yellow note about the capitals.
@@ -137,7 +138,7 @@ A real paper to write on (`desk.js`, with the drawing itself in `ink.js`). It co
 
 ## The notes
 
-A panel beside the page to type and draw on while reading (`notepad.js`; the place it slides into, shared with Ask AI, is `side.js`: only one of the two is open). Each topic has its own note, all other pages share one.
+A panel beside the page to type and draw on while reading (`notepad.js`; the place it slides into, shared with Ask AI, is `side.js`: only one of the two is open). Each topic has its own note, all other pages share one (“General notes”).
 
 - **Its button is a tab at the right edge**, where the panel comes from: 22px with only the pen, 35px with the word from 80em on, where there is room beside the page. What can be pressed is 36px wide. A dot says that this page has a note. It never lies on text.
 - **The page makes room** from 47.5em on, earlier than for Ask AI, because notes are written while reading. Below that the panel covers the page, which is `inert` then. Its left edge can be dragged, also with the arrow keys.

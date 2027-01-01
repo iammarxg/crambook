@@ -9,7 +9,7 @@ Making a study site for a course is something else: that is in [skills/crambook/
 | Folder | What | Changed by hand? |
 |---|---|---|
 | `skills/crambook/SKILL.md`, `references/` | what an agent reads to build a site | yes |
-| `skills/crambook/template/` | **the engine**: `public/app/` in the browser, `worker/` on the server, `build.mjs` and `quality.mjs` check a course | yes |
+| `skills/crambook/template/` | **the engine**: `public/app/` in the browser (`start.js` comes first, then `main.js`), `worker/` on the server, `build.mjs` and `quality.mjs` check a course | yes |
 | `skills/crambook/scripts/` | tools for the agent, and the checks (`check_*.py`) | yes |
 | `skills/crambook/references/example/` | the example course. The demo and the tests use it | yes |
 | `site/src/`, `site/worker/` | crambook.com | yes |
@@ -73,7 +73,7 @@ The checks run by themselves: a change in the documentation takes seconds, one i
 
 | It says | It means | On your computer |
 |---|---|---|
-| Looks like the rest | a rule of this file | `node tools/standards.mjs` |
+| Looks like the rest | a rule of this file, and old fingerprints | `node tools/standards.mjs` |
 | Tests | the build, the marking of answers, the server side | `npm test` |
 | Used like a hurried student | reloads, two tabs, bad connection, keyboard only | `npm run check -- --only use` |
 | Phones | nine screen sizes, the keyboard, the notch, large letters | `… --only phone` |
@@ -82,4 +82,4 @@ The checks run by themselves: a change in the documentation takes seconds, one i
 
 ## Releases (for the owner)
 
-Lines in `CHANGELOG.md` with the next number, `npm run check -- --all`, `npm run pictures`, commit, push, `npm run deploy`, then `site.mjs update` and `check_live.py` for each study site.
+Lines in `CHANGELOG.md` with the next number, `npm run check -- --all`, `npm run pictures`, commit, push, `npm run deploy`, then `site.mjs update` and `check_live.py` for the study sites that are still in use. A course that is over is left alone.

@@ -28,7 +28,7 @@ From `app/motion.js`. They respect "reduce motion", and cope with being interrup
 | A box gets taller or shorter (an answer, more questions) | `grow(box, change)`, so what is below slides down |
 | Things move because the layout changed | `glide([els], change)`. What is hidden by it fades out where it was |
 | A box gets narrower or wider with the layout | `stretch(el, change)` |
-| A link or button gets other words that can't be known before | `relabel(el, change)` |
+| A link or button gets other words that can't be known before | `relabel(el, change)`. Without old words, at the first drawing, it only puts them in |
 | A number changes | `roll(el, value)` |
 | The pointer goes over the rows of a list | `follow(list, 'li')`: one light for all rows, never a `:hover` background that goes on and off in each. Its colour and corners: `.your-list::after` in `style.css`. When keys move a mark too, as in the search, call `light(list, row)` where the mark moves |
 | Something that takes up space opens or closes | `show(el, true)` and `show(el, false)`, not `el.hidden` |
@@ -52,7 +52,7 @@ And in `style.css`:
 ## What not to do
 
 No movement that the student did not cause, no fading in on scroll, no bouncing cards, nothing over 300 ms except the
-flashcard turning. Nothing may animate when the page first loads.
+flashcard turning. Nothing may animate when the page first loads: `first_look` in `check_use.py` watches the first frames.
 
 ## Check it
 

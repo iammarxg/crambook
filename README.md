@@ -27,7 +27,7 @@ Then start a new session and say:
 Use Crambook to make a study site for <course> from this folder: <path to your slides and past papers>
 ```
 
-The agent asks a few short questions, reads every file, writes the site and checks it. You read it through, and then it goes where you want it.
+The agent asks a few short questions, reads every file, writes the site and checks it, in 30 minutes at most after your last answer. You read it through, and then it goes where you want it.
 
 **Updates:** each time you use it, Crambook looks for a newer version, and your agent tells you [what is new](CHANGELOG.md) and asks before it installs anything. It only reads
 [one small file](https://crambook.com/version.json) and sends nothing about you or your course. If you installed it before 25 December 2026, paste the install sentence once more to get this.
@@ -55,10 +55,11 @@ The build refuses a shared key on a file host or in a single file, because visit
 - **Practice**: seven kinds of questions, flashcards, and a list of your mistakes, for any mix of topics, papers and kinds
 - **Fair marking**: capitals, plurals and small spelling mistakes are accepted, and you see the exact spelling
 - **Cram sheet** for the night before: the key points, only the equations, every “list the types of…” question with its answer, or every “compare X and Y” as a table
+- **Only what was named**: when the instructor told you what the exam covers, one dropdown shows only that, on the whole site
 - **Notes** beside every topic, to type or draw on, with a pen, a finger or the mouse
 - **AI helper**, if you want one, that knows the course material. Works with DeepSeek, OpenAI, Claude, Gemini, OpenRouter and 16 more services, with the model you choose
 - **Works without internet**, and can be put on the home screen like an app. Only the AI helper needs a connection
-- Light and dark, made for phones, no tracking. Progress stays in the browser
+- Light and dark, made for phones, no tracking. Progress stays in the browser, also when a phone closes it to save memory, and an exam with a running clock goes on
 
 Yellow has one meaning everywhere: this was asked on a past paper.
 

@@ -25,7 +25,7 @@ To change your mind later, change `settings.json`, build, and put the site onlin
 ## Without internet
 
 After the first visit the site also opens without internet, on every host with `https` (and on this computer). Only the AI needs a connection. There is nothing to set up: the build writes `sw.js`, `manifest.webmanifest` and the icons into `public/`, so upload the whole folder.
-A new version shows at the next visit, as before. Students can put the site on the home screen like an app: the end of the home page says how.
+A new version shows at the next visit, as before. Students can put the site on the home screen like an app: the end of the home page says how. On an iPhone that is best done before learning, because the app and Safari keep their progress apart.
 
 ## Cloudflare
 
@@ -62,7 +62,7 @@ After the build, everything students need is in `public/`. **Upload only that fo
 
 ## One HTML file
 
-The build writes `dist/<course>.html`, about half a megabyte. Send it by e-mail, chat or USB stick. It opens in a browser, also without internet (the AI needs internet).
+The build writes `dist/<course>.html`, about one megabyte, and more with the pages of real papers. Send it by e-mail, chat or USB stick. It opens in a browser, also without internet (the AI needs internet).
 
 - On an iPhone, a file from a chat may open in a preview where buttons don't work. Then put the file on any website host and send the link.
 - Progress is saved in the browser for that file, so a new version may start from zero if it is opened from another place.

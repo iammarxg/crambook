@@ -62,7 +62,7 @@ The build refuses a shared key on a file host or in a single file, because visit
 - **Your progress on another device**, in one file and without an account. Two devices are put together, never overwritten
 - **Notes** beside every topic, to type or draw on, with a pen, a finger or the mouse, and all of them as one PDF
 - **AI helper**, if you want one, that knows the course material. Works with DeepSeek, OpenAI, Claude, Gemini, OpenRouter and 16 more services, with the model you choose
-- **Works without internet**, and can be put on the home screen like an app. Only the AI helper needs a connection
+- **Works without internet**, and can be put on the home screen like an app. Only the AI helper needs a connection, and the real slides until you have opened them once
 - Light and dark, made for phones, no tracking. Progress stays in the browser, also when a phone closes it to save memory, and an exam with a running clock goes on
 
 Yellow has one meaning everywhere: this was asked on a past paper.

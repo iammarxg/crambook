@@ -136,8 +136,9 @@ jobs:
       - uses: actions/upload-artifact@v7
         with: { name: pictures, path: pictures, retention-days: 14 }
 
-  # the one check that has to be green before a merge. Parts that were not needed count as fine
+  # the one check that has to be green before a merge. Parts that were not needed count as fine. A draft has another name here: its browsers have not looked, and the same commit could be in a second pull request
   done:
+    name: ${{ github.event.pull_request.draft && 'draft' || 'done' }}
     needs: [plan, rules, test, browser]
     if: always()
     runs-on: ubuntu-latest

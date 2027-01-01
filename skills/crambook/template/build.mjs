@@ -240,7 +240,7 @@ for (const f of await readdir(path.join(root, 'public/course/slides'), { recursi
 if (decks.length) for (const t of topics) {
   for (const x of slidesIn(t.src)) if (x.wrong) bad(`topic ${t.id}`, `src has ${x.wrong.join(' and ')}, which can't be a range of slides`);
   const want = new Set(slidesIn(t.src).flatMap(x => (named.has(x.deck) ? x.n.map(n => `${x.deck}, slide ${n}`) : []))), has = new Set(decks.flatMap(d => (d.slides || []).filter(s => s.topics?.includes(t.id)).map(s => `${d.title}, slide ${s.n}`)));
-  const less = [...want].filter(x => !has.has(x)), more = [...has].filter(x => !want.has(x)); if (less.length || more.length) warn(`topic ${t.id}`, `the slides beside it are not those of its src (${[less.length ? `missing: ${less.slice(0, 4).join('; ')}` : '', more.length ? `too many: ${more.slice(0, 4).join('; ')}` : ''].filter(Boolean).join('. ')}). ${AGAIN}`);
+  const less = [...want].filter(x => !has.has(x)), more = [...has].filter(x => !want.has(x)); if (more.length) bad(`topic ${t.id}`, `its src does not name ${more.slice(0, 4).join('; ')}, but the site shows it there. ${AGAIN}`); if (less.length) warn(`topic ${t.id}`, `its src names slides that are not beside it: ${less.slice(0, 4).join('; ')}. ${AGAIN}`);
 }
 if (slideWeight > 40e6) warn('slides.js', `the pictures have ${(slideWeight / 1e6).toFixed(0)} MB, and every student loads them once. Make them smaller: scripts/slides.py with --wide 1280`);
 

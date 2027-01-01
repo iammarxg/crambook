@@ -19,11 +19,12 @@ function layOut(notes, unit, thick) {
     const zero = box.getBoundingClientRect(), rows = [...box.children].flatMap(el => rowsOf(el).map(([text, r]) => ({ text, dir: getComputedStyle(el).direction, x: r.left - zero.left, top: r.top - zero.top, end: r.bottom - zero.top })));
     const lines = note.lines.map(l => { const xs = l.pts.map(p => p[0]), ys = l.pts.map(p => p[1]), edge = thick / 2; return { d: shape({ k: 'pen', s: thick, pts: l.pts }).d, color: INK[l.c] || INK.black, right: (Math.max(...xs) + edge) * unit, top: Math.max(0, Math.min(...ys) - edge) * unit, end: (Math.max(...ys) + edge) * unit }; });
     const all = [...rows, ...lines], tall = Math.max(0, ...all.map(x => x.end)), s = Math.min(SMALL, (W - 2 * SIDE) / Math.max(wide - 2 * PAD, ...lines.map(l => l.right - PAD)));
-    /** Where the page ends that begins at from, when the piece stands at y: between two lines, and never in a drawing, unless that is taller than a page. from: nothing fits. */
+    /** Where the page ends that begins at from, when the piece stands at y: between two lines of text, and never in a drawing, unless that is taller than a page. from: nothing fits. */
     const cut = (from, y) => {
       const room = from + (END - y) / s; if (tall <= room) return tall;
       const gaps = all.map(x => x.top).filter(t => t > from + 1 && t <= room && !all.some(x => x.top < t - .5 && x.end > t + 3)); if (gaps.length) return Math.max(...gaps);
-      return y > TOP + 60 ? from : room;
+      if (y > TOP + 60) return from;
+      const between = rows.map(r => r.top).filter(t => t > from + 1 && t <= room && !rows.some(r => r.top < t - .5 && r.end > t + 3)); return between.length ? Math.max(...between) : room;          // the drawing goes on over the next page, the words are never cut
     };
     if (y + 100 > END || cut(0, y + 38) === 0) fresh();
     page.push({ say: note.title, x: SIDE, y: y + 14, font: 'bold 19px', color: INK.black, line: y > TOP + 60 }); y += 38;
@@ -49,10 +50,10 @@ export async function notePages(notes, { unit, thick }, tell) {
       if (p.say) {
         if (p.line) { g.fillStyle = '#dfe1da'; g.fillRect(SIDE, p.y - 30, W - 2 * SIDE, 1); }
         const turned = /^[^A-Za-z]*[\u0590-\u08ff]/.test(p.say), most = W - 2 * SIDE; let text = p.say; g.font = `${p.font} ${family}`; while (g.measureText(text).width > most) text = text.slice(0, -2).trimEnd() + '…';
-        words.push({ text, x: p.x, y: p.y, size: parseFloat(p.font.match(/[\d.]+px/)), wide: say(text, turned ? W - SIDE - g.measureText(text).width : p.x, p.y, g.font, p.color, turned ? 'rtl' : 'ltr') }); continue;
+        const x = turned ? W - SIDE - g.measureText(text).width : p.x; words.push({ text, x, y: p.y, size: parseFloat(p.font.match(/[\d.]+px/)), wide: say(text, x, p.y, g.font, p.color, turned ? 'rtl' : 'ltr'), turned }); continue;
       }
       g.save(); g.beginPath(); g.rect(0, p.y - 2, W, (p.to - p.from) * p.s + 4); g.clip(); g.translate(SIDE - PAD * p.s, p.y - p.from * p.s); g.scale(p.s, p.s);
-      for (const r of p.rows) { const mid = (r.top + r.end) / 2, size = parseFloat(p.font.match(/([\d.]+)px/)); words.push({ text: r.text, x: SIDE + (r.x - PAD) * p.s, y: p.y + (mid - p.from) * p.s, size: size * p.s, wide: say(r.text, r.x, mid, p.font, INK.black, r.dir, p.s) }); }
+      for (const r of p.rows) { const mid = (r.top + r.end) / 2, size = parseFloat(p.font.match(/([\d.]+)px/)); words.push({ text: r.text, x: SIDE + (r.x - PAD) * p.s, y: p.y + (mid - p.from) * p.s, size: size * p.s, wide: say(r.text, r.x, mid, p.font, INK.black, r.dir, p.s), turned: r.dir === 'rtl' }); }
       g.scale(p.unit, p.unit); for (const l of p.lines) { g.fillStyle = l.color; g.fill(new Path2D(l.d)); } g.restore();
     }
     const at = `${i + 1} of ${pages.length}`; g.font = `13px ${family}`; say(at, (W - g.measureText(at).width) / 2, H - 34, g.font, MUTED);

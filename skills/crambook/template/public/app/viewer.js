@@ -47,6 +47,7 @@ export function viewer(all, first, from, back) {
 
   /* it grows out of the small picture, and goes back into it, unless that one is out of sight */
   const place = small => { const r = small.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight ? r : {}; };
+  const again = () => pics[line.at].load(); addEventListener('online', again); box.addEventListener('close', () => removeEventListener('online', again));
   line.go(first, true); fly(pics[first].el, place(from));
   box.addEventListener('beforetoggle', e => { if (e.newState === 'closed' && !closing) { closing = true; fly(pics[line.at].el, place(back(line.at)), { ms: 220, away: true }); } });
   return box;

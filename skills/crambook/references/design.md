@@ -150,6 +150,7 @@ A panel beside the page to type and draw on while reading (`notepad.js`; the pla
 - The four pen colours are variables of their own, so a note written in light mode can be read in dark mode.
 - **Text is saved in `localStorage`, drawings in the database** (`kept.js`): one page of handwriting can be 300 KB. Every line has a name, and only lines that came or went are written, so two tabs don't undo each other.
 - The cursor stays in sight above the keyboard and at every zoom (`follow()`).
+- **All notes as one PDF**, with the printer button beside the close button (`allnotes.js`): the general note first, then in the order of the course. Each line breaks where it breaks on the sheet, so a circle stays around its word. A page ends between two lines, and in a drawing only when that is taller than a page. The pages are pictures with their words behind them, in every language, so they can be searched and copied. `offerPdf()` makes the box for it, the same as for a real paper.
 
 ## The real slides
 

@@ -15,7 +15,8 @@ import { merged } from './merge.js';
 import { notes } from './kept.js';
 import { enter, grow } from './motion.js';
 import { seenFrom } from './keyboard.js';
-import { smooth, simplify, pack, unpack, shape, touches, rub, straight, pdf, withNames, applied } from './ink.js';
+import { smooth, simplify, pack, unpack, shape, touches, rub, straight, rowsOf, withNames, applied } from './ink.js';
+import { offerPdf, bytes } from './offerpdf.js';
 
 // sizes in units of the page (it is 1000 wide), the eraser in pixels of the screen: zoom in to rub out something small
 const COLORS = { pen: { black: '#1c2130', blue: '#2344c8', red: '#c8281e', green: '#0b7a4b' }, marker: { yellow: '#ffe14d', green: '#a6efb0', pink: '#ffb6da', blue: '#a6daff' } }; COLORS.text = COLORS.pen;
@@ -367,17 +368,10 @@ export function desk(root, paper) {
     }
     return c.toDataURL('image/jpeg', quality);
   }
-  /** The lines of a text exactly as the browser broke them. */
-  function rowsOf(el) { const rows = [], range = document.createRange(), walk = document.createTreeWalker(el, 4); for (let t; (t = walk.nextNode());) for (let i = 0; i < t.length; i++) { range.setStart(t, i); range.setEnd(t, i + 1); const boxes = [...range.getClientRects()], r = boxes.findLast(b => b.width) || boxes.at(-1) || { height: 0 }, row = rows.at(-1);      /* Safari also counts the end of the line before */ if (t.data[i] === '\n' || !r.height) continue; if (row && Math.abs(row[1].top - r.top) < r.height / 2) { row[0] += t.data[i]; row[1] = { left: Math.min(row[1].left, r.left), top: row[1].top, bottom: row[1].bottom }; } else rows.push([t.data[i], { left: r.left, top: r.top, bottom: r.bottom }]); } return rows; }
-  async function savePdf(clean) {
-    endTyping(); settle(); const state = h('p', { role: 'status' }, 'Page 1'), buttons = h('div.row.end', h('button.btn.ghost', { onclick: () => made.close() }, 'Cancel')), made = dialog('Save as PDF', h('div.confirm', h('h2', 'Making your PDF'), state, buttons)); let stopped = false; made.addEventListener('close', () => { stopped = true; });
-    try {
-      const pages = []; for (const s of sheets) { if (stopped) return; state.textContent = `Page ${s.i + 1} of ${n}`; const url = await flat(s, 1600, 0.86, clean), raw = atob(url.slice(url.indexOf(',') + 1)), jpeg = Uint8Array.from(raw, c => c.charCodeAt(0)), wide = Math.min(1600, Math.max(s.page.size[0], 1200)); pages.push({ jpeg, w: wide, h: Math.round(wide * s.page.size[1] / s.page.size[0]) }); await wait(0); }
-      const name = `${course.code} ${paper.title}${clean ? '' : ' with my writing'}.pdf`.replace(/[\\/:*?"<>|]+/g, '-'), file = new File(pdf(pages), name, { type: 'application/pdf' }), url = URL.createObjectURL(file); setTimeout(() => URL.revokeObjectURL(url), 600e3);
-      const shares = touch() && navigator.canShare?.({ files: [file] });
-      grow($('.confirm', made), () => { $('h2', made).textContent = 'Your PDF is ready'; state.textContent = `${plural(n, 'page')}, ${(file.size / 1e6).toFixed(1)} MB.`; fill(buttons, h('button.btn.ghost', { onclick: () => made.close() }, 'Close'), shares ? h('button.btn', { onclick: () => navigator.share({ files: [file] }).then(() => made.close()).catch(() => {}) }, 'Save or send') : h('a.btn', { href: url, download: name, onclick: () => setTimeout(() => made.close(), 300) }, 'Save')); }); $('.btn:not(.ghost)', buttons).focus();
-    } catch { made.close(); toast('The PDF could not be made. Check your connection and try again.'); }
-  }
+  const savePdf = clean => { endTyping(); settle(); return offerPdf(`${course.code} ${paper.title}${clean ? '' : ' with my writing'}`, n, async tell => {
+    const pages = []; for (const s of sheets) { if (!await tell(s.i + 1)) return null; const wide = Math.min(1600, Math.max(s.page.size[0], 1200)); pages.push({ jpeg: bytes(await flat(s, 1600, 0.86, clean)), w: wide, h: Math.round(wide * s.page.size[1] / s.page.size[0]) }); }
+    return pages;
+  }, 'The PDF could not be made. Check your connection and try again.'); };
 
   /* ---------- put together ---------- */
   const pageNo = h('span'), pageBtn = h('button.page-btn', pageNo, icon('chev', 15)), pages = menuButton(pageBtn, () => sheets.map((s, i) => { const list = asked(s.page).map(x => x.n).filter(Boolean); return { label: `Page ${i + 1}`, hint: [list.length ? (list.length > 1 ? `${list[0]} to ${list.at(-1)}` : list[0]) : '', s.items.length ? 'you wrote here' : ''].filter(Boolean).join(', '), on: i === shown, run: () => toPage(i) }; }), '', 560);

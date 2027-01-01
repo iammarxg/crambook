@@ -3,11 +3,13 @@
 import { onClose } from './copy.js';
 import { h, icon, store, touch, rtl, $ } from './util.js';
 import { segmented, toast } from './ui.js';
-import { course } from './data.js';
+import { course, ordered, topicOf } from './data.js';
 import { sidePanel, beside } from './side.js';
 import { notes } from './kept.js';
 import { merged } from './merge.js';
 import { smooth, simplify, shape, touches, pack, unpack } from './ink.js';
+import { offerPdf } from './offerpdf.js';
+import { notePages } from './allnotes.js';
 
 // colours of the theme, so that a drawing stays readable when light changes to dark
 const COLORS = { black: '--ink', blue: '--pen', red: '--bad', green: '--good' };
@@ -218,6 +220,21 @@ ink.addEventListener('pointerup', e => { if (now?.id === e.pointerId) finish(tru
 ink.addEventListener('pointercancel', e => { if (now?.id === e.pointerId) finish(false); });
 for (const type of ['touchstart', 'touchmove']) ink.addEventListener(type, e => { if (e.cancelable) e.preventDefault(); }, { passive: false });          // iPadOS would turn handwriting into text
 
+/* ---------- all notes in one PDF ---------- */
+/** Every note there is, the general one first, then as the topics stand in the course. One whose topic is gone from the course comes last. */
+async function everyNote() {
+  finish(true); flush(); await saved; const drawings = new Map(await notes.drawn()), start = `${course.id}.pad.`; let here = []; try { here = Object.keys(localStorage).filter(k => k.startsWith(start)).map(k => k.slice(start.length)); } catch { /* private window */ }
+  const keys = new Set(['general', ...ordered.map(t => 'topic.' + t.id), ...here, ...unsaved.keys(), ...[...drawings.keys()].filter(k => k.startsWith('note:')).map(k => k.slice(5))]), out = [];
+  for (const k of keys) {
+    const e = entry(k), text = k === key ? area.value : unsaved.get(k)?.text ?? e.text, late = onWay.filter(x => x.key === k); 
+    const drawn = k === key && !loading ? lines : late.reduce((items, it) => apply(it)(items), drawings.get('note:' + k) || []).filter(l => l.pts?.length >= 3).map(l => ({ c: l.c, pts: unpack(l.pts) })); if (!text.trim() && !drawn.length) continue;
+    out.push({ title: k === 'general' ? 'General notes' : topicOf.get(k.slice(6))?.title || 'A topic that is not on the site any more', text, wrap: k === key ? wrap : Number(e.wrap) || 0, lines: drawn });
+  }
+  return out;
+}
+let making = false;                                                                 // the button was pressed twice
+async function saveAll() { if (making) return; making = true; const all = await Promise.race([everyNote(), new Promise(done => setTimeout(done, 9000, null))]).finally(() => { making = false; }); if ($('dialog[open]')) return; if (!all) return toast('The drawings can’t be read right now. Load the page again, then try once more.'); if (!all.length) return toast('There is no note yet. Write one first.'); return offerPdf(`${course.code} ${course.exam}, my notes`, 1, tell => notePages(all, { unit: UNIT, thick: THICK }, tell)); }
+
 /* ---------- the panel ---------- */
 const dots = h('div.dots-row', { role: 'radiogroup', 'aria-label': 'Colour' }, Object.entries(COLORS).map(([name, token]) => {
   const label = name === 'black' ? 'Normal' : name[0].toUpperCase() + name.slice(1);          // it is light in the dark theme
@@ -238,7 +255,7 @@ function paintZoom() {
   out.disabled = zoom <= ZOOMS[0]; into.disabled = zoom >= ZOOMS.at(-1);
 }
 const el = h('aside.pad', { id: 'pad', 'aria-label': 'Notes' }, grip,
-  h('div.pad-head', h('h2', 'Notes'), h('button.icon-btn', { 'aria-label': 'Close the notes', onclick: () => closePad() }, icon('x'))),
+  h('div.pad-head', h('h2', 'Notes'), h('button.icon-btn', { 'aria-label': 'All notes as a PDF', title: 'All notes as a PDF, to print or to keep', onclick: saveAll }, icon('print')), h('button.icon-btn', { 'aria-label': 'Close the notes', onclick: () => closePad() }, icon('x'))),
   h('div.pad-tools', tools, dots, h('div.pad-steps', undoBtn, h('button.icon-btn', { 'aria-label': 'Clear the note', title: 'Clear the note', onclick: clear }, icon('trash')))),
   h('div.pad-row', about, h('div.pad-zoom', out, level, into)), body);
 document.body.insertBefore(el, $('#scrim'));

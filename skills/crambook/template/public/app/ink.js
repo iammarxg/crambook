@@ -92,19 +92,49 @@ export function straight(from, to) {
   return [[from[0], from[1], 0.5], [x, y, 0.5]];
 }
 
+/** The lines of a text exactly as the browser broke them. */
+export function rowsOf(el) { const rows = [], range = document.createRange(), walk = document.createTreeWalker(el, 4); for (let t; (t = walk.nextNode());) for (let i = 0; i < t.length; i++) { range.setStart(t, i); range.setEnd(t, i + 1); const boxes = [...range.getClientRects()], r = boxes.findLast(b => b.width) || boxes.at(-1) || { height: 0 }, row = rows.at(-1);      /* Safari also counts the end of the line before */ if (t.data[i] === '\n' || !r.height) continue; if (row && Math.abs(row[1].top - r.top) < r.height / 2) { row[0] += t.data[i]; row[1] = { left: Math.min(row[1].left, r.left), top: row[1].top, bottom: row[1].bottom }; } else rows.push([t.data[i], { left: r.left, top: r.top, bottom: r.bottom }]); } return rows; }
+
 /* ---------- a PDF of pictures, one on each page ---------- */
-/** pages: [{ jpeg: Uint8Array, w, h }]. Returns the parts of the file. */
+const MIRROR = { '(': ')', ')': '(', '[': ']', ']': '[', '{': '}', '}': '{', '<': '>', '>': '<' };
+/** The letters of a line from the left to the right, as they stand on the page: that is how a PDF has Arabic, and a reader turns it round again. turned: the whole line begins on the right.
+ *  It follows the rules of Unicode as far as a note needs them: words and numbers in Latin letters keep their order, and what stands between two words of one direction goes along with them. */
+export function asSeen(text, turned) {
+  const signs = text.match(/\P{M}\p{M}*|\p{M}+/gu) || [], n = signs.length, base = turned ? 'R' : 'L';
+  const kind = signs.map(c => (/^[\u0590-\u08ff\ufb1d-\ufefc]/.test(c) && /^\p{L}/u.test(c) ? 'R' : /^\p{N}/u.test(c) ? 'N' : /^\p{L}/u.test(c) ? 'L' : 'O'));
+  for (let i = 1; i < n - 1; i++) if ('.,:/'.includes(signs[i]) && kind[i - 1] === 'N' && kind[i + 1] === 'N') kind[i] = 'N';
+  let last = base; for (let i = 0; i < n; i++) if (kind[i] === 'N') kind[i] = last === 'R' ? 'E' : 'L'; else if (kind[i] !== 'O') last = kind[i];          // E: a number among Arabic words
+  const side = k => (k < 0 || k >= n ? base : kind[k] === 'E' ? 'R' : kind[k]);
+  for (let i = 0; i < n; i++) if (kind[i] === 'O') { let end = i; while (kind[end] === 'O') end++; const as = side(i - 1) === side(end) ? side(end) : base; for (; i < end; i++) kind[i] = as; }
+  const level = kind.map(k => (k === 'R' ? 1 : turned || k === 'E' ? 2 : 0)); let order = signs.map((_, i) => i);
+  for (const l of [2, 1]) for (let i = 0; i < n; i++) if (level[order[i]] >= l) { let end = i; while (end < n && level[order[end]] >= l) end++; order = [...order.slice(0, i), ...order.slice(i, end).reverse(), ...order.slice(end)]; i = end; }
+  return order.map(i => (kind[i] === 'R' ? [...signs[i]].reverse().map(c => MIRROR[c] || c).join('') : signs[i])).join('');
+}
+/** pages: [{ jpeg: Uint8Array, w, h, words }]. words: what can be read on it, [{ text, x, y, size, wide }] in widths of the page. They lie behind the picture, unseen, so that the text can be searched and copied. Returns the parts of the file. */
 export function pdf(pages) {
+  const words = pages.some(p => p.words?.length);
   const text = new TextEncoder(), parts = [], at = []; let size = 0;
   const put = x => { const b = typeof x === 'string' ? text.encode(x) : x; parts.push(b); size += b.length; }, object = (n, ...body) => { at[n] = size; put(`${n} 0 obj\n`); body.forEach(put); put('\nendobj\n'); };
+  // The letters of a text are its own numbers in UTF-16, and the map says so. Nothing is drawn with this font, so no letter shapes are needed, and every language can be searched
+  const font = 3 + pages.length * 3, hex = s => [...s].map(c => (c.length > 1 ? 32 : c.charCodeAt(0)).toString(16).padStart(4, '0')).join(''), two = n => n.toString(16).padStart(2, '0');
+  const blocks = [0, 86, 172].map(from => { const rows = Array.from({ length: Math.min(86, 256 - from) }, (_, k) => two(from + k)).filter(b => !/^d[89a-f]$/.test(b)); return `${rows.length} beginbfrange\n${rows.map(b => `<${b}00> <${b}ff> <${b}00>`).join('\n')}\nendbfrange`; }).join('\n');
+  const map = `/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Adobe-Identity-UCS def /CMapType 2 def 1 begincodespacerange <0000> <ffff> endcodespacerange\n${blocks}\nendcmap CMapName currentdict /CMap defineresource pop end end`;
   put('%PDF-1.4\n%'); put(new Uint8Array([226, 227, 207, 211, 10]));
   object(1, '<< /Type /Catalog /Pages 2 0 R >>'); object(2, `<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((_, i) => `${3 + i * 3} 0 R`).join(' ')}] >>`);
   pages.forEach(({ jpeg, w, h }, i) => {
-    const n = 3 + i * 3, tall = Math.round(5950 * h / w) / 10, show = `q 595 0 0 ${tall} 0 0 cm /P Do Q`;
-    object(n, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 ${tall}] /Resources << /XObject << /P ${n + 1} 0 R >> >> /Contents ${n + 2} 0 R >>`);
+    const n = 3 + i * 3, tall = Math.round(5950 * h / w) / 10, n1 = v => Math.round(v * 5950) / 10;
+    const place = x => `1 0 0 1 ${n1(x.x)} ${Math.round((tall - n1(x.y) - n1(x.size) * .35) * 10) / 10} Tm`, readable = (pages[i].words || []).filter(x => x.wide > 0 && x.text.trim());
+    const show = `${readable.length ? `BT 3 Tr ${readable.map(x => `/F ${n1(x.size)} Tf ${Math.round(x.wide / (x.size * .5 * [...x.text].length) * 100)} Tz ${place(x)} <${hex(asSeen(x.text, x.turned))}> Tj`).join(' ')} ET ` : ''}q 595 0 0 ${tall} 0 0 cm /P Do Q`;
+    object(n, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 ${tall}] /Resources << /XObject << /P ${n + 1} 0 R >>${words ? ` /Font << /F ${font} 0 R >>` : ''} >> /Contents ${n + 2} 0 R >>`);
     object(n + 1, `<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`, jpeg, '\nendstream');
     object(n + 2, `<< /Length ${show.length} >>\nstream\n${show}\nendstream`);
   });
+  if (words) {
+    object(font, `<< /Type /Font /Subtype /Type0 /BaseFont /Helvetica /Encoding /Identity-H /DescendantFonts [${font + 1} 0 R] /ToUnicode ${font + 3} 0 R >>`);
+    object(font + 1, `<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Helvetica /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /DW 500 /FontDescriptor ${font + 2} 0 R >>`);
+    object(font + 2, '<< /Type /FontDescriptor /FontName /Helvetica /Flags 4 /FontBBox [0 -200 1000 900] /ItalicAngle 0 /Ascent 900 /Descent -200 /CapHeight 700 /StemV 80 >>');
+    object(font + 3, `<< /Length ${map.length} >>\nstream\n${map}\nendstream`);
+  }
   const start = size; put(`xref\n0 ${at.length}\n0000000000 65535 f \n${at.slice(1).map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size ${at.length} /Root 1 0 R >>\nstartxref\n${start}\n%%EOF\n`);
   return parts;
 }

@@ -4,7 +4,7 @@ import course from '../course/course.js';
 
 const COPY = 'copy:';
 export const notes = (() => {
-  let opened, db; const spare = new Map();                                             // a private window may have no storage: then it lasts until the page closes
+  let opened, db; const unsaved = new Set(), spare = new Map();                                             // a private window may have no storage: then it lasts until the page closes
   const once = () => opened ||= new Promise((done, fail) => { const r = indexedDB.open(course.id + '.papers', 1); r.onupgradeneeded = () => r.result.createObjectStore('pages'); r.onsuccess = () => { r.result.onclose = r.result.onversionchange = () => { r.result.close(); db = opened = null; }; done(db = r.result); }; r.onerror = () => fail(r.error); }).catch(e => { opened = null; throw e; });
   // it can fail once and work a moment later. Where there is none at all, as in some private windows, nobody waits a second time
   let none = false; const open = async () => { for (let i = 0; ; i++) try { const now = await once(); none = false; return now; } catch (e) { if (none || i > 1) { none = true; throw e; } await new Promise(done => setTimeout(done, 90 * (i + 1))); } };
@@ -14,11 +14,17 @@ export const notes = (() => {
     async get(key) { if (this.readOnly && spare.has(key)) return spare.get(key); try { return await run('readonly', s => s.get(key)); } catch { this.kept = false; return spare.get(key); } },
     /** Reads and writes in one go, so that nothing another tab wrote in between is lost. */
     async alter(key, work) {
-      if (!this.readOnly) try { const db = await open(); return await new Promise((done, fail) => { let items = []; const t = db.transaction('pages', 'readwrite'), s = t.objectStore('pages'), r = s.get(key); r.onsuccess = () => { try { items = work(r.result || []); items.length ? s.put(items, key) : s.delete(key); } catch (e) { fail(e); t.abort(); } }; t.oncomplete = () => { spare.set(key, items); done({ ok: true, items }); }; t.onerror = t.onabort = () => fail(t.error); }); }
+      if (!this.readOnly) try { const db = await open(); return await new Promise((done, fail) => { let items = []; const t = db.transaction('pages', 'readwrite'), s = t.objectStore('pages'), r = s.get(key); r.onsuccess = () => { try { items = work(r.result || []); items.length ? s.put(items, key) : s.delete(key); } catch (e) { fail(e); t.abort(); } }; t.oncomplete = () => { spare.set(key, items); unsaved.delete(key); done({ ok: true, items }); }; t.onerror = t.onabort = () => fail(t.error); }); }
       catch { /* full: what is there can still be read */ }
-      this.kept = false; const items = work(spare.get(key) || await this.get(key) || []); spare.set(key, items); return { ok: false, items };
+      this.kept = false; const items = work(spare.get(key) || await this.get(key) || []); spare.set(key, items); unsaved.add(key); return { ok: false, items };
     },
     async set(key, items) { spare.set(key, items); if (this.readOnly) return false; try { await run('readwrite', s => (items.length ? s.put(items, key) : s.delete(key))); return true; } catch { this.kept = false; return false; } },
+    /** Everything a student drew, for the file of move.js: [[key, list]]. Without the copies, and without the photos of a paper that is being sat. */
+    async drawn() {
+      const mine = k => typeof k === 'string' && !/^(copy|sitting):/.test(k); let keys = []; try { keys = await run('readonly', s => s.getAllKeys()); } catch { keys = [...spare.keys()]; }
+      const out = []; for (const k of new Set([...keys, ...unsaved])) if (mine(k)) { const list = unsaved.has(k) ? spare.get(k) : await this.get(k); if (Array.isArray(list) && list.length) out.push([k, list]); }          // what the database had no room for is on the screen, so it goes along
+      return out;
+    },
     /** The second copy of the progress, see copy.js: { key, raw, at, full }. full: it has something that had no room in localStorage. */
     copies: () => run('readonly', s => s.getAll(IDBKeyRange.bound(COPY, COPY + '\uffff'))),
     drop: key => run('readwrite', s => s.delete(COPY + key)).catch(() => {}),

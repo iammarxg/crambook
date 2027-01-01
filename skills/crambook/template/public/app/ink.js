@@ -25,9 +25,9 @@ export function simplify(pts, close = 0.25) {
 /* ---------- what is on a page, as a list of things with a name (i) of their own. A change says which ones went and which ones came, so two tabs can change the same page and nothing of either is lost. ---------- */
 /** Pages from before the names: the place in the list is the name. */
 export const withNames = list => list.map((it, n) => (it.i ? it : { ...it, i: 'o' + n }));
-/** Doing the same changes a second time makes no difference. */
+/** Doing the same changes a second time makes no difference, and neither does one that was changed again since (was). */
 export const applied = (list, changes) => {
-  for (const { gone, come } of changes) { const out = new Set(gone); list = list.filter(it => !out.has(it.i)); const there = new Set(list.map(it => it.i)); list.push(...come.filter(it => !there.has(it.i))); }
+  for (const { gone, come } of changes) { const out = new Set(gone); list = list.filter(it => !out.has(it.i)); const there = new Set(list.map(it => it.i)); const past = new Set(list.flatMap(it => it.was || [])); list.push(...come.filter(it => !there.has(it.i) && !past.has(it.i))); }
   return list;
 };
 /** A conversation that went on in two tabs: what is saved, with this tab's own items (n is their name) in it. What is new stands right after the item it follows here, so an answer stays with its question. */

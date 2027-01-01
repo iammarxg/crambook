@@ -188,7 +188,7 @@ export function desk(root, paper) {
     else { now = { ...base, kind: 'draw', k: t, c: color(t), s: size(t), raw: [spot(e, rect)], ahead: [], steady: e.pointerType === 'pen' ? 0.7 : 0.5, line: false, still: [e.clientX, e.clientY] }; hold(); if (e.shiftKey) now.shift = true; }
     soon(); return true;
   }
-  /** Resting at the end of a line for a moment makes it straight. It can still be moved then. A device that was stuck hands the movements over late, so wait for them: two pictures more. */
+  /** Resting at the end of a line for a moment makes it straight, and a hand is never quite still. It can still be moved then. A device that was stuck hands the movements over late, so wait for them: two pictures more. */
   function hold() { clearTimeout(now.timer); const mine = now.timer = setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(rested)), 600), rested = () => { const s = now; if (s?.timer !== mine || s.kind !== 'draw' || s.line || s.raw.length < 5) return; const a = s.raw[0], b = s.raw.at(-1); if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 25) return; s.line = true; s.raw = straight(a, b); soon(); }; }
   function follow(e) {
     const s = now, list = e.getCoalescedEvents?.() || [];
@@ -196,7 +196,7 @@ export function desk(root, paper) {
     const at = spot(e, s.rect);
     if (s.line || s.shift || e.shiftKey) { s.line = true; s.raw = straight(s.raw[0], at); }
     else { for (const x of list.length ? list : [e]) s.raw.push(spot(x, s.rect)); s.ahead = s.by === 'pen' ? (e.getPredictedEvents?.() || []).slice(0, 2).map(x => spot(x, s.rect)) : []; }
-    if (Math.hypot(e.clientX - s.still[0], e.clientY - s.still[1]) > 4) { s.still = [e.clientX, e.clientY]; if (!s.line) hold(); }
+    if (Math.hypot(e.clientX - s.still[0], e.clientY - s.still[1]) > (s.by === 'mouse' ? 4 : 6)) { s.still = [e.clientX, e.clientY]; if (!s.line) hold(); }
     soon();
   }
   function erase(at) {
@@ -213,8 +213,11 @@ export function desk(root, paper) {
   }
   function finish(keepIt = true) {
     const s = now; now = null; if (!s) return; clearTimeout(s.timer);
-    if (s.kind === 'erase') { const after = new Set(s.sheet.items), gone = [...s.before].filter(x => !after.has(x)), come = s.sheet.items.filter(x => !s.before.has(x)); if (gone.length) { done.push({ sheet: s.sheet, gone, come }); undone.length = 0; note(s.sheet, gone, come); paintSteps(); } }
-    else if (keepIt && s.raw.length) change(s.sheet, [], [{ k: s.k, c: s.c, s: s.s, pts: s.line ? s.raw : simplify(smooth(s.raw, s.steady)) }]);
+    if (s.kind === 'erase') {
+      const after = new Set(s.sheet.items), gone = [...s.before].filter(x => !after.has(x)), come = s.sheet.items.filter(x => !s.before.has(x));
+      if (!keepIt) { come.forEach(it => drop(s.sheet, it)); gone.forEach(it => put(s.sheet, it)); s.sheet.items = [...s.before]; }          // a second finger came: they wanted to zoom, not to rub out
+      else if (gone.length) { done.push({ sheet: s.sheet, gone, come }); undone.length = 0; note(s.sheet, gone, come); paintSteps(); }
+    } else if (keepIt && s.raw.length) change(s.sheet, [], [{ k: s.k, c: s.c, s: s.s, pts: s.line ? s.raw : simplify(smooth(s.raw, s.steady)) }]);
     if (s.sheet.stale) { s.sheet.stale = false; read(s.sheet); }
     soon();
   }
@@ -242,7 +245,7 @@ export function desk(root, paper) {
       if (tool !== 'text') { e.preventDefault(); catchIt(e); endTyping(); start(e, e.buttons & 34 || e.button === 5 ? 'eraser' : tool); return; }
     } else if (kind === 'touch') {
       if (now?.by === 'pen' || performance.now() - penAt < 500 || (set.pens && Math.max(e.width, e.height) > 60)) return;       // a hand that rests on the glass
-      if (now?.by === 'touch') { if (performance.now() - now.since > 350 && now.raw?.length > 12) return; const first = now; finish(false); fingers.set(first.id, { x: first.x, y: first.y, x0: first.x, y0: first.y }); }       // a second finger: they want to zoom
+      if (now?.by === 'touch') { if (performance.now() - now.since > 350 && (now.kind === 'erase' || now.raw.length > 12)) return; const first = now; finish(false); fingers.set(first.id, { x: first.x, y: first.y, x0: first.x, y0: first.y }); }       // a second finger: they want to zoom
       else if (!fingers.size && writes() && (!set.pens || set.finger)) { catchIt(e); endTyping(); if (start(e, tool)) { tap = { n: 1, at: e.timeStamp, x: e.clientX, y: e.clientY, far: false }; return; } }
       if (tap && e.timeStamp - tap.at < 250) tap.n = Math.max(tap.n, fingers.size + 1); else tap = { n: 1, at: e.timeStamp, x: e.clientX, y: e.clientY, far: false };
     } else {

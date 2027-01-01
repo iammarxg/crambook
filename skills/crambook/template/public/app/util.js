@@ -141,11 +141,11 @@ export function md(source) {
 
 /* ---------- moving around ---------- */
 export const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-/** Did the mouse really move? A list that scrolls under a mouse that rests gets a "movement" too, above all in Safari, and the keys would lose the row they are on. */
+/** Did the mouse really move? A list that scrolls under a mouse that rests gets a "movement" too, above all in Safari, and the keys would lose the row they are on. Measured in the window: some browsers say that the place on the screen is always 0. */
 let spot = '', went;
 for (const type of ['pointermove', 'pointerover', 'pointerdown']) globalThis.addEventListener?.(type, e => {
   if (e.pointerType === 'touch') return;
-  const now = `${e.screenX},${e.screenY}`; went = now !== spot; spot = now;
+  const now = `${e.clientX},${e.clientY}`; went = now !== spot; spot = now;
 }, { capture: true, passive: true });
 export const moved = e => e.pointerType !== 'touch' && went;
 export const touch = () => matchMedia('(pointer: coarse)').matches;

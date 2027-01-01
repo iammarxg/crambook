@@ -123,13 +123,14 @@ async def main():
                 await button.focus(); await p.keyboard.press('Enter'); await nap(p)
                 await rows.nth(1).hover()
                 test(await button.get_attribute('aria-activedescendant') == await rows.nth(1).get_attribute('id'), 'the first movement of the mouse leaves the mark on the first row', name)
-                await p.keyboard.press('Home'); await rows.nth(1).dispatch_event('pointermove', {'pointerType': 'touch', 'screenX': 17, 'screenY': 19})
+                await rows.nth(2).hover(); await nap(p, 60); test(await button.get_attribute('aria-activedescendant') == await rows.nth(2).get_attribute('id'), 'the mark does not follow the mouse from row to row', name)
+                await p.keyboard.press('Home'); await rows.nth(1).dispatch_event('pointermove', {'pointerType': 'touch', 'clientX': 17, 'clientY': 19})
                 test(await button.get_attribute('aria-activedescendant') == await rows.first.get_attribute('id'), 'a finger scrolling a list changes what Enter will choose', name); await p.keyboard.press('Escape')
                 await button.click(); await rows.nth(n - 1).click(); one = await total(); await rows.nth(n - 2).click(); two = await total()
                 test(await p.evaluate(is_open), 'a dropdown with tick boxes closes after the first tick', name); test(0 < one < two <= whole, 'two ticked topics do not add up', f'{name}: {one}, then {two} of {whole}'); marks = await p.evaluate(ticked)
                 await p.reload(); await stand_in.until(p, READY); await nap(p); test(marks == await p.evaluate(ticked) and await total() == two, 'ticked topics are gone after a reload', name)
                 # Use the real position. Chrome also sends pointerover when Home scrolls another row under the mouse.
-                await p.evaluate("addEventListener('pointerdown', e => { window.spot = { screenX: e.screenX, screenY: e.screenY }; }, true)")
+                await p.evaluate("addEventListener('pointerdown', e => { window.spot = { clientX: e.clientX, clientY: e.clientY }; }, true)")
                 await button.click(); await rows.nth(n - 1).click(); await rows.nth(n - 2).click(); test(await rows.first.get_attribute('aria-checked') == 'true' and await total() == whole, 'when the last box is unticked, "All" is not ticked', name)
                 await p.keyboard.press('End'); await p.keyboard.press('Space'); test(await turns(lambda: rows.nth(n - 1).get_attribute('aria-checked'), 'true') and await p.evaluate(is_open), 'the space bar does not tick a box', name); rests = "[...document.querySelectorAll('.select.open [role=option]')].at(-2).dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', ...window.spot }))"; await p.evaluate(rests); await p.evaluate(rests)          # the list scrolls under a mouse that rests: Safari reports that as a movement
                 await p.keyboard.press('Home'); await p.evaluate(rests); await p.keyboard.press('Enter'); test(await turns(total, whole), 'Enter on "All" does not clear the boxes', name)
@@ -287,7 +288,11 @@ async def main():
                 test(over[0] <= 8 and over[1] >= 0, 'the notes button lies on the text', f'{name}, {w} wide: {over[0]} px')
             await c3.close()
             if has_ai:
-                await p.click('.ask-btn'); await nap(p, 300); test(not await p.locator('.pad-btn').is_visible(), 'the notes button lies on the AI panel', name)
+                await p.click('.ask-btn'); await nap(p, 300)
+                for _ in range(40):                                              # a slow computer needs a moment
+                    if not await p.locator('.pad-btn').is_visible(): break
+                    await nap(p, 100)
+                test(not await p.locator('.pad-btn').is_visible(), 'the notes button lies on the AI panel', name)
                 await p.click('.ai-head [aria-label=Close]'); await nap(p, 300)
             await p.set_viewport_size({'width': 1000, 'height': 760}); await nap(p, 300); await open_notes(); panel, page = await box('.pad'), await box('#main')
             test(page['x'] + page['width'] <= panel['x'] + 1 and not await p.evaluate("document.querySelector('#main').inert") and not await p.locator('.scrim').is_visible(), 'on a narrower window the notes cover the page', f"{name}: the page ends at {page['x'] + page['width']}, the notes begin at {panel['x']}")

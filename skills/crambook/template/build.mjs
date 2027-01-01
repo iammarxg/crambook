@@ -143,6 +143,9 @@ for (const q of questions) {
   }
   if (q.type === 'fill') {
     const pieces = String(q.text || '').split(BLANK); if (pieces.length < 2) bad(at, 'text has no [[blank]]');
+    // q stands above the sentence. Found in a trial with a small model: the same sentence in both, with the answer in sight
+    const easy = s => String(s).replace(/<[^>]+>/g, ' ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().toLowerCase(), says = easy(q.q), whole = easy(pieces.map((p, i) => (i % 2 ? answersOf(p)[0] : p)).join(''));
+    if (/\[\[.*\]\]/s.test(q.q) || (whole.length > 12 && says.includes(whole))) bad(at, 'shows its answer in q, above the blank. q only says what to do, such as "Complete the sentence.", and the sentence with its [[blank]] stands in text');
     pieces.forEach((p, i) => {
       if (i % 2 === 0) { const where = `${at} text, ${i ? 'after' : 'before'} blank ${i / 2 || 1}`, raw = q.code && p.match(/<\/?[a-z][^>\n]*>?/i); if (raw) bad(where, `is code, so write < as &lt;, or "${raw[0]}" is not shown`); else { shown(where, p); tags(where, p); } if (p.includes('[[')) warn(at, `has "[[" that is not a blank: ${p.slice(p.indexOf('[[')).slice(0, 30)}`); return; }
       if (answersOf(p).some(a => !a)) bad(at, `the blank [[${p}]] has an empty answer`);

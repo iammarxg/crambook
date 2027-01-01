@@ -15,7 +15,7 @@ if hasattr(sys.stdout, 'reconfigure'): sys.stdout.reconfigure(encoding='utf-8')
 if len(sys.argv) != 3: sys.exit(__doc__)
 site, look, here, began = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), Path(__file__).resolve().parent, time.monotonic()
 if not (site / 'build.mjs').exists(): sys.exit(f'{site} is not a study site.')
-env = {**os.environ, 'PYTHONUTF8': '1'}
+env = {**os.environ, 'PYTHONUTF8': '1', 'PYTHONDONTWRITEBYTECODE': '1'}
 
 built = subprocess.run(['node', 'build.mjs', '--strict'], cwd=site, capture_output=True, text=True, encoding='utf-8', env=env)
 print(built.stdout.strip(), built.stderr.strip(), sep='\n' if built.stderr.strip() else '')

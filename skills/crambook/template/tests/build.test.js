@@ -24,12 +24,12 @@ async function build(t, { course = COURSE, topics = [topic('fine')], questions =
 
 test('each mistake is named where it is', async t => {
   const r = await build(t, { topics: [topic('fine'), topic('open', { body: '<p>Use the <b> tag.</p>' }), topic('twice', { terms: [['A', 'one'], ['A', 'two']] }), topic('half', { terms: [['A']] }), topic('gap', { sum: 'It costs <b>undefined</b> now.' })],
-    questions: [fill('bracket', 'arr[[[0]]]'), fill('empty', 'a [[b|]] c'), fill('entity', 'a [[&lt;p&gt;]] c'), fill('around', '<b>a [[b]] c</b>'), mcq('nine', [...'123456789']), mcq('tag', ['<p>', 'b']), { ...mcq('gone', ['a', 'b']), answer: 2 },
+    questions: [fill('bracket', 'arr[[[0]]]'), fill('empty', 'a [[b|]] c'), fill('entity', 'a [[&lt;p&gt;]] c'), fill('around', '<b>a [[b]] c</b>'), fill('shown', 'Layer [[2]] is weak.', { q: 'Layer [[2]] is weak.' }), fill('told', 'The weak one is layer [[2|two]].', { q: 'The weak one is layer 2.' }), mcq('nine', [...'123456789']), mcq('tag', ['<p>', 'b']), { ...mcq('gone', ['a', 'b']), answer: 2 },
       calc('tiny', { answer: 1.6e-19 }, { steps: '<p>= <b>1.6 × 10⁻¹⁹</b></p>' }), calc('wide', { answer: 2, tol: 3 }), { id: 'pair', type: 'match', topic: 'fine', q: 'Match.', rows: [['', 'a']], choices: ['a', 'b'], why: 'So.' }, { id: 'points', type: 'short', topic: 'fine', q: 'Why?', model: 'So.', points: [''], marks: 1 }],
     drills: `[{ id: 'd', topic: 'fine', title: 'D', blurb: 'D', make: r => ({ q: 'It costs ' + undefined, parts: [{ label: 'x', answer: 1 }], steps: '<p><b>1</b></p>' }) }]` });
   assert.equal(r.ok, false);
   for (const [where, what] of [['topic open body', '<b> is still open'], ['topic twice', 'twice'], ['topic half', 'term 1 must be'], ['topic gap sum', 'a value is missing'], ['question bracket', 'Put a space'], ['question empty', 'empty answer'], ['question entity', 'plain text'], ['question around text', '<b> is never closed'], ['question nine', 'more than 8'], ['question tag option 1', 'never closed|shows nothing'], ['question gone', 'does not point at an option'],
-    ['question tiny', 'power of ten'], ['question wide', 'tol'], ['question pair row 1', 'is empty'], ['question points point 1', 'is empty'], ['drill d', 'a value is missing']]) assert.match(r.said, new RegExp(`ERROR  ${where}[^\\n]*(${what})`), where);
+    ['question tiny', 'power of ten'], ['question wide', 'tol'], ['question pair row 1', 'is empty'], ['question shown', 'shows its answer in q'], ['question told', 'shows its answer in q'], ['question points point 1', 'is empty'], ['drill d', 'a value is missing']]) assert.match(r.said, new RegExp(`ERROR  ${where}[^\\n]*(${what})`), where);
 });
 test('the writing is checked while exams.js is still missing', async t => {
   const r = await build(t, { questions: [mcq('early', ['a', 'b'], { why: 'It is correct.', paper: '2024', n: 'Q1', marks: 1 })] }); assert.equal(r.ok, false);

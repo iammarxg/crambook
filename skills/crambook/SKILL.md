@@ -170,7 +170,7 @@ powershell -ExecutionPolicy Bypass -File <skill>/scripts/slides.ps1 "<course fol
 It also prints which pages have pictures worth opening. Speaker notes stand under their slide as `[notes]`: what the instructor says out loud, often clearer than the slide. A formula from Word or PowerPoint is written in one line, `(a+b)/2`: compare it with the file once. Then:
 
 - Read every text file in full, several in one go. Do not sample. Long file: read it in parts until the end, and write down each part before going on.
-- Open the page pictures for slides whose meaning is in a diagram, for scanned pages, and for **every past-paper page**, because tables and
+- Open the page pictures (`material.py` made them: `<scratch>/material/pages/<file>/01.png`, so you never have to open the PDF itself) for slides whose meaning is in a diagram, for scanned pages, and for **every past-paper page**, because tables and
   marks are often lost in the text (a paper that only exists as plain text has no picture: use the text). If you can't open pictures, tell the user which pages you could not see and ask what is on them.
 - Unpack archives (`.zip`, `.rar`) into the scratch folder and compare: they often hold the same files plus one or two extra.
 - Student notes and photos of papers are worth reading, but they are not papers: words are missing, and there are seldom marks. Look at each photo, also when a typed copy exists.
@@ -224,7 +224,7 @@ What makes it good:
 
 - **Only what the exam can ask.** Aim for 25 to 45 topics. If a student would not lose marks without it, leave it
   out or make it `extra`. No introductions, history or motivation.
-- **Every past-paper question is on the site**, in its original wording, tagged with `paper`, `n` and `marks`. The
+- **Every past-paper question that the material covers is on the site**, in its original wording, letter for letter, with its own options, tagged with `paper`, `n` and `marks`. The
   progress bar and the marks beside each topic are worked out from these tags.
 - **Simple words.** Students may not be native English speakers. Short sentences, the idea first, then one concrete
   example with numbers, then the detail. Keep the exact terms the exam uses.
@@ -264,6 +264,9 @@ text and the slides, and only then open `questions.js` and compare. For a differ
 
 - **The same question on two papers** is on both, so that the printed marks of each paper stay true: a second entry with its own `id`, `paper`, `n` and `marks`, and the same words and answer. Topics and practice show it once. Say in the newer paper's `note` which ones came back: that is what students want to know.
 - **Only some pages of a paper**: `part: true`. Its marks are shown, but the marks tracker on the home page only counts complete papers.
+- **A past question that nothing in the folder answers.** Is a chapter missing from the folder? Ask the user for it. If they don't have it, or the exam doesn't cover it (question 3), leave the question out, and never answer it from memory. The paper is then `part: true`, its `note` says which questions are
+  missing and why, and you tell the user.
+- **The name of a paper** is what it prints. Nothing printed: the name of its file, such as "Final 2023".
 - **Notes and copies without marks** can be a paper of their own, such as "Older finals (typed by students)", with `unmarked: true`. Then the site shows that something was asked, and no marks. Never make marks up.
 - **Never add a practice exam you invented** to `exams.js`. The site counts everything there as "asked before": the yellow marks, the progress bar and the table under Past papers would no longer be true.
 

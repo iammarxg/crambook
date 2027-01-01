@@ -13,6 +13,7 @@ import { BLANK, answersOf } from './public/app/check.js';
 import { pack } from './pack.mjs';
 import { icon as drawing } from './icon.mjs';
 import { PRESETS } from './worker/ai.js';
+import { slidesIn } from './slides.mjs';
 
 const args = process.argv.slice(2), checkOnly = args.includes('--check'), strict = args.includes('--strict');
 const root = path.resolve(args.find(a => !a.startsWith('--')) || path.dirname(process.argv[1]));
@@ -24,6 +25,7 @@ const [course, topics, questions, exams, drills] = await Promise.all(['course', 
 const originals = existsSync(path.join(root, 'public/course/originals.js')) ? await load('originals') : (bad('originals.js', 'is missing in public/course/. Put it there with: node <skill>/scripts/site.mjs update <site folder>'), []);
 const lists = existsSync(path.join(root, 'public/course/lists.js')) ? await load('lists') : (bad('lists.js', 'is missing in public/course/. Put it there with: node <skill>/scripts/site.mjs update <site folder>'), []);
 const comparisons = existsSync(path.join(root, 'public/course/comparisons.js')) ? await load('comparisons') : (bad('comparisons.js', 'is missing in public/course/. Put it there with: node <skill>/scripts/site.mjs update <site folder>'), []);
+const decks = existsSync(path.join(root, 'public/course/slides.js')) ? await load('slides') : (bad('slides.js', 'is missing in public/course/. Put it there with: node <skill>/scripts/site.mjs update <site folder>'), []);
 for (const k of ['id', 'code', 'short', 'name', 'exam']) if (!course[k]) bad('course', `has no ${k}`);
 for (const [k, what] of [['chapters', 'a list'], ['papers', 'a list, or [] when there are none']]) if (!Array.isArray(course[k])) { bad('course', `needs ${k}: ${what}`); course[k] = []; }
 const chapters = new Set(course.chapters.map(c => c.id)), papers = new Set(course.papers.map(p => p.id));
@@ -219,6 +221,28 @@ for (const o of originals) {
   if (o.paper && !o.pages.some(p => p.items?.length)) warn(at, 'says which paper it is, but no page has items, so students cannot open the answers beside it');
 }
 
+/* ---------- the real slides beside the topics ---------- */
+const AGAIN = 'Run scripts/slides.py again'; let slideWeight = 0; const shownSlides = new Set(), named = new Map(decks.map(d => [d.title, d]));
+unique(decks, 'slides.js');
+for (const d of decks) {
+  const at = `slides.js, ${d.title || d.id}`, numbers = new Set(); if (!d.title) bad(at, 'has no title'); if (!Array.isArray(d.slides) || !d.slides.length) { bad(at, 'needs slides'); continue; }
+  for (const s of d.slides) {
+    const where = `${at}, ${d.page ? 'page' : 'slide'} ${s.n}`, raw = await readFile(path.join(root, 'public/course/slides', String(s.file))).catch(() => null), real = raw && measure(raw);
+    if (numbers.has(s.n)) bad(where, 'is there twice'); numbers.add(s.n); shownSlides.add(s.file); slideWeight += raw?.length || 0;
+    if (!Array.isArray(s.topics) || !s.topics.length) bad(where, 'belongs to no topic. Only slides of a topic may be on the site'); for (const id of s.topics || []) if (!topicIds.has(id)) bad(where, `has the unknown topic "${id}". ${AGAIN}`);
+    if (!real) bad(where, raw ? `${s.file} is not a picture. ${AGAIN}` : `there is no public/course/slides/${s.file}. ${AGAIN}`); else if (!Array.isArray(s.size) || s.size[0] !== real.w || s.size[1] !== real.h) bad(where, `size must be [${real.w}, ${real.h}]. ${AGAIN}`); else if (real.tells) bad(where, `${s.file} holds data about a camera or a person. Make it with scripts/slides.py, which leaves that out`);
+    if (typeof s.words !== 'string' || !s.words.trim()) warn(where, 'has no words. Write into words what the picture shows, for the search and for students who can\'t see it or have no internet');
+  }
+}
+// every file in the folder can be opened by everybody, so nothing may lie there that no topic needs
+for (const f of await readdir(path.join(root, 'public/course/slides'), { recursive: true }).catch(() => [])) { const file = f.split(path.sep).join('/'); if (/\.\w+$/.test(file) && !shownSlides.has(file)) bad(`public/course/slides/${file}`, `is not in slides.js, and everybody with the link could open it. Delete it, or ${AGAIN[0].toLowerCase()}${AGAIN.slice(1)}`); }
+// the line under the title says "slides 4–5", so these have to be there, and no others
+if (decks.length) for (const t of topics) {
+  const want = new Set(slidesIn(t.src).flatMap(x => (named.has(x.deck) ? x.n.map(n => `${x.deck}, slide ${n}`) : []))), has = new Set(decks.flatMap(d => (d.slides || []).filter(s => s.topics?.includes(t.id)).map(s => `${d.title}, slide ${s.n}`)));
+  const less = [...want].filter(x => !has.has(x)), more = [...has].filter(x => !want.has(x)); if (less.length || more.length) warn(`topic ${t.id}`, `the slides beside it are not those of its src (${[less.length ? `missing: ${less.slice(0, 4).join('; ')}` : '', more.length ? `too many: ${more.slice(0, 4).join('; ')}` : ''].filter(Boolean).join('. ')}). ${AGAIN}`);
+}
+if (slideWeight > 40e6) warn('slides.js', `the pictures have ${(slideWeight / 1e6).toFixed(0)} MB, and every student loads them once. Make them smaller: scripts/slides.py with --wide 1280`);
+
 // the same number source as the site (app/util.js), so drills are tested the way students get them
 const random = seed => { const next = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   return { next, int: (a, b, step = 1) => a + step * Math.floor(next() * (Math.floor((b - a) / step) + 1)), pick: list => list[Math.floor(next() * list.length)] }; };
@@ -277,7 +301,8 @@ for (const w of warnings) console.log('  note   ' + w);
 for (const w of written.fix) console.log('  FIX    ' + w);
 if (problems.length) { for (const p of problems) console.error('  ERROR  ' + p); console.error(`\n${problems.length} problem${problems.length > 1 ? 's' : ''} in the course files.`); process.exit(1); }
 const some = (list, one) => `${list.length} ${one}${list.length === 1 ? '' : 's'}`;
-console.log(`${course.code}: ${some(topics, 'topic')}, ${some(questions, 'question')}, ${some(exams, 'paper')}, ${some(drills, 'drill')}${lists.length ? `, ${some(lists, 'list question')}` : ''}${comparisons.length ? `, ${some(comparisons, 'comparison')}` : ''}${originals.length ? `, ${some(originals, 'real paper')} with ${some([...drawn], 'page')} (${(weight / 1e6).toFixed(1)} MB)` : ''}. All good.`);
+console.log(`${course.code}: ${some(topics, 'topic')}, ${some(questions, 'question')}, ${some(exams, 'paper')}, ${some(drills, 'drill')}${lists.length ? `, ${some(lists, 'list question')}` : ''}${comparisons.length ? `, ${some(comparisons, 'comparison')}` : ''}${originals.length ? `, ${some(originals, 'real paper')} with ${some([...drawn], 'page')} (${(weight / 1e6).toFixed(1)} MB)` : ''}${shownSlides.size ? `, ${shownSlides.size} real slide${shownSlides.size === 1 ? '' : 's'} (${(slideWeight / 1e6).toFixed(1)} MB)` : ''}. All good.`);
+if (shownSlides.size) console.log('Everybody who has the link can see the real slides.');
 if (course.id === 'sample') console.log('This is still the sample course from the template.');
 if (written.fix.length) { console.log(`${written.fix.length} thing${written.fix.length > 1 ? 's' : ''} to FIX in the writing before this is finished.`); if (strict) process.exit(1); } else if (course.id !== 'sample') console.log('The writing passes every quality check.');
 if (checkOnly) process.exit(0);
@@ -337,9 +362,9 @@ else {
   const all = []; for (const dir of ['app', 'course', ...(ai === 'own' ? ['ai'] : [])]) for (const f of await readdir(path.join(root, 'public', dir), { recursive: true })) if (/\.(js|css|woff2|svg|png|jpe?g|webp)$/i.test(f)) all.push(`${dir}/${f.split(path.sep).join('/')}`);
   const kept = [...all.filter(f => f !== 'app/sw.js'), ...OWN.slice(1)].sort(), mark = createHash('sha256').update(fresh), code = await readFile(path.join(root, 'public/app/sw.js')); mark.update(code);
   const prints = new Map(); for (const f of kept) { let bytes = await readFile(path.join(root, 'public', f)); if (/\.(js|css|svg|webmanifest)$/.test(f)) bytes = bytes.filter(b => b !== 13); const print = createHash('sha256').update(bytes).digest('hex').slice(0, 16); prints.set(f, print); mark.update(f + print); }
-  const id = mark.digest('hex').slice(0, 16), names = l => JSON.stringify(Object.fromEntries(l.map(f => [new URL('http://x/' + f.replace(/[%?#]/g, encodeURIComponent)).pathname.slice(1), prints.get(f) || '']))), big = f => f.startsWith('course/papers/') || OWN.includes(f);          // what the site can do without comes after it
+  const id = mark.digest('hex').slice(0, 16), names = l => JSON.stringify(Object.fromEntries(l.map(f => [new URL('http://x/' + f.replace(/[%?#]/g, encodeURIComponent)).pathname.slice(1), prints.get(f) || '']))), big = f => f.startsWith('course/papers/') || OWN.includes(f), slide = f => f.startsWith('course/slides/');          // what the site can do without comes after it, and the slides last, a few at a time
   fresh = fresh.replace('<meta name="build" content="">', `<meta name="build" content="${id}">`);
-  await put('sw.js', `// Written by build.mjs. Do not edit: it is public/app/sw.js with the files of this site in front.\nconst BUILD = '${id}', FILES = ${names(['', ...kept.filter(f => !big(f))])}, LATER = ${names(kept.filter(big))};\n${code}`);
+  await put('sw.js', `// Written by build.mjs. Do not edit: it is public/app/sw.js with the files of this site in front.\nconst BUILD = '${id}', FILES = ${names(['', ...kept.filter(f => !big(f) && !slide(f))])}, LATER = ${names(kept.filter(big))}, SLIDES = ${names(kept.filter(slide))};\n${code}`);
 }
 if (fresh !== old) await writeFile(page, fresh);
 await rm(path.join(root, 'dist'), { recursive: true, force: true });

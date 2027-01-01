@@ -52,6 +52,7 @@ The build refuses a shared key on a file host or in a single file, because visit
 
 - **Topics** in order, each with its past-paper marks, a short explanation, an example and a memory trick
 - **Past papers**, with a clock or with the answers beside each question
+- **The real slides beside the text**, if you allow it: they stay in sight while you read, and a press makes them as large as the screen
 - **The real pages to write on**, with an Apple Pencil, S Pen, finger, mouse or keyboard. The answers open beside the page, and you can save it as a PDF
 - **Calculations** with new numbers each time, every step, and what to work out first when the question hides a step
 - **Practice**: seven kinds of questions, flashcards, and a list of your mistakes, for any mix of topics, papers and kinds

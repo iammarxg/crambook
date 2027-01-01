@@ -27,7 +27,7 @@ fields exist. This file says how to fill them. A complete finished course to ope
 | `keys` | 2 to 5, each 3 to 17 words | What the student must be able to write from memory. Facts, not advice |
 | `hook` | 8 to 25 words | A memory trick that only works for this topic |
 | `terms` | 1 to 6 | Front: the term. Back: 3 to 12 words, one meaning |
-| `src` | short | File and slides, plus past-paper question numbers: `Ch 35, slides 14–16; Final 2024 Q6.B` |
+| `src` | short | File and slides, plus past-paper question numbers: `Ch 35, slides 14–16; Final 2024 Q6.B`. Always in this form: the real slides are found by it |
 
 **Order inside `body`:** the idea (one or two sentences, or the formula) → one concrete example, with numbers or a real situation →
 the detail as a table, list, steps or diagram → what earns or loses marks. Leave out any part that has nothing to say.

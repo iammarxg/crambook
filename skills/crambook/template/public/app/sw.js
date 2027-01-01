@@ -1,8 +1,8 @@
-// Keeps the site on the device, so that it opens without internet. This is not loaded by the page: build.mjs puts BUILD, and FILES and LATER with a fingerprint for each file, in front of it and writes public/sw.js.
+// Keeps the site on the device, so that it opens without internet. This is not loaded by the page: build.mjs puts BUILD, and FILES, LATER and SLIDES with a fingerprint for each file, in front of it and writes public/sw.js.
 // A page asks the internet first. Is the site there the one that is kept here, every file comes from here, which is faster too. Is there a new one, every file comes from the internet, and the next worker keeps it.
 // So a page is never put together from an old and a new version. No answer, or none for some seconds: the site that is kept here opens.
 // No question to the AI and no answer goes through here (/api/ and other addresses), and nothing that a student writes is kept here.
-const scope = self.registration.scope, NAME = `crambook ${scope} `, CACHE = NAME + BUILD, WAIT = 3500, mine = { ...FILES, ...LATER };
+const scope = self.registration.scope, NAME = `crambook ${scope} `, CACHE = NAME + BUILD, WAIT = 3500, mine = { ...FILES, ...LATER, ...SLIDES };
 // Which version each tab shows, when it is not this one. '*': a browser that doesn't say which tab it is. Also kept in the storage, because a browser stops this worker whenever nothing is asked for some seconds
 const tabs = new Map(), LIST = scope + '?tabs'; let read = null;
 const remembered = () => read ||= caches.open(CACHE).then(c => c.match(LIST)).then(r => (r ? r.json() : [])).then(all => all.forEach(([id, build]) => tabs.set(id, build)), () => {});
@@ -27,6 +27,17 @@ async function whole() {
   if (!self.navigator.connection?.saveData) await Promise.all(Object.keys(LATER).filter(f => !there.has(f)).map(f => get(cache, f).catch(() => {})));          // the icons, and the pages of real papers. One that is missing is loaded when it is opened
   await cache.put(scope + '?whole', new Response(''));
 }
+/** The real slides of the topics: a course can have 15 MB of them, so the site doesn't wait for them. The page asks again and again for some more, in its quiet moments, and hears how many are missing.
+ *  A new version mostly has the same slides: those are taken over from the version before, without loading them again. */
+async function more() {
+  const cache = await caches.open(CACHE), there = new Set((await cache.keys()).map(r => r.url.slice(scope.length))), left = Object.keys(SLIDES).filter(f => !there.has(f)), until = Date.now() + 4000;
+  while (left.length && Date.now() < until) { const some = left.splice(0, 3), got = await Promise.all(some.map(f => get(cache, f).then(() => true, () => false))); if (!got.every(Boolean)) return left.length + some.length; }
+  return left.length;
+}
+async function takeOver() {
+  const cache = await caches.open(CACHE), there = new Set((await cache.keys()).map(r => r.url.slice(scope.length)));
+  for (const n of (await caches.keys()).filter(n => n.startsWith(NAME) && n !== CACHE)) { const old = await caches.open(n); for (const f of Object.keys(SLIDES)) { if (there.has(f)) continue; const r = await old.match(scope + f); if (r && await right(r.clone(), f)) { await cache.put(scope + f, r); there.add(f); } } }
+}
 /** The newest version that is complete here: this one, or one that still waits for an older tab to be closed. Nothing, when a browser cleared its storage. */
 async function newest() {
   for (const n of (await caches.keys()).filter(n => n.startsWith(NAME)).reverse()) { const c = await caches.open(n), page = await c.match(scope); if (page && await c.match(scope + '?whole')) return { build: n.slice(NAME.length), page }; }
@@ -40,13 +51,14 @@ async function alone() {
   return true;
 }
 
-self.addEventListener('install', e => e.waitUntil(whole()));                                        // something wrong: it is not installed, and the next visit tries again
+self.addEventListener('install', e => e.waitUntil(whole().then(() => takeOver().catch(() => {}))));                                        // something wrong: it is not installed, and the next visit tries again
 self.addEventListener('activate', e => e.waitUntil((async () => {
   for (const n of await caches.keys()) if (n.startsWith(NAME) && n !== CACHE) await caches.delete(n);          // other sites can have the same address up to the first slash
   if (await alone()) await self.clients.claim();
 })()));
 self.addEventListener('message', e => {
   if (e.data === BUILD) e.waitUntil(alone().then(yes => yes && self.skipWaiting()));          // a page of this version is open: this worker takes over, unless there is still an older tab
+  if (e.data?.slides) e.waitUntil((e.data.slides === BUILD ? more() : Promise.resolve(-1)).catch(() => -1).then(n => e.ports[0].postMessage(n)));          // a page of the next version waits until its own worker is there
   if (e.data === 'whole?') e.waitUntil(whole().catch(() => {}).then(newest).then(it => e.ports[0].postMessage(it.build || '')));          // which version opens without internet
 });
 
@@ -60,7 +72,8 @@ self.addEventListener('fetch', e => {
     const kept = await caches.has(NAME + build) && await (await caches.open(NAME + build)).match(scope + file); if (kept) return kept;
     const r = await fetch(build === BUILD ? request : new Request(request, { cache: 'no-cache' }));
     // the page of a paper that isn't kept: a host that has another version by now would send another page, and a student would write on the wrong one. A host that only made the picture smaller is fine
-    if (r.ok && build === BUILD && Object.hasOwn(LATER, file) && !await right(r.clone(), file) && versionOf(await fetch(new Request(scope, { cache: 'no-cache' })).then(p => p.text(), () => '')) !== BUILD) return Response.error();
+    if (r.ok && build === BUILD && (Object.hasOwn(LATER, file) || Object.hasOwn(SLIDES, file)) && !await right(r.clone(), file) && versionOf(await fetch(new Request(scope, { cache: 'no-cache' })).then(p => p.text(), () => '')) !== BUILD) return Response.error();
+    if (r.ok && build === BUILD && Object.hasOwn(SLIDES, file)) { const copy = r.clone(); e.waitUntil(right(copy.clone(), file).then(yes => yes && caches.open(CACHE).then(c => c.put(scope + file, copy))).catch(() => {})); }          // one that was looked at is kept at once
     return r;
   })());
 });

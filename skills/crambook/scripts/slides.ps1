@@ -1,8 +1,8 @@
 # Reads PowerPoint files with PowerPoint itself (Windows). Also opens old .ppt files.
-#   pwsh slides.ps1 <folder with slides> <output folder>
+#   pwsh slides.ps1 <folder with slides, or one file> <output folder> [-Wide 1600]
 # Writes text\<name>.txt with "## Slide 4" headings, and a picture of every slide in pages\<name>\04.png
-param([Parameter(Mandatory)][string]$Source, [Parameter(Mandatory)][string]$Output)
-$decks = @(Get-ChildItem $Source -File -Recurse | Where-Object { $_.Extension -in '.ppt', '.pptx' -and $_.Name -notlike '~$*' })
+param([Parameter(Mandatory)][string]$Source, [Parameter(Mandatory)][string]$Output, [int]$Wide = 960)
+$decks = @($(if (Test-Path -LiteralPath $Source -PathType Leaf) { Get-Item -LiteralPath $Source } else { Get-ChildItem $Source -File -Recurse }) | Where-Object { $_.Extension -in '.ppt', '.pptx' -and $_.Name -notlike '~$*' })
 if (-not $decks) { "No .ppt or .pptx files in $Source, so there is nothing to do here."; exit }
 $Output = (New-Item -ItemType Directory -Force $Output).FullName
 New-Item -ItemType Directory -Force "$Output\text", "$Output\pages" | Out-Null
@@ -20,11 +20,12 @@ $decks | ForEach-Object {
   $used[$name] = $true
   $deck = $powerpoint.Presentations.Open($_.FullName, -1, 0, 0)      # read-only, no window
   New-Item -ItemType Directory -Force "$Output\pages\$name" | Out-Null
+  $high = [int][Math]::Round($Wide * $deck.PageSetup.SlideHeight / $deck.PageSetup.SlideWidth)          # slides are 4 to 3 or 16 to 9
   $lines = foreach ($slide in $deck.Slides) {
     "`n## Slide $($slide.SlideIndex)"
     foreach ($shape in $slide.Shapes) { Get-ShapeText $shape }
     if ($slide.HasNotesPage) { foreach ($shape in $slide.NotesPage.Shapes) { if ($shape.Type -eq 14 -and $shape.PlaceholderFormat.Type -eq 2 -and $shape.TextFrame.HasText) { '[notes] ' + $shape.TextFrame.TextRange.Text } } }
-    $slide.Export("$Output\pages\$name\$($slide.SlideIndex.ToString('d' + [Math]::Max(2, "$($deck.Slides.Count)".Length))).png", 'PNG', 960, 720)
+    $slide.Export("$Output\pages\$name\$($slide.SlideIndex.ToString('d' + [Math]::Max(2, "$($deck.Slides.Count)".Length))).png", 'PNG', $Wide, $high)
   }
   [IO.File]::WriteAllText("$Output\text\$name.txt", ($lines -join "`n"))
   "$name : $($deck.Slides.Count) slides"

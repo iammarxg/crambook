@@ -1,6 +1,6 @@
 # Content format
 
-A course is eight data files in `public/course/` plus private source text in `knowledge/`. The sixth, `originals.js`, stays an empty list when there are no real papers to show. The seventh, `lists.js`, has the “list the…” questions for the cram sheet, and the eighth, `comparisons.js`, the “compare X and Y” questions.
+A course is nine data files in `public/course/` plus private source text in `knowledge/`. The sixth, `originals.js`, stays an empty list when there are no real papers to show. The seventh, `lists.js`, has the “list the…” questions for the cram sheet, and the eighth, `comparisons.js`, the “compare X and Y” questions. The ninth, `slides.js`, is written by a script and stays an empty list when the real slides are not shown.
 Nothing in `public/app/` or `worker/` changes per course. After every edit run `node build.mjs`: it checks
 all of the rules below and prints exactly what is wrong.
 
@@ -262,6 +262,21 @@ of the picture, as on the grid of `papers.py look`:
 - About 0.1 MB for each page. With `--host file` they go into the one file, so 30 pages make it 4 MB larger.
 
 What a student writes is saved in their own browser and nowhere else. It is not part of the site, so you can put a new version online without losing it.
+
+## slides.js: the real slides
+
+The slides of a topic as pictures, beside its text. Only when the user wants them: everybody with the link can see them. **You don't write this file.** `scripts/slides.py` makes it, and the pictures in `public/course/slides/`, from the `src` of the topics:
+
+```js
+src: 'Ch 2, slides 4–5, 19; Ch 6, slide 210; Final 2023 Q3'          // these four slides are shown with the topic. What has no slide number is only text
+```
+
+- Write the name of the file or chapter, a comma, `slide` or `slides` (or `page`, `pages`), and the numbers. The same name everywhere: `Ch 2`, not once `Ch 2` and once `Chapter 2`. A semicolon before the next source.
+- **The number is the one printed on the slide**, as in `knowledge/`. With hidden slides it is not the page of the PDF.
+- Name the slides that teach the topic, mostly one to six. Not the title slide, and not the outline of the lecture.
+- You only write `words` by hand, for a slide that is nothing but a picture: what it shows, in a sentence or two. It is read to students who can't see it, shown while the picture can't be loaded, and found by the search. Running the script again keeps it.
+- Changed a `src`? Run the script again. The build tells you when the slides and `src` don't fit together any more.
+- About 0.06 MB for each slide, 12 MB for 200. Nothing of it is loaded before a student opens the slides. After that first visit the site loads them quietly, so they are there without internet. With `--host file` they go into the one file: 200 slides make it about 10 MB larger.
 
 ## drills.js
 

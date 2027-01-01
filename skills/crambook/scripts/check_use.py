@@ -419,6 +419,50 @@ async def main():
                     test(await box.input_value() == '2' * 40, 'with a full storage an old answer comes back when the paper is handed in', f'{name}: {await box.input_value()!r}')
             await c.close()
 
+        async def slides(name, engine):
+            """The real slides beside a topic: quiet until they are wanted, then always the right one, also in the large view, without a connection and on paper."""
+            c = await context(engine, name); p = await c.new_page(); asked = []; p.on('request', lambda r: '/course/slides/' in r.url and asked.append(r.url)); await go(p, ''); data = "import(document.querySelector('script[type=importmap]') ? 'app/data.js' : './app/data.js')"
+            have = await p.evaluate(f"{data}.then(d => d.ordered.filter(t => d.slidesOf?.has(t.id)).map(t => [t.id, d.slidesOf.get(t.id).map(s => [s.name, s.file.replace(/\\.\\w+$/, ''), s.words])]))"); none = await p.evaluate(f"{data}.then(d => d.ordered.find(t => !d.slidesOf?.has(t.id))?.id)")
+            if not have: test(not await p.evaluate(f'{data}.then(d => d.decks?.length || 0)'), 'the course has slides, but no topic shows them', name); notes.add('This course shows no slides beside its topics, so they were not checked'); await c.close(); return
+            topic, all_ = max(have, key=lambda t: min(len(t[1]), 3)); n = len(all_); seen = "(() => { const i = document.querySelectorAll('.slide img')[AT]; return !!i && i.complete && i.naturalWidth > 0; })()"; at = "document.querySelector('.slide-name')?.textContent"; large = "document.querySelector('dialog.viewer[open] .viewer-top b')?.textContent"
+            await go(p, 'learn/' + topic); test(not await p.locator('.slides').is_visible() and not asked, 'the slides are open, or loaded, before anybody asked for them', name)
+            here = await p.evaluate('location.hash'); await p.click('.slides-btn'); await nap(p, 400); test(await p.locator('.slides').is_visible() and await p.get_attribute('.slides-btn', 'aria-expanded') == 'true', 'the slides do not open', name)
+            await stand_in.until(p, seen.replace('AT', '0')); r = await p.evaluate("(() => { const s = document.querySelector('.slides').getBoundingClientRect(), t = document.querySelector('.topic h1').getBoundingClientRect(), b = document.querySelector('.prose').getBoundingClientRect(); return [s.left >= b.right, s.top < 400, s.right <= innerWidth]; })()"); test(all(r), 'on a computer the slide is not beside the text', f'{name}: {r}')
+            if n > 1:
+                await p.focus('.slide'); await p.keyboard.press('ArrowRight'); await nap(p, 300); test(await p.evaluate(at) == all_[1][0] and await p.evaluate('location.hash') == here, 'an arrow key on a slide does not go to the next slide', name); await p.keyboard.press('ArrowLeft'); await nap(p, 300)
+                await p.evaluate("{ const b = document.querySelector('.slides [aria-label=\"Next slide\"]'); for (let i = 0; i < 9; i++) b.click(); }"); await nap(p, 500); test(await p.evaluate(at) == all_[-1][0], 'several quick presses on the arrow do not reach the last slide', name); await stand_in.until(p, seen.replace('AT', str(n - 1)))
+                mid = await p.evaluate("(() => { const r = document.querySelector('.slide-row').getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2).closest('.slide')?.getAttribute('aria-label'); })()"); test((mid or '').startswith(all_[-1][0] + ','), 'the name below is not the one of the slide that is seen', f'{name}: {mid}')
+            # as large as the screen
+            await p.click('.slides [aria-label="Make it large"]'); await nap(p, 350); test(await p.evaluate(large) == all_[-1][0], 'the large view shows another slide', name); wide = "document.querySelector('.viewer-page:not([aria-hidden]) .slide-pic').getBoundingClientRect().width"; w = await p.evaluate(wide)
+            await p.keyboard.press('+'); await p.keyboard.press('+'); await nap(p, 100); test(await p.evaluate(wide) > w * 1.9, 'plus does not make the slide larger', name); await p.keyboard.press('0'); await nap(p, 100); test(abs(await p.evaluate(wide) - w) < 2, 'zero does not bring the slide back to its size', name)
+            box = await p.locator('.viewer-page:not([aria-hidden]) .slide-pic').bounding_box(); x, y = box['x'] + box['width'] * .8, box['y'] + box['height'] * .7; part = "([x, y]) => { const r = document.querySelector('.viewer-page:not([aria-hidden]) .slide-pic').getBoundingClientRect(); return [(x - r.left) / r.width, (y - r.top) / r.height]; }"
+            await p.mouse.dblclick(x, y); await nap(p, 150); u, v = await p.evaluate(part, [x, y]); test(await p.evaluate(wide) > w * 2 and abs(u - .8) < .02 and abs(v - .7) < .02, 'a double click does not bring the spot closer that was clicked', f'{name}: {u:.2f} {v:.2f}'); await p.keyboard.press('0')
+            if n > 1: await p.keyboard.press('ArrowLeft'); await nap(p, 300); test(await p.evaluate(large) == all_[-2][0], 'an arrow key in the large view does not change the slide', name)
+            await p.keyboard.press('Escape'); await nap(p, 450); test(not await p.locator('dialog.viewer').count() and await p.evaluate(at) == all_[max(0, n - 2)][0] and await p.evaluate("document.activeElement?.closest('.slides') !== null"), 'after the large view another slide is open, or the focus is lost', name)
+            # with the notes, and with the AI: all of them can be open. And the AI hears what the student is looking at
+            await p.evaluate("document.querySelector('[data-notes-toggle]').click()"); await nap(p, 300); r = await p.evaluate("(() => { const s = document.querySelector('.slides').getBoundingClientRect(), n = document.querySelector('.pad').getBoundingClientRect(); return s.width > 200 && s.right <= n.left + 1; })()"); test(r, 'the notes lie over the slide', name); await p.evaluate("document.querySelector('.pad-head .icon-btn').click()"); await nap(p, 300)
+            if has_ai:
+                sent = []; p.on('request', lambda r: r.method == 'POST' and sent.append(r.post_data or '')); await p.evaluate("document.querySelector('.ask-btn').click()"); await nap(p, 300); await stand_in.put_in_key(p); await p.fill('.ai textarea', 'What is on this slide?'); await p.keyboard.press('Enter'); await nap(p, 1200); test(any(all_[max(0, n - 2)][0] in s for s in sent), 'the AI does not hear which slide is open', name); await p.keyboard.press('Escape'); await nap(p, 300)
+            # it stays as the student left it: at the next topic, after a reload, and where there is nothing to show
+            other = next((t for t, _ in have if t != topic), None)
+            if other: await p.evaluate("t => { location.hash = '#/learn/' + t; }", other); await nap(p, 400); test(await p.locator('.slides').is_visible(), 'at the next topic the slides are closed again', name)
+            await p.reload(); await stand_in.until(p, READY); await nap(p, 300); test(await p.locator('.slides').is_visible(), 'after a reload the slides are closed again', name)
+            if none: await p.evaluate("t => { location.hash = '#/learn/' + t; }", none); await nap(p, 400); test(not await p.locator('.slides, .slides-btn').count() and not await p.locator('.with-slides').count(), 'a topic without slides keeps a place for them', name)
+            # an address leads to one slide, and a word that stands only there is found
+            word = await p.evaluate(f"""{data}.then(async d => {{ const plain = (await import(document.querySelector('script[type=importmap]') ? 'app/util.js' : './app/util.js')).plain, simple = s => s.toLowerCase(), text = d.topics.map(t => simple(plain([t.title, t.sum, t.body, ...t.keys, ...(t.terms || []).flat()].join(' ')))).join(' ');
+                for (const [id, all] of d.slidesOf) for (const s of all) for (const w of simple(s.words).match(/[a-z]{{6,}}/g) || []) if (!text.includes(w)) return [w, id, s.name]; }})""")
+            if word: await go(p, 'learn'); await p.keyboard.press('Control+k'); await p.keyboard.type(word[0]); await nap(p, 150); row = await p.inner_text('#found-0'); await p.keyboard.press('Enter'); await nap(p, 500); test(word[2] in row and await p.evaluate(at) == word[2], 'the search does not find a word that only stands on a slide', f'{name}: {word[0]}')
+            await go(p, f'learn/{topic}/{all_[-1][1]}'); test(await p.evaluate(at) == all_[-1][0], 'an address does not lead to its slide', name)
+            await p.emulate_media(media='print'); await nap(p, 200); r = await p.evaluate("[[...document.querySelectorAll('.slide')].filter(e => e.getBoundingClientRect().width > 100).length, !!document.querySelector('.slide-bar')?.offsetHeight, document.querySelector('.slides').getBoundingClientRect().height < 1]"); test(r == [n, False, False], 'on paper the open slides are not all there', f'{name}: {r}'); await p.emulate_media(media='screen')
+            await p.evaluate("{ const b = document.querySelector('.slides-btn'); b.click(); setTimeout(() => b.click(), 40); setTimeout(() => b.click(), 90); }"); await nap(p, 600); test(not await p.locator('.slides').is_visible() and not await p.locator('.with-slides').count(), 'after three quick presses the slides are half open', name)
+            # a picture that does not come: its words do, and the picture follows with the connection
+            if BASE.startswith('http'):
+                await go(p, f'learn/{topic}/{all_[0][1]}'); await c.route('**/course/slides/**', lambda r: r.abort()); await p.reload(); await stand_in.until(p, READY); await nap(p, 600); words = all_[0][2].split('\n')[0][:30]; test(words in await p.inner_text('.slide:not([aria-hidden])'), 'a slide that can not be loaded shows nothing, not even its words', name)
+                await c.unroute('**/course/slides/**'); await p.evaluate("dispatchEvent(new Event('online'))"); await nap(p, 700); test(await p.evaluate(seen.replace('AT', '0')) and not await p.locator('.slide:not([aria-hidden]) .slide-words').is_visible(), 'the picture of a slide does not come back with the connection', name)
+            await c.close()
+            # a phone: in the text, as wide as it, and nothing sticks out
+            c = await context(engine, name, 390, 800); p = await c.new_page(); await go(p, 'learn/' + topic); await p.click('.slides-btn'); await nap(p, 400); r = await p.evaluate("(() => { const s = document.querySelector('.slide-row').getBoundingClientRect(), b = document.querySelector('.prose').getBoundingClientRect(); return [Math.abs(s.width - b.width) < 2, s.bottom <= b.top, document.documentElement.scrollWidth <= innerWidth]; })()"); test(all(r), 'on a phone the slide is not in its place in the text', f'{name}: {r}'); await c.close()
+
         async def offline(name, engine):
             """No internet, a line that hardly works, and a new version. The site keeps itself on the device (app/sw.js)."""
             if not BASE.startswith('http'): return
@@ -432,12 +476,20 @@ async def main():
             kept = await p.evaluate("(async () => (await Promise.all((await caches.keys()).map(async k => (await (await caches.open(k)).keys()).map(r => new URL(r.url).pathname)))).flat())()"); test(not [k for k in kept if '/api/' in k], 'answers of the server are kept on the device', name)
             await p.evaluate("(async () => { for (const k of await caches.keys()) await caches.delete(k); })()"); await p.reload(); await stand_in.until(p, "document.querySelector('.offline span')", 15000)
             test(await p.evaluate("(async () => !!(await caches.match('./')) && !!(await caches.match('app/main.js')))()"), 'the site says that it works without internet, but the browser had cleared it', name)
+            shown = await p.evaluate("import('./app/data.js').then(d => [...(d.slidesOf || [])].map(([id, all]) => [id, all[0].file])[0])")
+            if shown:                                                     # the slides come after everything else, some at a time
+                missing = "(async () => { const { decks } = await import('./app/data.js'); let n = 0; for (const d of decks) for (const s of d.slides) n += !await caches.match('course/slides/' + s.file); return n; })()"
+                for _ in range(80):
+                    if not await p.evaluate(missing): break
+                    await nap(p)
+                left = await p.evaluate(missing); test(not left, 'the slides are not kept on the device', f'{name}: {left} are missing')
             await door.shut(); lost = []
             for r in ['', topics[-1], 'practice', 'practice/drills', 'papers', 'sheet'] + papers[:1]:
                 await p.goto(at + '#/' + r); await p.reload(); await stand_in.until(p, full); (await text()) < 40 and lost.append(r)
             test(not lost, 'without internet a page stays empty', f'{name}: {lost}')
             real = await p.evaluate("import('./app/data.js').then(d => d.originals[0]?.id)")
             if real: await p.goto(f'{at}#/papers/originals/{real}'); await nap(p, 900); test(await p.evaluate("(() => { const i = document.querySelector('.leaf img'); return !!i && i.complete && i.naturalWidth > 0; })()"), 'without internet the pages of a real paper are missing', name); await p.goto(at + '#/')
+            if shown: await p.goto(f"{at}#/learn/{shown[0]}/{shown[1].rsplit('.', 1)[0]}"); await nap(p, 900); test(await p.evaluate("(() => { const i = document.querySelector('.slide img'); return !!i && i.complete && i.naturalWidth > 0; })()"), 'without internet the slides are missing', name)
             if has_ai:                                                    # with a student's own key the question goes to the AI service itself, so the whole browser is offline when it is asked
                 await p.goto(at + '#/' + topics[0]); await p.reload(); await stand_in.until(p, full); await nap(p, 600); await c.set_offline(True); await p.evaluate("document.querySelector('[data-ai-toggle]')?.click()"); await nap(p, 600); await stand_in.put_in_key(p); box = p.locator('.ai textarea')
                 if await box.count() and await box.is_enabled(): await box.fill('What is this?'); await box.press('Enter')
@@ -637,7 +689,7 @@ async def main():
         if COURSE: jobs.append(marks('chromium', engines[0][1]))
         for name, e in [] if COURSE else engines:
             jobs.append(marks(name, e)); jobs.append(noting(name, e))
-            jobs += [moving(name, e), damaged(name, e), focused(name, e), changing(name, e), filtering(name, e), twice(name, e), two_tabs(name, e), slow_start(name, e), bad_line(name, e), offline(name, e), closing(name, e), ended(name, e), first_look(name, e), full_up(name, e), same_place(name, e)] + ([practice(name, e), ticking(name, e)] if 'questions' in tabs else []) + [paper(name, e, r) for r in papers[:2]] + [together(name, e, r) for r in papers[:1]] + ([helper(name, e)] if has_ai else [])
+            jobs += [moving(name, e), damaged(name, e), focused(name, e), changing(name, e), filtering(name, e), twice(name, e), two_tabs(name, e), slow_start(name, e), bad_line(name, e), offline(name, e), closing(name, e), ended(name, e), slides(name, e), first_look(name, e), full_up(name, e), same_place(name, e)] + ([practice(name, e), ticking(name, e)] if 'questions' in tabs else []) + [paper(name, e, r) for r in papers[:2]] + [together(name, e, r) for r in papers[:1]] + ([helper(name, e)] if has_ai else [])
         jobs.append(sides('chromium', engines[0][1])); part = -(-len(topics) // 4); jobs += [answers('chromium', engines[0][1], topics[i:i + part]) for i in range(0, len(topics), part)]
         gate = asyncio.Semaphore(6)
         async def run(j):

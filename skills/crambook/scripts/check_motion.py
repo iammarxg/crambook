@@ -196,6 +196,17 @@ async def main():
             await check('from typing to the pen', '.pad-tools [data-value=pen]', ('glide', '.pad-tools .segmented .pill'), ('same', '.pad-paper'), ('stay', '.pad-tools .segmented'))
             await check('another colour of the pen', '.pad .dot:nth-child(2)', ('same', '.pad-paper'), ('stay', '.pad-tools')); await check('back to typing', '.pad-tools [data-value=type]', ('glide', '.pad-tools .segmented .pill'), ('same', '.pad-paper'))
             await check('the notes close', '.pad-head .icon-btn', ('glide', '.pad'), *([('glide', '.topic')] if p.viewport_size['width'] > 760 else []), ('stay', '.top'))
+        async def slides(p, go, check):
+            topic = await p.goto(BASE) and await p.evaluate("import('./app/data.js').then(d => d.ordered.find(t => d.slidesOf?.get(t.id)?.length > 1)?.id)")
+            if not topic: skipped.append('the real slides (this course shows none)'); return
+            await go('learn/' + topic); wide = p.viewport_size['width'] > 760
+            await check('the slides open', '.slides-btn', ('enter', '.slides'), ('turn', '.slides-btn .i-chev'), *([('glide', '.topic h1'), ('leave', '.side'), ('stay', '.top')] if wide else [('glide', '.prose'), ('stay', '.topic h1')])); await p.wait_for_timeout(500)
+            await check('the next slide', '.slides [aria-label="Next slide"]', ('glide', '.slide:nth-child(2)'), ('same', '.slides'), ('stay', '.slide-bar'), ms=900)
+            await check('a slide gets large', '.slides [aria-label="Make it large"]', ('glide', '.viewer-page:nth-child(2) .slide-pic'), ('enter', '.viewer-top')); await p.wait_for_timeout(300)
+            await check('closer', '.viewer [aria-label="Zoom in"]', ('glide', '.viewer-page:nth-child(2) .slide-pic'), ('stay', '.viewer-foot')); await check('and back', '.viewer .pad-level', ('glide', '.viewer-page:nth-child(2) .slide-pic'))
+            await check('the next slide, large', '.viewer [aria-label="Previous slide"]', ('glide', '.viewer-page:nth-child(1)'), ('same', '.viewer-foot'), ms=900)
+            await check('the large slide goes back', '.viewer [aria-label="Close"]', ('leave', 'dialog.viewer'), ('glide', '.viewer-page:nth-child(1) .slide-pic'))
+            await check('the slides close', '.slides-btn', ('leave', '.slides'), ('turn', '.slides-btn .i-chev'), *([('glide', '.topic h1'), ('enter', '.side'), ('stay', '.top')] if wide else [('glide', '.prose'), ('stay', '.topic h1')]))
         async def ai(p, go, check):
             await go('learn')
             if await p.evaluate("document.documentElement.dataset.ai") != 'on': skipped.append('the AI (this site has none)'); return
@@ -216,7 +227,7 @@ async def main():
             await go('home'); await check('phone tab bar', '.tabbar a[data-view=learn]', ('glide', '.tabbar .nav-mark'), ('enter', '.topic'))
             await check('phone topic list', '.toc-mobile > .dis-btn', ('glide', '.toc-mobile > .dis-body'), ('turn', '.toc-mobile > .dis-btn .i-chev'))
 
-        groups = [group(tabs), group(pages), group(questions), group(boxes), group(ai), group(phone, 390), group(desk), group(desk_phone, 390), group(notes), group(notes, 390)]
+        groups = [group(tabs), group(pages), group(questions), group(boxes), group(ai), group(phone, 390), group(desk), group(desk_phone, 390), group(notes), group(notes, 390), group(slides), group(slides, 390)]
         for i in range(0, len(groups), 3): await asyncio.gather(*groups[i:i + 3])      # three at a time, so frames are not lost
         for name in ('webkit', 'firefox'):                                  # Safari and Firefox close things in their own way
             try: other = await getattr(pw, name).launch()

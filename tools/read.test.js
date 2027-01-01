@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,6 +26,28 @@ test('a wrong part of a page leaves the pages from before alone', { skip: !has('
   const fine = make('1:0-50'); assert.equal(fine.status, 0, fine.stderr); assert.deepEqual(await readdir(path.dirname(at)), ['sample']); assert.deepEqual(await readdir(at), ['01.webp']); assert.notEqual(await readFile(path.join(at, '01.webp'), 'utf8'), 'old');
 });
 
+test('only the slides that a topic names get on the site, by the number that is printed on them', { skip: !has('import PIL, pymupdf') && 'no Pillow or PyMuPDF' }, async t => {
+  const dir = await folder(t), site = path.join(dir, 'site'), course = path.join(site, 'public/course'), template = path.join(scripts, '../template'); await mkdir(course, { recursive: true }); await mkdir(path.join(dir, 'decks')); await cp(path.join(template, 'slides.mjs'), path.join(site, 'slides.mjs')); await writeFile(path.join(site, 'settings.json'), '{"host":"static"}'); await writeFile(path.join(site, 'package.json'), '{"type":"module"}');
+  // ten slides, with two hidden ones after the third: the fourth page prints 6. Page 7 has no number, and page 8 has only a picture
+  const made = run('-c', `import sys, pymupdf
+for name, more in (('Chapter 2 Hubs', 2), ('Chapter 12 Switches', 0)):
+    d = pymupdf.open()
+    for i in range(1, 11):
+        n = i if i < 4 else i + more; p = d.new_page(width=480, height=270); p.draw_rect(p.rect, fill=(1, 1, 1), color=(1, 1, 1)); p.draw_rect(pymupdf.Rect(0, 250, 120, 270), fill=(0, 0, 1))
+        if i != 8: p.insert_text((40, 60), f'{name} thing{n}')
+        if i != 7: p.insert_text((440, 250), str(n))
+    d.save(sys.argv[1] + '/' + name + '.pdf')`, path.join(dir, 'decks')); assert.equal(made.status, 0, made.stderr);
+  const topics = (...all) => writeFile(path.join(course, 'topics.js'), `export default ${JSON.stringify(all.map(([id, src]) => ({ id, title: 'Hubs', src })))};`), go = (...more) => run(path.join(scripts, 'slides.py'), path.join(dir, 'decks'), site, path.join(dir, 'look'), ...more);
+  const there = async () => (await readdir(path.join(course, 'slides'), { recursive: true }).catch(() => [])).filter(f => /webp/.test(f)).map(f => f.replace(/\\/g, '/')).sort(), list = async () => (await import('data:text/javascript,' + encodeURIComponent(await readFile(path.join(course, 'slides.js'), 'utf8')))).default;
+  await topics(['a', 'Ch 2, slides 3, 6; Final Q1'], ['b', 'Ch 2, slides 6, 9–10']); const r = go(); assert.equal(r.status, 0, r.stderr + r.stdout); assert.deepEqual(await there(), ['ch-2/03.webp', 'ch-2/06.webp', 'ch-2/09.webp', 'ch-2/10.webp']);
+  const [deck] = await list(); assert.deepEqual(deck.slides.map(s => [s.n, s.topics.join(), s.words.match(/thing\d+/)?.[0] || '', s.size.join()]), [[3, 'a', 'thing3', '1600,900'], [6, 'a,b', 'thing6', '1600,900'], [9, 'b', 'thing9', '1600,900'], [10, 'b', '', '1600,900']]); assert.match(r.stdout, /no words[^]*Ch 2, slide 10/); assert.ok((await readdir(path.join(dir, 'look'))).length);
+  // the words that somebody wrote stay, a part is painted over, and what is no longer named goes
+  await writeFile(path.join(course, 'slides.js'), (await readFile(path.join(course, 'slides.js'), 'utf8')).replace('"words": ""', '"words": "A drawing"').replace('words: ""', 'words: "A drawing"')); await topics(['a', 'Ch 2, slides 3, 10']); const again = go('--blank', '0,900,300,1000'); assert.equal(again.status, 0, again.stderr); assert.deepEqual(await there(), ['ch-2/03.webp', 'ch-2/10.webp']); assert.equal((await list())[0].slides[1].words, 'A drawing');
+  const colour = run('-c', 'import sys; from PIL import Image; print(Image.open(sys.argv[1]).convert("RGB").getpixel((60, 880)))', path.join(course, 'slides/ch-2/03.webp')).stdout; assert.ok(colour.match(/\d+/g).every(n => n > 240), colour);
+  // what it can't know it asks, and then nothing is changed
+  for (const [src, what, ...more] of [['Ch 2, slide 4', /Ch 2, slide 4: not in Chapter 2/], ['Week 3, slide 1', /--deck "Week 3=…"/], ['Ch 1, slide 1', /--deck "Ch 1=…"/], ['Ch 2, slide 3', /no file with this name/, '--deck', 'Ch 2=Chapter 9']]) { await topics(['a', src]); const no = go(...more); assert.notEqual(no.status, 0, src); assert.match(no.stderr, what); assert.deepEqual(await there(), ['ch-2/03.webp', 'ch-2/10.webp'], src); }
+  await topics(['a', 'Week 3, slide 1']); assert.equal(go('--deck', 'Week 3=Chapter 12 Switches.pdf').status, 0); assert.deepEqual(await there(), ['week-3/01.webp']);
+});
 test('even with a day left, all topics and requested photos come before handover', async () => {
   const guide = await readFile(path.join(scripts, '../SKILL.md'), 'utf8');
   const question = guide.split('\n').find(l => l.includes('How long is the exam'));

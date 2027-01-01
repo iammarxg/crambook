@@ -85,20 +85,35 @@ def highlights(lines):
     names = ', '.join(f'#{c:06x}' for c in sorted(chosen))
     return f'Words in colour ({names}). They are a hint about what matters, not proof.\n' + '\n'.join(f'{p}: ' + ' / '.join(l) for p, l in out.items()) if out else ''
 
-def draft(title, pages, kind):
-    """pages: [(number, [lines])]. Joins what a PDF tears apart. A first draft: tables and pictures still need a human or an agent."""
+def numbers(pages):
+    """The number of each slide, as students see it: the one that is printed on it. [(number, sure)]. Not sure: nothing is printed there, and its place leaves more than one. Without printed numbers it is the place in the file."""
+    printed = [next((int(l) for l in lines[:1] + lines[-1:] if l.isdigit() and int(l) < 2000), None) for _, lines in pages]; known = [p for p in printed if p is not None]
+    if len(known) <= len(pages) * .6 or known != sorted(known): return [(n, True) for n, _ in pages]
+    there = [i for i, p in enumerate(printed) if p is not None]; out = []
+    for i, p in enumerate(printed):
+        a, b = max((x for x in there if x < i), default=None), min((x for x in there if x > i), default=None)
+        if p is not None: out.append((p, True))
+        elif a is None: out.append((printed[b] - (b - i), False))                            # before the first one
+        else: out.append((printed[a] + i - a, b is not None and printed[b] - printed[a] == b - a))          # between 14 and 16 there is only one that it can be
+    return out if min(n for n, _ in out) > 0 else [(n if n > 0 else i, sure and n > 0) for i, (n, sure) in enumerate(out, 1)]
+
+def tidy(pages):
+    """pages: [(number, [lines])], all of them. Gives back the same list without headers, footers and page numbers, and with the numbers that are printed on the slides: those are what students see."""
     pages = [(n, [l.strip() for l in lines if l.strip()]) for n, lines in pages]; same = lambda l: re.sub(r'\d+', '#', l)
     # a footer or a header stands on many pages. The same words with another number are one only when that is the number of the page: "Question 3" stays
     exact = Counter(l for _, lines in pages for l in set(lines)); often = Counter(l for _, lines in pages for l in {same(l) for l in lines}); limit = max(4, len(pages) * .35)
-    printed = [next((int(l) for l in lines[:1] + lines[-1:] if l.isdigit() and int(l) < 2000), None) for _, lines in pages]; known = [p for p in printed if p is not None]
-    use = len(known) > len(pages) * .6 and known == sorted(known)                       # the numbers on the slides themselves: those are what students see
+    count = numbers(pages); printed = [n if sure else None for n, sure in count]
     def drop(l, i, p, n):
         if (l.isdigit() and int(l) == p) or re.search(r'©|\bcopyright\b|all rights reserved', l, re.I): return True
         if l in BULLET or '[notes]' in l or '. ' in l: return False                         # a footer is not a sentence, and what the instructor said is never one
         many = max(4, len(pages) * .8) if i < 4 else limit                                 # near the top it is a title or a section, which may repeat
         counted = {str(x) for x in (p, n) if x is not None} & set(re.findall(r'\d+', l)) and not re.search(r'\b(question|problem|exercise|task|example|topic|chapter|part|q)\b|سؤال|تمرين', l, re.I)
         return exact[l] >= many or bool(counted and often[same(l)] >= many)
-    clean = [(p if use and p is not None else n, [l for i, l in enumerate(lines) if not drop(l, i, p, n)]) for (n, lines), p in zip(pages, printed)]
+    return [(here, [l for i, l in enumerate(lines) if not drop(l, i, p, n)]) for (n, lines), p, (here, _) in zip(pages, printed, count)]
+
+def draft(title, pages, kind):
+    """Joins what a PDF tears apart. A first draft: tables and pictures still need a human or an agent."""
+    clean = tidy(pages)
     out = [f'# {title}']
     for i, (n, lines) in enumerate(clean):
         if not lines: continue
@@ -161,8 +176,9 @@ def docx(path, pages):
         n = media(z, 'word/media/', pages)
     return '\n'.join(out), n
 
-def pptx(path, pages):
-    out, lines, plain, shown, noted = [], [], [], [], 0
+def pptx(path, pages, plain=None):
+    """plain: an empty list, which then gets the lines of each slide. pages None: without the pictures in the file."""
+    out, lines, shown, noted = [], [], [], 0; plain = [] if plain is None else plain
     theme = {}
     def colour(run):
         fill = run.find(f'{A}rPr/{A}solidFill'); c = fill.find(A + 'srgbClr') if fill is not None else None; named = fill.find(A + 'schemeClr') if fill is not None else None
@@ -199,7 +215,7 @@ def pptx(path, pages):
             lines += [(at, [(''.join(t.text or '' for t in r.iter(A + 't')), colour(r)) for r in p.iter(A + 'r')]) for p in root.iter(A + 'p')]
             if any(e.tag.endswith('}blip') for e in root.iter()): text.append('[picture]'); shown.append(at)
             out.append(f'\n## Slide {at}\n' + '\n'.join(t for t in text if t.strip()))
-        n = media(z, 'ppt/media/', pages)
+        n = media(z, 'ppt/media/', pages) if pages else ''
     return '\n'.join(out), f'{len(out)} slides, {n}' + (f' on slides {ranges(shown)}' if shown else '') + (f', speaker notes on {noted}' if noted else ''), highlights(lines), draft(path.stem, plain, 'Slide')
 
 def read(job):

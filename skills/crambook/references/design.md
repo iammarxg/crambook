@@ -81,6 +81,8 @@ Three curves: `--ease: cubic-bezier(.2,.7,.2,1)` for everything that moves, `--f
 | Dark mode | the whole page fades at once .24s while the sun turns into the moon .35s |
 | Zoom on a real paper | follows the fingers; a button or a double tap takes .26s. The spot under the fingers never moves |
 | Answers beside a paper | slide in .28s, and the paper makes room |
+| The real slides of a topic | come in from the right while the text makes room, .28s. On a phone they open to their height, .2s. The next slide follows the finger, or glides over |
+| A slide that gets as large as the screen | grows out of its place, .28s, and goes back into it, .22s |
 | Progress on the home page | grows from the left .7s |
 | Pointer over the rows of a list (dropdown, menu, topic list, search, home page) | one light for the whole list glides to the row, .24s, and turns back when the pointer does. The words brighten in .2s, `--follow` |
 | Hover elsewhere | colours only, .15s. Nothing lifts, grows or glows |
@@ -149,6 +151,17 @@ A panel beside the page to type and draw on while reading (`notepad.js`; the pla
 - **Text is saved in `localStorage`, drawings in the database** (`kept.js`): one page of handwriting can be 300 KB. Every line has a name, and only lines that came or went are written, so two tabs don't undo each other.
 - The cursor stays in sight above the keyboard and at every zoom (`follow()`).
 
+## The real slides
+
+Only when the person who made the site allowed them (`slides.js` in the course). `slides.js` in `app/` shows them, `viewer.js` makes one as large as the screen.
+
+- **Quiet at first:** the source line under the title (“Lecture 2, slides 1–3”) is then a button in the colour of the pen, and nothing is loaded before it is pressed. It stays open, or closed, as the student left it: at the next topic and after a reload.
+- **Beside the text** from 56em of room on: the topic list goes, the slide stands on the right and stays in sight while the text moves. With less room, also beside the notes or Ask AI, it lies in the text, under the sentence that sums the topic up. It never covers anything.
+- **One slide at a time**, with its name and “2 of 3” below it. A swipe, the two arrows, or the arrow keys while it has the focus. A press makes it as large as the screen. There: two fingers, a double tap, Ctrl and the wheel, `+`, `-` and `0`.
+- The slide keeps its own colours, also in dark mode: it is paper.
+- Its words (`words`) are its description for a screen reader. They also stand there, as text, as long as the picture can't be loaded, and the search finds them: a word that is only on a slide leads to that slide (`#/learn/topic/lecture-2/03`).
+- On paper every open slide is printed, two in a row, and a closed one is not.
+
 ## The filter
 
 Only when the instructor named what the exam covers (`named` in `course.js`). One `select()` beside the search, and its choice holds for every page, after a reload and in other tabs (`filter.js`). It is quiet while it shows everything and has the colour of the pen when it hides something.
@@ -157,7 +170,7 @@ A practice set that was begun stays as it is.
 ## Without internet
 
 `build.mjs` writes `public/sw.js` (from `app/sw.js`), the manifest and the icons (`icon.mjs`), and `app/offline.js` starts it. Each build has a number from the content of all files. **A page is never put together from two versions:** it asks the internet first, takes every file from the device when the number is the same, and every file from the internet when it isn't.
-Anything new that the page loads later must be in `public/app/` or `public/course/`, or it is missing without internet. Nothing may be kept that a student wrote or an AI answered. It says so in one quiet line at the end of the home page, and nothing ever asks to be installed.
+Anything new that the page loads later must be in `public/app/` or `public/course/`, or it is missing without internet. The real slides come last, a few at a time while the page is seen (`more()` in `sw.js`): a course can have 15 MB of them. A new version takes over those that are still the same. Nothing may be kept that a student wrote or an AI answered. It says so in one quiet line at the end of the home page, and nothing ever asks to be installed.
 
 ## Words on buttons
 

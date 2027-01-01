@@ -1,6 +1,6 @@
 // The frame around every page: the bars, the addresses (#/learn/topic), the search, and where a page begins.
 import { h, fill, icon, $, $$, plain, go, number, turn, touch, moved } from './util.js';
-import { course, chapters, topics, ordered, chapterOf, isLearned, marksOf, learnedMarks, totalMarks, narrowed, within, round, LEVELS } from './data.js';
+import { course, chapters, topics, ordered, chapterOf, isLearned, marksOf, learnedMarks, totalMarks, narrowed, within, round, slidesOf, LEVELS } from './data.js';
 import { ai, setupAI, toggleAI, setPage, askPlain, joinLink } from './ai.js';
 import { uncover } from './side.js';
 import { togglePad, turnNote, setNotePlace } from './notepad.js';
@@ -108,9 +108,11 @@ setPage(() => {
 /* ---------- search ---------- */
 const simple = s => s.toLowerCase().replace(/[‘’]/g, "'").replace(/[‐-–]/g, '-'); let index;          // typed quotes and dashes find the printed ones
 function find(q) {
-  index ||= ordered.map(t => ({ t, title: simple(t.title), terms: simple((t.terms || []).map(x => plain(x[0])).join(' | ')), all: simple(plain(`${t.sum} ${t.keys.join(' ')} ${t.body}`)) }));
+  index ||= ordered.map(t => ({ t, slides: (slidesOf.get(t.id) || []).map(s => ({ s, words: simple(s.words) })), title: simple(t.title), terms: simple((t.terms || []).map(x => plain(x[0])).join(' | ')), all: simple(plain(`${t.sum} ${t.keys.join(' ')} ${t.body}`)) }));
   const words = simple(q).split(/\s+/).filter(Boolean);
-  return index.map(x => ({ t: x.t, score: words.reduce((s, w) => { const v = x.title.startsWith(w) ? 9 : x.title.includes(w) ? 7 : x.terms.includes(w) ? 5 : x.all.includes(w) ? 1 : -99; return s + v; }, 0) })).filter(x => x.score > 0).sort((a, b) => within(b.t.id) - within(a.t.id) || b.score - a.score).slice(0, 7).map(x => x.t);          // what the filter shows comes first, the rest says so
+  const says = (x, w) => x.title.startsWith(w) ? 9 : x.title.includes(w) ? 7 : x.terms.includes(w) ? 5 : x.all.includes(w) ? 1 : 0;
+  // a word that stands only on a real slide of the topic leads to that slide
+  return index.map(x => { const scores = words.map(w => says(x, w)), rest = words.filter((_, i) => !scores[i]), at = rest.length ? x.slides.find(({ words }) => rest.every(w => words.includes(w))) : null; return { t: x.t, slide: at?.s, score: rest.length && !at ? -1 : scores.reduce((a, b) => a + b, rest.length ? .5 : 0) }; }).filter(x => x.score > 0).sort((a, b) => within(b.t.id) - within(a.t.id) || b.score - a.score).slice(0, 7);          // what the filter shows comes first, the rest says so
 }
 function finder() {
   if ($('dialog.finder[open]')) return;
@@ -118,8 +120,8 @@ function finder() {
   const box = h('dialog.box.finder', { 'aria-label': 'Search', onclick: e => { if (e.target === box) box.close(); }, onclose: () => setTimeout(() => box.remove(), 260) }, h('div.finder-top', icon('search'), input), list);
   let at = 0, rows = [];
   const paint = () => {
-    const q = input.value.trim(), must = ordered.filter(t => (narrowed() ? within(t.id) : t.level === 'must')), hits = q ? find(q) : (must.length ? must : ordered).slice(0, 7);
-    rows = hits.map(t => ({ run: () => go('learn/' + t.id), el: turn(h('li', { role: 'option' }, h('span', t.title, h('small', chapterOf(t).title)), h('em', within(t.id) ? LEVELS[t.level] : `Not in “${narrowed().label}”`)), t.title) }));
+    const q = input.value.trim(), must = ordered.filter(t => (narrowed() ? within(t.id) : t.level === 'must')), hits = q ? find(q) : (must.length ? must : ordered).slice(0, 7).map(t => ({ t }));
+    rows = hits.map(({ t, slide }) => ({ run: () => go('learn/' + t.id + (slide ? '/' + slide.file.replace(/\.\w+$/, '') : '')), el: turn(h('li', { role: 'option' }, h('span', t.title, h('small', slide ? slide.name : chapterOf(t).title)), h('em', within(t.id) ? LEVELS[t.level] : `Not in “${narrowed().label}”`)), t.title) }));
     if (q && ai.on) rows.push({ run: () => askPlain(q), el: h('li.ask', { role: 'option' }, icon('spark', 18), h('span', 'Ask AI: ', h('bdi', q))) });
     rows.forEach((r, i) => { r.el.id = `found-${i}`; r.el.addEventListener('click', () => pick(i)); for (const type of ['pointerover', 'pointermove']) r.el.addEventListener(type, e => { if (at !== i && moved(e)) mark(i); }); });
     list.replaceChildren(...(rows.length ? rows.map(r => r.el) : [h('li.none', 'Nothing matches. Try another word.')])); mark(0);

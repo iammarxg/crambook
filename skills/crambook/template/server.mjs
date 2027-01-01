@@ -49,7 +49,7 @@ async function file(req, res, pathname) {
   let hit = cache.get(full);
   if (hit?.at !== info.mtimeMs) { const raw = await readFile(full), type = TYPES[path.extname(full)] || 'application/octet-stream'; hit = { at: info.mtimeMs, raw, type, tag: `"${createHash('sha256').update(raw).digest('hex').slice(0, 20)}"`, zip: /text|json|svg/.test(type) ? gzipSync(raw) : null }; cache.set(full, hit); }
   // no-transform: a proxy such as Cloudflare must not put scripts of its own into the page
-  const head = { 'content-type': hit.type, 'cache-control': hit.type.startsWith('text/html') ? 'no-cache, no-transform' : 'no-cache', etag: hit.tag, vary: 'accept-encoding', 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', ...(full.includes(path.sep + path.join('course', 'papers') + path.sep) ? { 'x-robots-tag': 'noindex' } : {}) };
+  const head = { 'content-type': hit.type, 'cache-control': hit.type.startsWith('text/html') ? 'no-cache, no-transform' : 'no-cache', etag: hit.tag, vary: 'accept-encoding', 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', ...(['papers', 'slides'].some(d => full.includes(path.sep + path.join('course', d) + path.sep)) ? { 'x-robots-tag': 'noindex' } : {}) };
   if (req.headers['if-none-match'] === hit.tag) { res.writeHead(304, head).end(); return; }
   const zip = hit.zip && /\bgzip\b/.test(req.headers['accept-encoding'] || ''), body = zip ? hit.zip : hit.raw;
   res.writeHead(200, { ...head, 'content-length': body.length, ...(zip ? { 'content-encoding': 'gzip' } : {}) }).end(req.method === 'HEAD' ? undefined : body);

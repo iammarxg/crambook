@@ -76,7 +76,7 @@ for (const f of await readdir(at('site/public'))) await rm(at('site/public', f),
 await cp(at('site/src'), at('site/public'), { recursive: true });
 await cp(path.join(skill, 'template/public/app'), at('site/public/app'), { recursive: true });
 await rename(at('site/public/no-ai.js'), at('site/public/app/ai.js'));                                    // no chat panel on this page
-await cp(path.join(example, 'course'), at('site/public/course'), { recursive: true, filter: f => path.basename(f) !== 'papers' });          // the real paper is only on the example site
+await cp(path.join(example, 'course'), at('site/public/course'), { recursive: true, filter: f => !['papers', 'slides'].includes(path.basename(f)) });          // the real paper and the slides are only on the example site
 await writeFile(at('site/public/crambook.zip'), Buffer.concat([...parts, list, end]));
 await writeFile(at('site/public/version.json'), JSON.stringify({ version, date, changes: changes.map(({ part, ...c }) => c), files: marks }) + '\n');   // what scripts/update.mjs asks for
 console.log(`Website ready in site/public. crambook.zip is version ${version} and has ${files.length} files, ${Math.round((offset + list.length) / 1024)} KB.`);

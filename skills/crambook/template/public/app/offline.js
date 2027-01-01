@@ -3,6 +3,7 @@ import { h, icon, touch } from './util.js';
 import { dialog } from './ui.js';
 import { grow } from './motion.js';
 import { ai } from './ai.js';
+import { decks } from './data.js';
 
 const build = document.querySelector('meta[name="build"]')?.content, can = !!build && 'serviceWorker' in navigator && isSecureContext;          // not in a site that is one file: that one is on the device already
 const alone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -16,7 +17,7 @@ if (can) {
       hand(reg.waiting); document.addEventListener('visibilitychange', () => { if (!document.hidden) hand(reg.waiting); }); setInterval(() => { if (!document.hidden) hand(reg.waiting); }, 20_000);          // nobody tells this tab when an older one is closed
       reg.addEventListener('updatefound', () => { const w = reg.installing; w?.addEventListener('statechange', () => hand(w)); });
       // it only says so when really everything is there, and of the version that is on the screen: an update can fail
-      const look = async () => { const { active } = await navigator.serviceWorker.ready, { port1, port2 } = new MessageChannel(); port1.onmessage = e => { ready = e.data === build; paint(); }; active.postMessage('whole?', [port2]); };
+      const look = async () => { const { active } = await navigator.serviceWorker.ready, { port1, port2 } = new MessageChannel(); port1.onmessage = e => { ready = e.data === build; paint(); if (ready) slides(); }; active.postMessage('whole?', [port2]); };
       navigator.serviceWorker.addEventListener('controllerchange', look); await look();
     } catch { /* switched off, or a private window: the site works as before, with internet */ }
   };
@@ -29,6 +30,19 @@ else if (!build && /^http/.test(location.protocol) && 'serviceWorker' in navigat
 })().catch(() => {});
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); ask = e; paint(); });          // Chrome and Edge offer it themselves, at a moment that nobody asked for
 addEventListener('appinstalled', () => { ask = null; paint(); });
+
+/** Then the real slides, some at a time while the page is seen. Not on a connection that the student wants to spare. What is missing shows its words instead. */
+let asked = false;
+async function slides() {
+  if (asked || !decks.length || navigator.connection?.saveData) return; asked = true;
+  for (let tries = 0; tries < 5;) {
+    if (document.hidden) { await new Promise(done => document.addEventListener('visibilitychange', done, { once: true })); continue; }
+    const { active } = await navigator.serviceWorker.ready, left = await new Promise(done => { const { port1, port2 } = new MessageChannel(); port1.onmessage = e => done(e.data); setTimeout(done, 60_000, -1); active.postMessage({ slides: build }, [port2]); });
+    if (left === 0) return; if (left < 0) break; tries = left === last ? tries + 1 : 0; last = left; await new Promise(done => setTimeout(done, tries ? 4000 * tries : 300));
+  }
+  asked = false; addEventListener('online', slides, { once: true });                    // and again when the worker of this version takes over (look)
+}
+let last = null;
 
 const apple = 'standalone' in navigator && touch();                  // an iPhone or iPad has no button for it, so it says where to tap
 // the words of iOS 27.3, tried in the simulator

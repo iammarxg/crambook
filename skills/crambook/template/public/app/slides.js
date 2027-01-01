@@ -33,7 +33,10 @@ export function track(row, items, tell) {
 export function steps(n, go) {
   const now = h('b'), back = h('button.icon-btn', { 'aria-label': 'Previous slide', title: 'Previous slide', onclick: () => go(-1) }, icon('back')), on = h('button.icon-btn', { 'aria-label': 'Next slide', title: 'Next slide', onclick: () => go(1) }, icon('next'));
   const el = n > 1 ? h('div.slide-steps', back, h('span', now, ` of ${n}`), on) : null;
-  return { el, paint(at) { roll(now, at + 1); for (const [b, off] of [[back, at === 0], [on, at === n - 1]]) { if (off && document.activeElement === b) (b === on ? back : on).focus({ preventScroll: true }); b.disabled = off; } } };
+  return { el, paint(at) {
+    const had = document.activeElement; roll(now, at + 1); back.disabled = at === 0; on.disabled = at === n - 1;
+    if ((had === back || had === on) && had.disabled) (had === on ? back : on).focus({ preventScroll: true });
+  } };
 }
 
 /** The button for the line under the title, and the slides themselves. Nothing when the topic has none. */

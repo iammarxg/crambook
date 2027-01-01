@@ -107,13 +107,13 @@ def tidy(pages):
     # a footer or a header stands on many pages. The same words with another number are one only when that is the number of the page: "Question 3" stays
     exact = Counter(l for _, lines in pages for l in set(lines)); often = Counter(l for _, lines in pages for l in {same(l) for l in lines}); limit = max(4, len(pages) * .35)
     count = numbers(pages); shown = [printed(lines) for _, lines in pages]
-    def drop(l, i, p, n):
-        if (l.strip(f' {BULLET}').isdigit() and int(l.strip(f' {BULLET}')) == p) or re.search(r'©|\bcopyright\b|all rights reserved', l, re.I): return True
+    def drop(l, i, p, n, last):
+        if (i in (0, last) and l.strip(f' {BULLET}').isdigit() and int(l.strip(f' {BULLET}')) == p) or re.search(r'©|\bcopyright\b|all rights reserved', l, re.I): return True
         if l in BULLET or '[notes]' in l or '. ' in l: return False                         # a footer is not a sentence, and what the instructor said is never one
         many = max(4, len(pages) * .8) if i < 4 else limit                                 # near the top it is a title or a section, which may repeat
         counted = {str(x) for x in (p, n) if x is not None} & set(re.findall(r'\d+', l)) and not re.search(r'\b(question|problem|exercise|task|example|topic|chapter|part|q)\b|سؤال|تمرين', l, re.I)
         return exact[l] >= many or bool(counted and often[same(l)] >= many)
-    return [(here, [l for i, l in enumerate(lines) if not drop(l, i, p, n)]) for (n, lines), p, (here, _) in zip(pages, shown, count)]
+    return [(here, [l for i, l in enumerate(lines) if not drop(l, i, p, n, len(lines) - 1)]) for (n, lines), p, (here, _) in zip(pages, shown, count)]
 
 def draft(title, pages, kind):
     """Joins what a PDF tears apart. A first draft: tables and pictures still need a human or an agent."""

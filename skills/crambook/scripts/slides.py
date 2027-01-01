@@ -74,7 +74,7 @@ def read(path, wide, temp):
 
 def libre(path, temp):
     """A PDF of the slides, made with LibreOffice."""
-    out = Path(temp) / ('pdf-' + path.stem); hidden = '{"ExportHiddenSlides":{"type":"boolean","value":"true"}}'
+    out = Path(tempfile.mkdtemp(dir=temp)); hidden = '{"ExportHiddenSlides":{"type":"boolean","value":"true"}}'
     for kind in ('pdf:impress_pdf_Export:' + hidden, 'pdf'):                                                       # an older LibreOffice doesn't know the first one
         subprocess.run([office(), f'-env:UserInstallation={(Path(temp) / "office").as_uri()}', '--headless', '--convert-to', kind, '--outdir', str(out), str(path)], capture_output=True, timeout=900)
         made = next(out.glob('*.pdf'), None) if out.exists() else None
@@ -92,7 +92,7 @@ def unseen(path):
 
 def powerpoint(path, temp):
     """A PDF of all slides from PowerPoint itself. Nothing when it isn't there."""
-    out = Path(temp) / ('office-' + path.stem); shell = shutil.which('pwsh') or shutil.which('powershell')
+    out = Path(tempfile.mkdtemp(dir=temp)); shell = shutil.which('pwsh') or shutil.which('powershell')
     if shell: subprocess.run([shell, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(Path(__file__).with_name('slides.ps1')), str(path), str(out), '-Pdf'], capture_output=True, timeout=900)
     return next((out / 'pdf').glob('*.pdf'), None) if (out / 'pdf').exists() else None
 
@@ -145,7 +145,7 @@ def main(source, site, look, *rest):
         if len(box) != 4 or not (0 <= box[0] < box[2] <= 1000 and 0 <= box[1] < box[3] <= 1000): sys.exit('--blank needs left, top, right, bottom in thousandths, such as "0,940,300,1000".')
         if name and name not in decks: sys.exit(f'--blank: no topic has the name "{name}" in its `src`. There are: {", ".join(decks)}')
 
-    words_before = {(d['id'], s['n']): s.get('words', '') for d in course['had'] for s in d['slides']}; ids, out, missing, unsure, made, names, saving = {}, [], [], [], {}, [], []
+    words_before = {(d['title'], s['n']): s.get('words', '') for d in course['had'] for s in d['slides']}; ids, out, missing, unsure, made, names, saving = {}, [], [], [], {}, [], []
     folder = site / 'public/course/slides'; fresh = folder.with_name('slides.new'); shutil.rmtree(fresh, ignore_errors=True); fresh.mkdir(parents=True); total = 0
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp, ThreadPoolExecutor(6) as pool:
         ready = {}
@@ -169,7 +169,7 @@ def main(source, site, look, *rest):
                 if covered: lines = [l for at, l in slide['parts'] if all(at[2] <= a or at[0] >= c or at[3] <= b or at[1] >= d for a, b, c, d in covered)]                     # what is covered must not stand in the words either
                 for a, b, c, d in covered:
                     box = [round(a * pic.width / 1000), round(b * pic.height / 1000), round(c * pic.width / 1000), round(d * pic.height / 1000)]; edge = pic.crop((box[0], max(0, box[1] - 3), box[2], max(1, box[1] - 1))).resize((1, 1), Image.BOX).getpixel((0, 0)); ImageDraw.Draw(pic).rectangle(box, fill=edge)
-                said = '\n'.join(l for l in (re.sub(r'\s+', ' ', l).strip(f' {material.BULLET}') for l in lines if '[notes]' not in l) if l); said = said or words_before.get((id, n), '')
+                said = '\n'.join(l for l in (re.sub(r'\s+', ' ', l).strip(f' {material.BULLET}') for l in lines if '[notes]' not in l) if l); said = said or ('' if any(l.strip() for l in slide['kept']) else words_before.get((name, n), ''))          # written by hand, for a slide without any words of its own
                 if not slide['sure']: unsure.append(f'{name}, slide {n}: page {slide["place"]} of the file' + (f', which prints {slide["prints"]}' if slide['prints'] is not None else ''))
                 if re.search(r'[\w.+-]+@[\w-]+\.\w|\b(Dr|Prof|Professor|Eng|Mr|Mrs|Ms)\b\.? [A-Z]|(?<!\w)(د|أ\.د|م)\. ?[\u0621-\u064a]', said): names.append(f'{name}, slide {n}')
                 listed.append({'n': n, 'file': f'{id}/{n:02}.webp', 'size': [pic.width, pic.height], 'topics': deck['n'][n], 'words': said}); made[name, n] = pic.resize((560, round(560 * pic.height / pic.width)), Image.LANCZOS)

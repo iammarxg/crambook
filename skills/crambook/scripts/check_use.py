@@ -288,8 +288,8 @@ async def main():
             c3 = await context(engine, name); q = await c3.new_page(); await go(q, topics[0]); dot = "document.querySelector('.pad-btn').classList.contains('has-note')"; test(not await q.evaluate(dot), 'the notes button shows a note where there is none', name)
             await q.click('.pad-btn'); await nap(q, 350); await q.fill('.pad textarea', 'x'); await q.click('.pad [aria-label="Close the notes"]'); await nap(q, 350); test(await q.evaluate(dot), 'the notes button does not show that there is a note', name)
             for w in (1440, 1280, 1000, 768, 390, 320):
-                await q.set_viewport_size({'width': w, 'height': 800}); await nap(q, 150); over = await q.evaluate("""() => { const tab = document.querySelector('.pad-tab').getBoundingClientRect(); let most = 0; for (const e of document.querySelectorAll('main p, main h1, main li')) { const r = document.createRange(); r.selectNodeContents(e); for (const b of r.getClientRects()) most = Math.max(most, b.right); } return [Math.round(most - tab.left), Math.round(innerWidth - tab.right)]; }""")
-                test(over[0] <= 8 and over[1] >= 0, 'the notes button lies on the text', f'{name}, {w} wide: {over[0]} px')
+                await q.set_viewport_size({'width': w, 'height': 800}); await nap(q, 150); over = await q.evaluate("""() => { const tabs = [...document.querySelectorAll('.pad-tab')].map(t => t.getBoundingClientRect()).filter(r => r.width), tab = { left: Math.min(...tabs.map(r => r.left)), right: Math.max(...tabs.map(r => r.right)) }; let most = 0; for (const e of document.querySelectorAll('main p, main h1, main li')) { const r = document.createRange(); r.selectNodeContents(e); for (const b of r.getClientRects()) most = Math.max(most, b.right); } return [Math.round(most - tab.left), Math.round(innerWidth - tab.right)]; }""")
+                test(over[0] <= 0 and over[1] >= 0, 'a tab at the edge lies on the text', f'{name}, {w} wide: {over[0]} px')
             await c3.close()
             if has_ai:
                 await p.click('.ask-btn'); await nap(p, 300)

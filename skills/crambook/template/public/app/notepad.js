@@ -26,8 +26,9 @@ export const setNotePlace = fn => { place = fn; };
 
 let key = null, lines = [], past = [], timer = 0, told = false, loading = false;                       // loading: the drawing is still being read
 let tool = 'type', color = 'black', now = null, penSeen = false;
-// wrap: how wide the text was when the drawing was begun. It stays that wide, so the words stay where the lines were drawn around them
-let wrap = 0, textWide = 0, zoom = clamp(Number(store.get('pad-zoom', 1)) || 1, ZOOMS[0], ZOOMS.at(-1)), wide = Number(store.get('pad-width', 0)) || 0;
+// form: how wide the text was when the drawing was begun, and how large its letters. Both stay, also on another device, so the words stay where the lines were drawn around them
+const FREE = { wrap: 0, size: 0 }, formOf = e => (Number(e.wrap) > 0 ? { wrap: Number(e.wrap), size: Number(e.size) || 0 } : FREE);
+let form = FREE, textWide = 0, zoom = clamp(Number(store.get('pad-zoom', 1)) || 1, ZOOMS[0], ZOOMS.at(-1)), wide = Number(store.get('pad-width', 0)) || 0;
 
 const area = h('textarea', { 'aria-label': 'Your note', placeholder: 'Type here, or choose the pen and draw', dir: 'auto' });
 const ink = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); ink.setAttribute('class', 'pad-ink'); ink.setAttribute('aria-hidden', 'true');
@@ -35,7 +36,7 @@ const mirror = h('div.pad-mirror', { 'aria-hidden': 'true', dir: 'auto' });     
 const paper = h('div.pad-paper', area, ink, mirror), sizer = h('div.pad-sizer', paper), body = h('div.pad-body', sizer), about = h('p.pad-about.clip');
 
 /* ---------- saved in this browser ----------
-   The words are in localStorage, one entry per note: { text, wrap, drawn: how many lines, at }. The drawing is in the database of kept.js: a page of handwriting takes 300 kB, and fifteen of them would
+   The words are in localStorage, one entry per note: { text, wrap, size, drawn: how many lines, at }. The drawing is in the database of kept.js: a page of handwriting takes 300 kB, and fifteen of them would
    leave no room for the student's progress. The same note may be open in two tabs, so nobody writes a whole note: a line has a name (n), and only what was added or rubbed out here is written. */
 let base = '', sent = new Set(), onWay = [], late = false, closing = false;       // base: the words as they were saved last. sent: the names of the lines that are in the database. onWay: changes that are not there yet
 const failed = ok => { if (!ok && !told && !closing) { told = true; toast('This browser can’t save your notes: its storage for this site is full or switched off. Copy what you wrote before you close the page.'); } };
@@ -57,10 +58,10 @@ const save = () => { clearTimeout(timer); timer = setTimeout(writeText, 250); },
 
 /** Puts a change into the lines that are saved. Doing it twice does no harm. */
 const apply = it => items => { const gone = new Set(it.gone), there = new Set(items.map(l => l.n)); return [...items.filter(l => !gone.has(l.n)), ...it.add.filter(l => !there.has(l.n))]; };
-const store1 = it => notes.alter('note:' + it.key, apply(it)).then(({ ok, items }) => { const was = entry(it.key); put(it.key, { ...was, drawn: items.length, wrap: items.length ? was.wrap || it.wrap : 0 }); mark(); return { ok, items }; });
+const store1 = it => notes.alter('note:' + it.key, apply(it)).then(({ ok, items }) => { const was = entry(it.key); put(it.key, { ...was, drawn: items.length, ...(!items.length ? FREE : was.wrap ? {} : formOf(it)) }); mark(); return { ok, items }; });
 /** Writes what was drawn or rubbed out here, at once: the database can't be written any more when the page closes. */
 function writeInk() {
-  const names = new Set(lines.map(l => l.n)), it = { id: name(), key, wrap, add: lines.filter(l => !sent.has(l.n)).map(l => ({ n: l.n, c: l.c, pts: pack(l.pts) })), gone: [...sent].filter(n => !names.has(n)) };
+  const names = new Set(lines.map(l => l.n)), it = { id: name(), key, ...form, add: lines.filter(l => !sent.has(l.n)).map(l => ({ n: l.n, c: l.c, pts: pack(l.pts) })), gone: [...sent].filter(n => !names.has(n)) };
   if (key === null || (!it.add.length && !it.gone.length)) return;
   sent = names; onWay.push(it); store1(it).then(({ ok, items }) => {
     failed(ok); if (!ok && closing) return; onWay = onWay.filter(x => x !== it); if (it.key !== key) return;
@@ -73,8 +74,8 @@ function adopt(items) {
   const mine = onWay.filter(x => x.key === key), going = new Set(mine.flatMap(x => x.gone)), coming = new Set(mine.flatMap(x => x.add.map(l => l.n))), have = new Map(lines.map(l => [l.n, l])), there = new Set(items.map(l => l.n));
   const next = [...items.filter(l => !going.has(l.n) && COLORS[l.c] && l.pts?.length >= 3).map(l => { const old = have.get(l.n); return old && String(pack(old.pts)) === String(l.pts) ? old : line(l.c, unpack(l.pts), l.n); }), ...lines.filter(l => !there.has(l.n) && (coming.has(l.n) || !sent.has(l.n)))];
   sent = new Set([...items.map(l => l.n).filter(n => !going.has(n)), ...coming]);
-  const as = Number(entry(key).wrap) || 0;                                           // a note from another device can have moved the lines (move.js)
-  if (next.length === lines.length && next.every(l => have.get(l.n) === l) && (!as || as === wrap)) return; lines = next; wrap = lines.length ? as || wrap || 390 : 0; paintLines(); fit();
+  const as = formOf(entry(key));                                                     // a note from another device can have moved the lines (move.js)
+  if (next.length === lines.length && next.every(l => have.get(l.n) === l) && (!as.wrap || (as.wrap === form.wrap && as.size === form.size))) return; lines = next; form = !lines.length ? FREE : as.wrap ? as : form.wrap ? form : { wrap: 390, size: 0 }; paintLines(); fit();
 }
 const look = () => { const mine = key; saved.then(() => notes.get('note:' + mine)).then(items => { if (key !== mine) return; loading = false; adopt(items || []); }); };
 
@@ -99,7 +100,7 @@ function line(c, pts, n = name()) {
   return { n, c, pts, el };
 }
 function read() {
-  const was = entry(key); base = was.text; area.value = was.text; lines = []; sent = new Set(); past = []; late = false; wrap = Number(was.wrap) || 0; loading = true; if (unsaved.has(key)) { const mine = unsaved.get(key); base = mine.base; area.value = mine.text; writeText(); }          // written while the storage was full, and another tab may have written since
+  const was = entry(key); base = was.text; area.value = was.text; lines = []; sent = new Set(); past = []; late = false; form = formOf(was); loading = true; if (unsaved.has(key)) { const mine = unsaved.get(key); base = mine.base; area.value = mine.text; writeText(); }          // written while the storage was full, and another tab may have written since
   paintLines(); fit(); look();
 }
 /** Shows the note of the page the student is on. */
@@ -116,7 +117,7 @@ function paintLines() { ink.replaceChildren(...lines.map(l => l.el)); undoBtn.di
 function fit() {
   const box = getComputedStyle(body), whole = (seen, side, line) => Math.min(seen, Math.floor(parseFloat(box[side]) - 2 * parseFloat(box[line])) || seen);          // clientHeight is rounded up on many phones, and a quarter of a pixel too much brings a scroll bar
   const see = whole(body.clientWidth, 'width', 'borderLeftWidth'), tall = whole(body.clientHeight, 'height', 'borderTopWidth'), out = Math.min(1, zoom); if (!see) return;
-  const w0 = see / out; textWide = lines.length && wrap ? wrap : w0;
+  const w0 = see / out, kept = lines.length && form.wrap; textWide = kept || w0; paper.style.setProperty('--letters', kept && form.size ? form.size + 'px' : '');
   area.style.width = textWide + 'px'; area.style.paddingRight = ''; area.style.height = '0'; const need = area.scrollHeight; area.style.height = '';
   let right = 0, low = 0; for (const l of lines) for (const [x, y] of l.pts) { right = Math.max(right, x * UNIT); low = Math.max(low, y * UNIT); }
   const w = Math.max(w0, textWide, right), t = Math.max(tall / out, need, low ? low + ROOM : 0);
@@ -186,12 +187,12 @@ const remember = step => { past.push(step); if (past.length > 100) past.shift();
 function undo() {
   finish(true); const step = past.pop(); if (!step) return;
   // only what this step did is undone: a line that came from another tab meanwhile stays
-  lines = [...lines.filter(l => !step.drop.includes(l.n)), ...step.back.filter(l => !lines.includes(l))]; wrap = lines.length ? wrap || step.wrap : 0; if (step.text && !area.value) { area.value = step.text; save(); }          // a cleared text comes back, unless something new was typed
+  lines = [...lines.filter(l => !step.drop.includes(l.n)), ...step.back.filter(l => !lines.includes(l))]; form = !lines.length ? FREE : form.wrap ? form : step.form; if (step.text && !area.value) { area.value = step.text; save(); }          // a cleared text comes back, unless something new was typed
   paintLines(); fit(); writeInk(); flush();
 }
 function clear() {
   finish(true); if (loading) return; if (!lines.length && !area.value) return toast('This note is empty.');
-  remember({ back: lines, drop: [], wrap, text: area.value }); lines = []; wrap = 0; area.value = ''; paintLines(); fit(); writeInk(); writeText(); toast('Note cleared. Undo brings it back.');
+  remember({ back: lines, drop: [], form, text: area.value }); lines = []; form = FREE; area.value = ''; paintLines(); fit(); writeInk(); writeText(); toast('Note cleared. Undo brings it back.');
 }
 const spot = e => { const r = ink.getBoundingClientRect(), px = zoom * UNIT; return [(e.clientX - r.left) / px, (e.clientY - r.top) / px, e.pointerType === 'pen' ? Math.max(0.08, Math.min(1, 0.85 * Math.sqrt(e.pressure || 0.05))) : 0.5]; };
 function erase(to) {
@@ -216,8 +217,8 @@ ink.addEventListener('pointermove', e => {
 /** Ends the line or the rubbing that is going on. keep: false throws away a line that is not finished. */
 function finish(keep) {
   const s = now; now = null; if (!s) return;
-  if (s.before) { const back = s.before.filter(l => !lines.includes(l)); if (back.length) remember({ back, drop: [], wrap }); }
-  else if (keep) { if (!lines.length) wrap = textWide; const l = line(color, simplify(smooth(s.raw))); lines = [...lines, l]; remember({ back: [], drop: [l.n], wrap }); }
+  if (s.before) { const back = s.before.filter(l => !lines.includes(l)); if (back.length) remember({ back, drop: [], form }); }
+  else if (keep) { if (!lines.length) form = { wrap: textWide, size: parseFloat(getComputedStyle(area).fontSize) }; const l = line(color, simplify(smooth(s.raw))); lines = [...lines, l]; remember({ back: [], drop: [l.n], form }); }
   paintLines(); fit(); writeInk(); if (late) { late = false; look(); }
 }
 ink.addEventListener('pointerup', e => { if (now?.id === e.pointerId) finish(true); });
@@ -234,7 +235,7 @@ async function everyNote() {
   for (const k of keys) {
     const e = entry(k), text = k === key ? area.value : unsaved.get(k)?.text ?? e.text, late = onWay.filter(x => x.key === k); 
     const drawn = k === key && !loading ? lines : late.reduce((items, it) => apply(it)(items), drawings.get('note:' + k) || []).filter(l => l.pts?.length >= 3).map(l => ({ c: l.c, pts: unpack(l.pts) })); if (!text.trim() && !drawn.length) continue;
-    out.push({ title: k === 'general' ? 'General notes' : topicOf.get(k.slice(6))?.title || 'A topic that is not on the site any more', text, wrap: k === key ? wrap : Number(e.wrap) || 0, lines: drawn });
+    out.push({ title: k === 'general' ? 'General notes' : topicOf.get(k.slice(6))?.title || 'A topic that is not on the site any more', text, ...(k === key ? form : formOf(e)), lines: drawn });
   }
   return out;
 }

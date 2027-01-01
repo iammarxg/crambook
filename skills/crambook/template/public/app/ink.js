@@ -30,10 +30,10 @@ export const applied = (list, changes) => {
   for (const { gone, come } of changes) { const out = new Set(gone); list = list.filter(it => !out.has(it.i)); const there = new Set(list.map(it => it.i)); const past = new Set(list.flatMap(it => it.was || [])); list.push(...come.filter(it => !there.has(it.i) && !past.has(it.i))); }
   return list;
 };
-/** A conversation that went on in two tabs: what is saved, with this tab's own items (n is their name) in it. What is new stands right after the item it follows here, so an answer stays with its question. */
+/** A conversation that went on in two tabs: what is saved, with this tab's own items (n is their name) in it. What is new stands right after the item it follows here, and a new question after the answer that is already there, so each answer stays with its question. */
 export const joined = (saved, mine, gone = new Set()) => {
   const out = saved.filter(m => !gone.has(m.n)); let last = -1;
-  for (const m of mine) { const at = out.findIndex(x => x.n === m.n); if (at >= 0) { out[at] = m; last = at; } else out.splice(++last, 0, m); }
+  for (const m of mine) { const at = out.findIndex(x => x.n === m.n); if (at >= 0) { out[at] = m; last = at; continue; } if (m.role === 'user') while (out[last + 1]?.role === 'assistant') last++; out.splice(++last, 0, m); }
   return out;
 };
 export const pack = pts => pts.flatMap(([x, y, p]) => [Math.round(x * 10), Math.round(y * 10), Math.round(p * 100)]);

@@ -1,4 +1,6 @@
 // Puts together a text that was changed in two tabs at the same time. The changes of both stay: a note that disappears is worse than one that has a word twice.
+import { joined } from './ink.js';
+
 const words = s => s.match(/\s+|\S+/g) || [], letters = s => [...s];
 
 /** Where two lists differ: [from, to, what is there now], one entry for each place. */
@@ -73,45 +75,26 @@ export function combined(key, was, mine, theirs, gone) {
   return mine;
 }
 
-/* ---------- two devices that never met (move.js): there is nothing both began with, so nothing can be taken away, only put together ---------- */
-/** Is every line of the short text in the long one, in the same order? */
-export const within = (short, long) => only(short.split('\n'), long.split('\n'));
-/** Two notes without drawings. What both have stands there once, and a line that goes on further on one device stands there once too, as the longer one. */
-export function unitedText(mine, theirs) {
-  const grown = (lines, others) => lines.map(x => (x.trim().length < 6 || others.includes(x) ? x : others.find(y => y.startsWith(x) && !lines.includes(y)) ?? x));
-  const a = grown(mine.split('\n'), theirs.split('\n')), b = grown(theirs.split('\n'), mine.split('\n')), one = a.join('\n'), two = b.join('\n');
-  if (!two.trim() || within(two, one)) return one; if (!one.trim() || within(one, two)) return two;
-  const out = []; let at = 0; for (const [from, to, now] of changes(a, b)) { out.push(...a.slice(at, to), ...now); at = to; }
-  return [...out, ...a.slice(at)].join('\n');
-}
-/** One note from two devices, its text and its lines. lines: [{ n, c, pts }], pts as they are saved: x, y, pressure, times ten. size(text, wide) says how many rows a text has, and how high one is.
- *  A line has to stay around its words. So where both have drawn, the words of one of them keep their place, and the other note goes below it. */
-export function onePad(mine, theirs, lines, others, size, unit) {
-  const a = mine.text, b = theirs.text, lower = (l, by) => (by ? { ...l, pts: l.pts.map((v, i) => (i % 3 === 1 ? Math.round(v + by) : v)) } : l);
-  if (!b.trim() && !others.length) return { text: a, wrap: mine.wrap, lines }; if (!a.trim() && !lines.length) return { text: b, wrap: theirs.wrap, lines: others };
-  if (!lines.length && !others.length) return { text: unitedText(a, b), wrap: 0, lines };
-  // the first ones stay where they are. New ones of the other device go along with a line that both have
-  const keep = (text, wrap, first, second) => { const at = new Map(first.map(l => [l.n, l])), both = second.find(l => at.has(l.n)), by = both ? at.get(both.n).pts[1] - both.pts[1] : 0; return { text, wrap, lines: [...first, ...second.filter(l => !at.has(l.n)).map(l => lower(l, by))] }; };
-  const met = others.some(l => lines.some(x => x.n === l.n)), begins = (short, long) => !!short.trim() && `${long}\n`.startsWith(`${short.replace(/\n+$/, '')}\n`);
-  if (within(b, a) && (met || !others.length || begins(b, a))) return keep(a, mine.wrap || theirs.wrap, lines, others);
-  if (within(a, b) && (met || !lines.length || begins(a, b))) return keep(b, theirs.wrap || mine.wrap, others, lines);
-  // both went on after they met. A line that both have stands lower where the notes stand below each other already, so that one is right
-  if (met) { const one = lines.find(l => others.some(x => x.n === l.n)), lowest = others.find(x => x.n === one.n).pts[1] > one.pts[1]; return lowest ? keep(unitedText(a, b), theirs.wrap || mine.wrap, others, lines) : keep(unitedText(a, b), mine.wrap || theirs.wrap, lines, others); }
-  const wide = mine.wrap || theirs.wrap || 390, { rows, high } = size(a, wide), low = Math.max(0, ...lines.flatMap(l => l.pts.filter((_, i) => i % 3 === 1))) / 10 * unit, above = Math.max(rows, Math.ceil((low - 12) / high)) + 1;
-  return { text: a + '\n'.repeat(above - rows + 1) + b, wrap: wide, lines: [...lines, ...others.map(l => lower(l, above * high / unit * 10))] };
-}
+/* ---------- two devices that never met (move.js): there is nothing both began with, so nothing can be taken away, only put together. Notes are in onepad.js ---------- */
 /** key: an entry of store. gone: the chats that were deleted here. */
 export function united(key, mine, theirs, gone = []) {
   const later = (_, a, b) => ((b.at || 0) > (a.at || 0) ? b : a);
   if (key === 'cards' || key === 'papers') return changesOf({}, mine, theirs, later);
-  if (key === 'chats') return combined(key, [], mine, theirs, gone);
+  if (key === 'chats') return Object.values(changesOf({}, named(mine, 'id'), named(theirs, 'id'), (_, a, b) => ({ ...later(_, a, b), items: joined(b.items, a.items) }))).filter(c => !gone.includes(c.id)).sort((a, b) => b.at - a.at);
   if (key === 'answers') return changesOf({}, mine, theirs, (_, a, b) => (b.n > a.n || (b.n === a.n && !b.ok) ? b : a));          // as often on both: nobody knows which was the later one, so it is asked again
   return changesOf({}, mine, theirs, (_, a) => a);                                       // learned, mistakes
 }
-/** What is written on a page of a paper. The same thing under another name is there once, and two things with the same name are both there. Something that was changed on one device takes the place of what it was (was, from). */
+/** What is written on a page of a paper. The same thing under another name is there once, and two things with the same name are both there. Something that was changed on one device takes the place of what it was (was, from).
+ *  also: the other names of a thing that both devices wrote in the same way. When one of them changes it later, it is still known which one that was. */
 export function unitedList(mine, theirs) {
-  const look = x => JSON.stringify({ ...x, i: 0, from: 0, was: 0 }), sure = i => !/^o\d+$/.test(i), before = list => new Set(list.flatMap(x => [x.from, ...(Array.isArray(x.was) ? x.was : [])]).filter(i => i && sure(i)));          // o3 is only a place in an old list
-  const gone = before(theirs), past = before(mine), out = mine.filter(x => !(gone.has(x.i) && !theirs.some(y => y.i === x.i))), here = new Set(out.map(look)), names = new Set(out.map(x => x.i));
-  for (const x of theirs) { if (here.has(look(x)) || (past.has(x.i) && !mine.some(y => y.i === x.i))) continue; here.add(look(x)); out.push(names.has(x.i) ? { ...x, i: Math.random().toString(36).slice(2, 10) } : x); }
+  const look = x => JSON.stringify({ ...x, i: 0, from: 0, was: 0, also: 0 }), sure = i => !/^o\d+$/.test(i), names = (x, ...of) => of.flatMap(k => x[k] || []).filter(sure);          // o3 is only a place in an old list
+  const before = list => new Set(list.flatMap(x => names(x, 'from', 'was'))), replaced = (x, past, list) => [x.i, ...names(x, 'also')].some(i => past.has(i)) && !list.some(y => y.i === x.i);
+  const gone = before(theirs), past = before(mine), out = mine.filter(x => !replaced(x, gone, theirs)), here = new Map(out.map((x, n) => [look(x), n])), taken = new Set(out.map(x => x.i));
+  for (const x of theirs) {
+    const n = here.get(look(x)), twin = out[n];
+    if (twin) { const more = taken.has(x.i) ? [] : [x.i, ...names(x, 'also')].filter(i => sure(i) && i !== twin.i && !twin.also?.includes(i)); if (more.length) out[n] = { ...twin, also: [...(twin.also || []), ...more].slice(-30) }; continue; }
+    if (replaced(x, past, mine)) continue;
+    here.set(look(x), out.length); out.push(taken.has(x.i) ? { ...x, i: Math.random().toString(36).slice(2, 10) } : x); taken.add(x.i);
+  }
   return out;
 }

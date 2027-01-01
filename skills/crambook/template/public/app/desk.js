@@ -66,7 +66,7 @@ export function desk(root, paper) {
   /** Every change goes through here, so that all of it can be taken back and is saved. */
   function change(sheet, gone, come, step = true) {
     for (const it of come) if (!it.i || gone.some(x => x.i === it.i)) it.i = newName();
-    if (gone.length === 1 && come.length === 1 && step) { come[0].from = gone[0].i; come[0].was = [...(gone[0].was || []), ...(gone[0].also || []), gone[0].i].slice(-30); delete come[0].also; }          // was: all its names before, for two devices that are put together (merge.js)
+    if (gone.length === 1 && come.length === 1 && step) { come[0].from = gone[0].i; come[0].was = [...(gone[0].was || []), ...(gone[0].also || []), gone[0].i].slice(-300); delete come[0].also; }          // was: all its names before, for two devices that are put together (merge.js)
     gone.forEach(it => drop(sheet, it)); come.forEach(it => { if (sheet.items.includes(it)) return; sheet.items.push(it); put(sheet, it); });
     if (step) { done.push({ sheet, gone, come }); if (done.length > 300) done.shift(); undone.length = 0; }
     note(sheet, gone, come); paintSteps();

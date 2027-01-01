@@ -78,11 +78,12 @@ export function combined(key, was, mine, theirs, gone) {
 /* ---------- two devices that never met (move.js): there is nothing both began with, so nothing can be taken away, only put together. Notes are in onepad.js ---------- */
 /** key: an entry of store. gone: the chats that were deleted here. */
 export function united(key, mine, theirs, gone = []) {
-  const later = (_, a, b) => ((b.at || 0) > (a.at || 0) ? b : a);
+  // in the same moment: any of the two, but the same one on both devices
+  const later = (_, a, b) => { const first = (a.at || 0) - (b.at || 0) || (JSON.stringify(a) > JSON.stringify(b) ? 1 : -1); return first > 0 ? a : b; };
   if (key === 'cards' || key === 'papers') return changesOf({}, mine, theirs, later);
   if (key === 'chats') return Object.values(changesOf({}, named(mine, 'id'), named(theirs, 'id'), (_, a, b) => ({ ...later(_, a, b), items: joined(b.items, a.items) }))).filter(c => !gone.includes(c.id)).sort((a, b) => b.at - a.at);
   if (key === 'answers') return changesOf({}, mine, theirs, (_, a, b) => (b.n > a.n || (b.n === a.n && !b.ok) ? b : a));          // as often on both: nobody knows which was the later one, so it is asked again
-  return changesOf({}, mine, theirs, (_, a) => a);                                       // learned, mistakes
+  return changesOf({}, mine, theirs, (_, a, b) => (key === 'learned' ? Math.max(a, b) : a));
 }
 /** What is written on a page of a paper. The same thing under another name is there once, and two things with the same name are both there. Something that was changed on one device takes the place of what it was (was, from).
  *  also: the other names of a thing that both devices wrote in the same way. When one of them changes it later, it is still known which one that was. */

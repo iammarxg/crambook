@@ -19,14 +19,20 @@ export const notes = (() => {
       this.kept = false; const items = work(spare.get(key) || await this.get(key) || []); spare.set(key, items); return { ok: false, items };
     },
     async set(key, items) { spare.set(key, items); if (this.readOnly) return false; try { await run('readwrite', s => (items.length ? s.put(items, key) : s.delete(key))); return true; } catch { this.kept = false; return false; } },
-    /** The second copy of the progress, see copy.js: { key, raw, at }. */
+    /** The second copy of the progress, see copy.js: { key, raw, at, full }. full: it has something that had no room in localStorage. */
     copies: () => run('readonly', s => s.getAll(IDBKeyRange.bound(COPY, COPY + '\uffff'))),
     drop: key => run('readwrite', s => s.delete(COPY + key)).catch(() => {}),
-    /** Puts these into it. What is newer there, from another tab, stays. last: the page closes, so nothing may wait for an answer. */
+    /** Puts these into it. What is newer there, from another tab, stays. Where something had no room, no tab knows all of it: then join puts both together. last: the page closes, so nothing may wait for an answer. */
     async copy(list, last) {
       const now = db || await open(); return new Promise((done, fail) => {
         const t = now.transaction('pages', 'readwrite'), s = t.objectStore('pages'); t.oncomplete = () => done(); t.onerror = t.onabort = () => fail(t.error);
-        for (const c of list) if (last) s.put(c, COPY + c.key); else { const r = s.get(COPY + c.key); r.onsuccess = () => { try { if (!r.result || r.result.at < c.at) s.put(c, COPY + c.key); } catch (e) { fail(e); t.abort(); } }; } if (last) t.commit?.();
+        for (const { key, raw, at, full, join } of list) {
+          const put = c => s.put({ key, ...c }, COPY + key); if (last) { put({ raw, at, full }); continue; }
+          const r = s.get(COPY + key); r.onsuccess = () => { try {
+            const there = r.result; if (there && join && (full || there.full)) { const both = join(there.raw); put({ raw: both, at: Math.max(at, there.at) + 1, full: full || both !== raw }); } else if (!there || there.at < at) put({ raw, at, full });
+          } catch (e) { fail(e); t.abort(); } };
+        }
+        if (last) t.commit?.();
       });
     } };
 })();

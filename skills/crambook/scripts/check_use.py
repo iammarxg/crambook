@@ -557,6 +557,20 @@ async def main():
             await bare(); await clear(); await go(p, ''); await nap(p); chats = await p.evaluate("k => [localStorage.getItem(k + 'chats')]", prefix); chats += [x['raw'] for x in await p.evaluate(copies) if x['key'] == 'chats']
             test(len(chats) == 2 and all('Kept' in t and 'Deleted' not in t for t in chats), 'a deleted chat comes back from the second copy', f'{name}: {chats}'); await c.close()
 
+            # Two tabs, and what they save has no room. Neither knows what the other one has, and both are kept. window.tight: the entries without room
+            c = await context(engine, name); await c.add_init_script("const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (window.tight && window.tight.some(t => k.endsWith('.' + t))) throw new DOMException('full', 'QuotaExceededError'); return set.call(this, k, v); };")
+            p, q = await c.new_page(), await c.new_page(); await go(p, ''); await go(q, ''); mark = lambda page, t, on: page.evaluate(f"{data}.then(d => d.setLearned({t!r}, {json.dumps(on)}))"); tight = lambda page, *k: page.evaluate('k => { window.tight = k; }', list(k))
+            await tight(p, 'learned'); await tight(q, 'learned'); await mark(p, one, True); await nap(p, 300); await mark(q, two, True); await nap(p, 300); test(await copied(2), 'of two tabs without room one loses what the other one learned', name)
+            await mark(p, one, False); await nap(p, 300); test(await copied(1), 'without room a topic that was taken back stays in the copy', name); await mark(p, one, True); await nap(p, 300)
+            # The times have no room in one tab. Later it has some, and must not write old times over those of the other
+            await tight(q); await tight(p, 'saved-at'); stamp = f"JSON.parse(localStorage.getItem({times})).learned"; await p.evaluate("import('./app/util.js').then(m => m.store.set('sheet', 'x'))"); await mark(q, two, False); await mark(q, two, True); newest = await p.evaluate(stamp)
+            await tight(p); await p.evaluate("import('./app/util.js').then(m => m.store.set('sheet', 'y'))"); test(await p.evaluate(stamp) == newest, 'a tab without room writes old times over those of another tab', name); await c.close()
+            if has_ai:
+                c = await context(engine, name); p = await c.new_page(); await go(p, 'learn'); await p.click('.ask-btn'); await nap(p, 350); await stand_in.put_in_key(p); await p.evaluate("import('./app/util.js').then(m => m.store.set('chats', []))"); await p.evaluate("(() => { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k.endsWith('.chats')) throw new DOMException('full', 'QuotaExceededError'); return set.call(this, k, v); }; })()")
+                for text in ('First question', 'Second question'): await p.fill('.ai textarea', text); await p.click('.send'); await nap(p, 200); await stand_in.until(p, "document.querySelector('.msg.assistant') && !document.querySelector('.msg.typing')"); await nap(p, 300); await p.click('.ai-head [aria-label="New chat"]'); await nap(p, 300)
+                await p.click('.ai-head [aria-label="Your chats"]'); await nap(p, 300); shown = await p.evaluate("[...document.querySelectorAll('.menu [role^=menuitem], .menu button')].map(b => b.innerText).join(' ')"); inside = [x['raw'] for x in await p.evaluate(copies) if x['key'] == 'chats']
+                test(all(t in shown and inside and t in inside[0] for t in ('First question', 'Second question')), 'without room a second chat replaces the first one', f'{name}: {shown[:80]!r}'); await c.close()
+
             # Three tabs start together. The database is busy for longer than the first second.
             c = await context(engine, name); p, q, r, other = [await c.new_page() for _ in range(4)]; await go(p, ''); await opened(); await nap(p); await p.fill('.pad textarea', 'first '); await nap(p, 500)
             await p.evaluate("import('./app/util.js').then(m => m.store.set('cards', { old: 1 }))")

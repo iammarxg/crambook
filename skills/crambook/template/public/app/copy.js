@@ -6,23 +6,31 @@ import { combined } from './merge.js';
 
 const name = course.id + '.', TIMES = 'saved-at', own = k => k !== TIMES && !k.endsWith('ai-key') && (/^[\w-]+$/.test(k) || k.startsWith('pad.'));
 const raw = k => localStorage.getItem(name + k), read = text => { try { if (typeof text === 'string') return JSON.parse(text); } catch { /* damaged */ } };
-const full = new Map(); let held = null;          // what had no room in localStorage, with its time, and the times when they had none
-const times = () => held || store.get(TIMES, {}), remember = t => { held = store.set(TIMES, t) ? null : t; }, time = t => Number.isFinite(t) ? t : 0;
+const time = t => Number.isFinite(t) ? t : 0;
+// What had no room in localStorage, with its time. The times when they had none. And what each entry was before this tab changed it, until the copy has it
+const full = new Map(), held = new Map(), bases = new Map();
+const times = () => { const t = store.get(TIMES, {}); for (const [k, v] of held) if (time(v?.at ?? v) > time(t[k]?.at ?? t[k])) t[k] = v; return t; };
+const remember = t => { if (store.set(TIMES, t)) return held.clear(); const now = store.get(TIMES, {}); for (const k in t) if (JSON.stringify(t[k]) !== JSON.stringify(now[k])) held.set(k, t[k]); };
 const waiting = new Set(); let ready = false, busy = false, away = false, mending = false, tries = 0, sent = [];
 const list = keys => {
   const t = times(), out = [];
-  for (const key of new Set(keys)) { const c = full.get(key) || { raw: raw(key), at: t[key] }; if (c.at?.base === undefined && read(c.raw) !== undefined) out.push({ key, raw: c.raw, at: time(c.at) || 1 }); }
+  for (const key of new Set(keys)) {
+    const c = full.get(key) || { raw: raw(key), at: t[key] }, mine = read(c.raw), base = bases.get(key); if (c.at?.base !== undefined || mine === undefined) continue;
+    const join = text => { const theirs = read(text); return theirs === undefined ? c.raw : JSON.stringify(combined(key, read(base), mine, theirs, key === 'chats' && store.get('chats-gone', []))); };
+    out.push({ key, raw: c.raw, at: time(c.at) || 1, full: full.has(key), base, join: bases.has(key) && join });
+  }
   return out;
 };
 async function put() {
   if (busy || away || !waiting.size) return;
-  busy = true; const now = sent = list(waiting); waiting.clear(); let ok = true;
-  try { await notes.copy(now); } catch { ok = false; now.forEach(c => waiting.add(c.key)); }
+  busy = true; const now = sent = list(waiting); waiting.clear(); now.forEach(c => bases.delete(c.key)); let ok = true;
+  try { await notes.copy(now); } catch { ok = false; now.forEach(c => { waiting.add(c.key); if (c.join) bases.set(c.key, c.base); }); }
   busy = false; sent = []; if (ok) { tries = 0; put(); } else if (tries < 9) setTimeout(put, 250 * 2 ** tries++);
 }
 /** old: what was in localStorage. text: the new value when it had no room. Then localStorage keeps the old one and its time. */
 store.changed = (key, old, text) => {
   if (!own(key)) return;
+  if (!bases.has(key)) bases.set(key, full.get(key)?.raw ?? store.spare.get(key)?.raw ?? old);
   const t = times(), was = full.get(key)?.at ?? store.spare.get(key)?.at ?? t[key], at = Math.max(Date.now(), time(was?.at ?? was) + 1);
   const unsure = !ready || was?.base !== undefined, now = unsure ? { at, base: was?.base !== undefined ? was.base : old } : at;
   if (text === null) { full.delete(key); t[key] = now; remember(t); } else full.set(key, { raw: text, at: now });
